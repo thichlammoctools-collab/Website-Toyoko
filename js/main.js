@@ -73,14 +73,37 @@ function initMobileNav() {
   close?.addEventListener('click', () => mobileNav.classList.remove('open'));
 }
 
+// ─── Product ordering & "New" badge ──────────────────────────────
+// Products may carry a timestamp-like id (e.g. "1774766779239") or a
+// sequential numeric id. Larger id => newer product.
+const NEW_BADGE_LIMIT = 6;
+const productTimeValue = p => {
+  const n = parseInt(p && p.id, 10);
+  return Number.isFinite(n) ? n : 0;
+};
+const sortByNewest = (a, b) => productTimeValue(b) - productTimeValue(a);
+
+// Return a Set of the `limit` newest visible product ids.
+function getNewestProductIds(products, limit = NEW_BADGE_LIMIT) {
+  return new Set(
+    products
+      .filter(p => p && p.visible !== false)
+      .sort(sortByNewest)
+      .slice(0, limit)
+      .map(p => String(p.id))
+  );
+}
+
 // ─── Product Card HTML ───────────────────────────────────────────
-function productCardHTML(p) {
+function productCardHTML(p, isNew = false) {
   const img = p.images?.[0] || '/images/placeholder.jpg';
   const url = `/product.html?slug=${p.slug}`;
+  const badge = isNew ? '<span class="product-card-badge" aria-label="Sản phẩm mới">New</span>' : '';
   return `
-    <a href="${url}" class="product-card">
+    <a href="${url}" class="product-card${isNew ? ' is-new' : ''}">
       <div class="product-card-img">
         <img src="${img}" alt="${p.name}" loading="lazy" onerror="this.src='/images/placeholder.jpg'">
+        ${badge}
       </div>
       <div class="product-card-body">
         <div class="product-card-cat">${p.category}</div>
@@ -169,13 +192,19 @@ async function initHome() {
     }
   }
 
-  // 4. Featured products
+  // 4. Featured products — pick 6 newest visible products
   if (featuredEl) {
-    const visible = allProducts.filter(p => p.visible).slice(0, 6);
+    const newIds = getNewestProductIds(allProducts);
+    const visible = allProducts
+      .filter(p => p.visible !== false)
+      .sort(sortByNewest)
+      .slice(0, 6);
     if (visible.length === 0) {
       featuredEl.closest('section')?.remove();
     } else {
-      featuredEl.innerHTML = visible.map(productCardHTML).join('');
+      featuredEl.innerHTML = visible
+        .map(p => productCardHTML(p, newIds.has(String(p.id))))
+        .join('');
     }
   }
 }
@@ -190,7 +219,12 @@ async function initProducts() {
       fetchJSON('/api/products'),
       fetchSite()
     ]);
-    let allProducts = products.filter(p => p.visible);
+    // Newest first across all visible products; "New" badge applied globally,
+    // then category/search filters narrow what we render.
+    const newProductIds = getNewestProductIds(products);
+    let allProducts = products
+      .filter(p => p.visible !== false)
+      .sort(sortByNewest);
     let currentCat = 'Tất cả';
     let searchTerm = '';
     const initialCatSlug = new URLSearchParams(location.search).get('cat') || '';
@@ -251,7 +285,7 @@ async function initProducts() {
         return matchCat && matchSearch;
       });
       gridEl.innerHTML = filtered.length
-        ? filtered.map(productCardHTML).join('')
+        ? filtered.map(p => productCardHTML(p, newProductIds.has(String(p.id)))).join('')
         : `<div class="empty-state" style="grid-column:1/-1"><h3>Không tìm thấy sản phẩm</h3><p>Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.</p></div>`;
     }
 
