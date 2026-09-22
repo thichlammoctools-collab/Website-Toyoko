@@ -1,5 +1,5 @@
 const { spawn } = require('child_process');
-const cp = spawn('npx', ['wrangler', 'deploy']);
+const cp = spawn('npx', ['wrangler', 'deploy'], { shell: true });
 
 cp.stdout.on('data', (data) => {
   const str = data.toString();
@@ -17,5 +17,5 @@ cp.stderr.on('data', (data) => {
 });
 
 cp.on('close', (code) => {
-  console.log(child process exited with code );
+  console.log(`child process exited with code ${code}`);
 });
