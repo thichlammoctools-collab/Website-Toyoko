@@ -459,6 +459,160 @@
       "sku": "T2600CO"
     },
     {
+      "id": "39",
+      "slug": "sac-pin-21v-1-5a-ae-ae1500-lr",
+      "name": "Sạc pin 21V 1.5A AE AE1500-LR",
+      "category": "Khác",
+      "price": 126000,
+      "unit": "cục",
+      "description": "Xuất xứ\tTrung Quốc\nThương hiệu\tAE\nLoại phụ kiện\tBộ sạc pin Lithium-ion\nDòng sạc\t1.5A\nĐiện áp đầu ra\t21V\nQuy cách đóng gói\t50 cục/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-sac-pin-1-5a-ae1500-lr.png"
+      ],
+      "visible": true,
+      "sku": "AE1500-LR"
+    },
+    {
+      "id": "40",
+      "slug": "pin-lithium-ion-21v-1-5a-ae-ae1500pin",
+      "name": "Pin Lithium-ion 21V 1.5A AE AE1500PIN (5 cells)",
+      "category": "Khác",
+      "price": 280000,
+      "unit": "cục",
+      "description": "Xuất xứ\tTrung Quốc\nThương hiệu\tAE\nLoại pin\tLithium-ion 5 cells\nĐiện áp\t21V\nDung lượng\t1.5Ah\nTrọng lượng\t395 gram\nQuy cách đóng gói\t20 cục/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-pin-1-5a-ae1500pin.png"
+      ],
+      "visible": true,
+      "sku": "AE1500PIN"
+    },
+    {
+      "id": "41",
+      "slug": "pin-lithium-ion-21v-3-0a-ae-ae3000pin",
+      "name": "Pin Lithium-ion 21V 3.0A AE AE3000PIN (10 cells)",
+      "category": "Khác",
+      "price": 420000,
+      "unit": "cục",
+      "description": "Xuất xứ\tTrung Quốc\nThương hiệu\tAE\nLoại pin\tLithium-ion 10 cells\nĐiện áp\t21V\nDung lượng\t3.0Ah\nTrọng lượng\t641 gram\nQuy cách đóng gói\t12 cục/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-pin-3-0a-ae3000pin.png"
+      ],
+      "visible": true,
+      "sku": "AE3000PIN"
+    },
+    {
+      "id": "42",
+      "slug": "pin-lithium-ion-21v-4-5a-ae-ae4500pin",
+      "name": "Pin Lithium-ion 21V 4.5A AE AE4500PIN (15 cells)",
+      "category": "Khác",
+      "price": 574000,
+      "unit": "cục",
+      "description": "Xuất xứ\tTrung Quốc\nThương hiệu\tAE\nLoại pin\tLithium-ion 15 cells\nĐiện áp\t21V\nDung lượng\t4.5Ah\nTrọng lượng\t888 gram\nQuy cách đóng gói\t8 cục/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-pin-4-5a-ae4500pin.png"
+      ],
+      "visible": true,
+      "sku": "AE4500PIN"
+    },
+    {
+      "id": "43",
+      "slug": "than-may-khoan-pin-55nm-ae-ae6010-lr",
+      "name": "Thân máy khoan pin 55Nm AE AE6010-LR (Kèm hộp nhựa)",
+      "category": "Máy khoan",
+      "price": 700000,
+      "unit": "thân máy",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực xoắn\t30 - 55 N.m\nTốc độ không tải\tCấp I: 0 - 950 vòng/phút, Cấp II: 0 - 2300 vòng/phút\nChức năng\tBắn vít + Khoan sắt + Tường\nCấp độ trượt\t23 cấp độ trượt\nĐầu kẹp\tĐầu kẹp sắt Autolock 10mm\nPhụ kiện kèm theo\tKèm hộp nhựa bảo vệ\nQuy cách đóng gói\t5 thân/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-than-may-khoan-55nm-ae6010-lr.png"
+      ],
+      "visible": true,
+      "sku": "AE6010-LR"
+    },
+    {
+      "id": "44",
+      "slug": "than-may-khoan-pin-90nm-ae-ae10013-lr",
+      "name": "Thân máy khoan pin 90Nm AE AE10013-LR (Kèm hộp nhựa)",
+      "category": "Máy khoan",
+      "price": 1190000,
+      "unit": "thân máy",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực xoắn\t90 N.m\nTốc độ không tải\tCấp I: 0 - 950 vòng/phút, Cấp II: 0 - 2200 vòng/phút\nChức năng\tBắn vít + Khoan sắt + Tường\nCấp độ trượt\t20 cấp độ trượt\nĐầu kẹp\tĐầu kẹp sắt Autolock 13mm\nPhụ kiện kèm theo\tKèm hộp nhựa bảo vệ\nQuy cách đóng gói\t6 thân/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-than-may-khoan-90nm-ae10013-lr.png"
+      ],
+      "visible": true,
+      "sku": "AE10013-LR"
+    },
+    {
+      "id": "45",
+      "slug": "than-may-siet-bu-long-350nm-ae-ae35012-lr",
+      "name": "Thân máy siết bu lông 350Nm AE AE35012-LR (Kèm hộp nhựa)",
+      "category": "Máy bắn bu lông",
+      "price": 770000,
+      "unit": "thân máy",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực siết\t350 N.m\nTốc độ không tải\tCấp I: 0 - 1.800 vòng/phút, Cấp II: 0 - 2.200 vòng/phút\nKiểu đầu cốt\tĐầu 2 trong 1 1/2 inch\nChức năng đầu cốt\tĐa năng mở bulon + bắn vít\nPhụ kiện kèm theo\tKèm hộp nhựa bảo vệ\nQuy cách đóng gói\t5 thân/thùng\nBảo hành\t06 tháng chính hãng",
+      "images": [
+        "/images/products/ae-than-bulon-350nm-ae35012-lr.png"
+      ],
+      "visible": true,
+      "sku": "AE35012-LR"
+    },
+    {
+      "id": "46",
+      "slug": "bo-may-khoan-pin-21v-55nm-ae-ag6010g5",
+      "name": "Bộ máy khoan pin 21V 55Nm AE AG6010G5 (2 pin 5 cells + 1 sạc)",
+      "category": "Máy khoan",
+      "price": 1260000,
+      "unit": "bộ",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực xoắn\t30 - 55 N.m\nTốc độ không tải\tCấp I: 0 - 950 vòng/phút, Cấp II: 0 - 2300 vòng/phút\nChức năng\tBắn vít + Khoan sắt + Tường\nCấp độ trượt\t23 cấp độ trượt\nĐầu kẹp\tĐầu kẹp sắt Autolock 10mm\nPhụ kiện đi kèm\t2 pin 5 cells 21V 1.5A + 1 sạc 1.5A + Hộp đựng\nQuy cách đóng gói\t5 bộ/thùng\nBảo hành\t06 tháng trọn bộ thân, pin và sạc",
+      "images": [
+        "/images/products/ae-bo-khoan-pin-21v-55nm-ag6010g5.png"
+      ],
+      "visible": true,
+      "sku": "AG6010G5"
+    },
+    {
+      "id": "47",
+      "slug": "bo-may-khoan-pin-21v-55nm-ae-ag6010g10",
+      "name": "Bộ máy khoan pin 21V 55Nm AE AG6010G10 (2 pin 10 cells + 1 sạc)",
+      "category": "Máy khoan",
+      "price": 1540000,
+      "unit": "bộ",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực xoắn\t30 - 55 N.m\nTốc độ không tải\tCấp I: 0 - 950 vòng/phút, Cấp II: 0 - 2300 vòng/phút\nChức năng\tBắn vít + Khoan sắt + Tường\nCấp độ trượt\t23 cấp độ trượt\nĐầu kẹp\tĐầu kẹp sắt Autolock 10mm\nPhụ kiện đi kèm\t2 pin 10 cells 21V 3.0A + 1 sạc 1.5A + Hộp đựng\nQuy cách đóng gói\t5 bộ/thùng\nBảo hành\t06 tháng trọn bộ thân, pin và sạc",
+      "images": [
+        "/images/products/ae-bo-khoan-pin-21v-55nm-ag6010g10.png"
+      ],
+      "visible": true,
+      "sku": "AG6010G10"
+    },
+    {
+      "id": "48",
+      "slug": "bo-may-khoan-pin-21v-90nm-ae-ae10013g10",
+      "name": "Bộ máy khoan pin 21V 90Nm AE AE10013G10 (2 pin 10 cells + 1 sạc)",
+      "category": "Máy khoan",
+      "price": 2030000,
+      "unit": "bộ",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực xoắn\t90 N.m\nTốc độ không tải\tCấp I: 0 - 950 vòng/phút, Cấp II: 0 - 2200 vòng/phút\nChức năng\tBắn vít + Khoan sắt + Tường\nCấp độ trượt\t20 cấp độ trượt\nĐầu kẹp\tĐầu kẹp sắt Autolock 13mm\nPhụ kiện đi kèm\t2 pin 10 cells 21V 3.0A + 1 sạc 1.5A + Hộp đựng\nQuy cách đóng gói\t5 bộ/thùng\nBảo hành\t06 tháng trọn bộ thân, pin và sạc",
+      "images": [
+        "/images/products/ae-bo-khoan-pin-21v-90nm-ae10013g10.png"
+      ],
+      "visible": true,
+      "sku": "AE10013G10"
+    },
+    {
+      "id": "49",
+      "slug": "bo-may-siet-bu-long-pin-21v-380nm-ae-ae35012g10",
+      "name": "Bộ máy siết bu lông pin 21V 380Nm AE AE35012G10 (2 pin 10 cells + 1 sạc)",
+      "category": "Máy bắn bu lông",
+      "price": 1610000,
+      "unit": "bộ",
+      "description": "Động cơ\tMotor không chổi than (Brushless)\nLực siết\t380 N.m\nTốc độ không tải\tCấp I: 0 - 1.800 vòng/phút, Cấp II: 0 - 2.200 vòng/phút\nKiểu đầu cốt\tĐầu 2 trong 1 1/2 inch\nChức năng đầu cốt\tĐa năng mở bulon + bắn vít\nPhụ kiện đi kèm\t2 pin 10 cells 21V 3.0A + 1 sạc 1.5A + Hộp đựng\nQuy cách đóng gói\t5 bộ/thùng\nBảo hành\t06 tháng trọn bộ thân, pin và sạc",
+      "images": [
+        "/images/products/ae-bo-bulon-380nm-ae35012g10.png"
+      ],
+      "visible": true,
+      "sku": "AE35012G10"
+    },
+    {
       "name": "Máy đục bê tông 17mm 1680w lực 25J Toyoko T1680DH (nòng 35mm)",
       "sku": "T1680DH",
       "slug": "may-duc-be-tong-17mm-1680w-luc-25j-toyoko-t1680dh-nong-35mm",
