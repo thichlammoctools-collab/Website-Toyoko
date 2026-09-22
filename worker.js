@@ -204,7 +204,16 @@ async function getProducts(env) {
   const cached = memGet('products');
   if (cached) return cached;
   try {
-    const data = JSON.parse(await env.quangphu.get('products')) || [];
+    let data = JSON.parse(await env.quangphu.get('products')) || [];
+    if ((!data || data.length === 0) && env.ASSETS) {
+      try {
+        const res = await env.ASSETS.fetch(new Request('http://local/_data/products.json'));
+        if (res.ok) {
+          const fileData = await res.json();
+          data = Array.isArray(fileData) ? fileData : (fileData.data || []);
+        }
+      } catch {}
+    }
     memSet('products', data);
     return data;
   } catch { return []; }
@@ -463,8 +472,16 @@ export default {
     else if (pathname.startsWith('/images/products/') && request.method === 'GET') {
       const safeName = pathname.replace('/images/products/', '');
       const { value, metadata } = await env.quangphu.getWithMetadata(`image:${safeName}`, { type: 'arrayBuffer' });
-      if (!value) response = new Response('Not found', { status: 404 });
-      else {
+      if (!value) {
+        const assetRes = await env.ASSETS.fetch(request);
+        if (assetRes.ok) {
+          const newHeaders = new Headers(assetRes.headers);
+          newHeaders.set('Cache-Control', 'public, max-age=86400, s-maxage=31536000, immutable');
+          response = new Response(assetRes.body, { status: assetRes.status, headers: newHeaders });
+        } else {
+          response = new Response('Not found', { status: 404 });
+        }
+      } else {
         response = new Response(value, { 
           headers: { 
             'Content-Type': (metadata && metadata.contentType) ? metadata.contentType : 'image/png',
