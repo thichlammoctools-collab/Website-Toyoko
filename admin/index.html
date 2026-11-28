@@ -47,6 +47,10 @@
       font-size: 15px; outline: none; transition: border .2s;
     }
     .form-group input:focus { border-color: var(--primary); }
+    .pw-wrap { position: relative; }
+    .pw-wrap input { padding-right: 44px; }
+    .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; cursor: pointer; font-size: 18px; padding: 6px 8px; opacity: .6; line-height: 1; }
+    .pw-toggle:hover, .pw-toggle.on { opacity: 1; }
     .btn-login {
       width: 100%; padding: 13px; background: var(--primary); color: #fff;
       border: none; border-radius: var(--radius); font-size: 15px; font-weight: 600;
@@ -528,7 +532,10 @@
       </div>
       <div class="form-group">
         <label>Mật khẩu</label>
-        <input type="password" id="password" autocomplete="current-password" placeholder="••••••••" required>
+        <div class="pw-wrap">
+          <input type="password" id="password" autocomplete="current-password" placeholder="••••••••" required>
+          <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Hiện mật khẩu" aria-pressed="false" title="Hiện/ẩn mật khẩu">👁</button>
+        </div>
       </div>
       <button type="submit" class="btn-login" id="login-btn">Đăng nhập</button>
       <div id="login-error"></div>
@@ -1575,6 +1582,17 @@ async function checkAuth() {
   const r = await api('/api/admin/auth');
   return r.ok;
 }
+
+document.getElementById('pw-toggle').addEventListener('click', e => {
+  const input = document.getElementById('password');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  e.currentTarget.classList.toggle('on', show);
+  e.currentTarget.setAttribute('aria-pressed', show);
+  e.currentTarget.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  e.currentTarget.textContent = show ? '🙈' : '👁';
+  input.focus();
+});
 
 document.getElementById('login-form').addEventListener('submit', async e => {
   e.preventDefault();
