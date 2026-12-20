@@ -53,6 +53,20 @@ describe('API app nhân viên', () => {
     expect((await post(`/staff/orders/${o.code}/confirm`, {}, sales)).status).toBeGreaterThanOrEqual(400); // sai trạng thái
     expect((await post(`/staff/orders/${o.code}/khong-co`, {}, sales)).status).toBe(404);
   });
+  it('hoàn hàng và hoàn tiền trong app', async () => {
+    const o = await createOrder(env.DB, { items: [{ variantId: 'vg1', quantity: 1 }], customer: { name: 'K', phone: '0938895931' }, shippingAddress: addr, shippingOption: { carrier: 'store' }, paymentMethod: 'cod' });
+    for (const a of ['confirm', 'pack']) expect((await post(`/staff/orders/${o.code}/${a}`, {}, a === 'confirm' ? sales : wh)).status).toBe(200);
+    expect((await post(`/staff/orders/${o.code}/handover`, { carrier: 'store', trackingCode: 'T2' }, wh)).status).toBe(200);
+    expect((await post(`/staff/orders/${o.code}/returning`, {}, wh)).status).toBe(200);
+    expect((await post(`/staff/orders/${o.code}/returned`, {}, wh)).status).toBe(200);
+    const row = await env.DB.prepare('SELECT id FROM orders WHERE code = ?').bind(o.code).first<{ id: string }>();
+    await env.DB.prepare("INSERT INTO refund_requests (id, order_id, amount, reason, created_at) VALUES ('rq-app1', ?, 50000, 'test', ?)").bind(row!.id, Date.now()).run();
+    const l = await (await get('/staff/refunds', sales)).json() as { data: { pending: { id: string }[] } };
+    expect(l.data.pending.some((r) => r.id === 'rq-app1')).toBe(true);
+    expect((await post('/staff/refunds/rq-app1/done', { method: 'cash' }, wh)).status).toBe(403);
+    expect((await post('/staff/refunds/rq-app1/done', { method: 'cash' }, owner)).status).toBe(200);
+    expect((await post('/staff/refunds/rq-app1/done', { method: 'cash' }, owner)).status).toBe(409);
+  });
   it('kho: nhập kho và kiểm kê; bán hàng không có quyền', async () => {
     expect((await post('/staff/stock/vg1/receive', { qty: 5 }, wh)).status).toBe(200);
     expect((await post('/staff/stock/vg1/count', { qty: 4 }, wh)).status).toBe(200);

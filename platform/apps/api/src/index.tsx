@@ -16,7 +16,7 @@ import { admin } from './admin';
 import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
 import { web, notFoundPage } from './web';
-import { staticAssets } from './web/static';
+import { serviceWorker, staticAssets } from './web/static';
 
 const app = new Hono<AppEnv>();
 
@@ -40,6 +40,7 @@ app.route('/api/v1', v1);
 app.route('/media', media);
 app.route('/quan-tri', admin);
 app.route('/assets', staticAssets);
+app.get('/sw.js', serviceWorker);
 app.route('/', web);
 
 app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404) : notFoundPage(c)));

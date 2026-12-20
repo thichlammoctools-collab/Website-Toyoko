@@ -22,7 +22,11 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
         <title>{title} | Quản trị Toyoko</title>
+        <meta name="theme-color" content="#d70000" />
+        <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
+        <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=2" />
+        <script src="/assets/pwa.js?v=1" defer></script>
       </head>
       <body>
         <header class="ad-top">

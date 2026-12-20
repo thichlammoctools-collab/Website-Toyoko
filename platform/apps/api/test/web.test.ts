@@ -15,6 +15,19 @@ beforeAll(async () => {
 });
 
 describe('trang web khách', () => {
+  it('PWA: manifest web và quản trị, service worker, trang có liên kết manifest', async () => {
+    const m = await (await get('/manifest.webmanifest')).json() as { display: string; scope: string; icons: unknown[] };
+    expect(m.display).toBe('standalone'); expect(m.icons.length).toBe(2);
+    const a = await get('/quan-tri/manifest.webmanifest');
+    expect(a.status).toBe(200);
+    expect(((await a.json()) as { scope: string }).scope).toBe('/quan-tri/');
+    const sw = await get('/sw.js');
+    expect(sw.status).toBe(200); expect(sw.headers.get('service-worker-allowed')).toBe('/');
+    expect(await sw.text()).toContain("startsWith('/assets/')");
+    expect((await get('/assets/pwa.js')).status).toBe(200);
+    expect(await (await get('/')).text()).toContain('rel="manifest"');
+    expect(await (await get('/quan-tri/dang-nhap')).text()).toContain('/quan-tri/manifest.webmanifest');
+  });
   it('trang chủ hiển thị sản phẩm mới', async () => {
     const res = await get('/');
     expect(res.status).toBe(200);

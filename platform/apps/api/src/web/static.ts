@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import appCss from './assets/app.css';
 import adminCss from './assets/admin.css';
 import appJs from './assets/app.client.js';
+import pwaJs from './assets/pwa.client.js';
+import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
 import placeholder from './assets/placeholder.svg';
 import logo from './assets/logo.png';
@@ -11,6 +13,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'app.css': { body: appCss, type: 'text/css; charset=utf-8' },
   'admin.css': { body: adminCss, type: 'text/css; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
+  'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },
   'logo.png': { body: logo, type: 'image/png' },
@@ -23,3 +26,6 @@ export const staticAssets = new Hono().get('/:name', (c) => {
   if (!f) return c.notFound();
   return c.body(f.body, 200, { 'Content-Type': f.type, 'Cache-Control': 'public, max-age=604800, s-maxage=2592000' });
 });
+
+/** /sw.js phải ở thư mục gốc để có phạm vi toàn site. Không cache lâu để cập nhật nhanh. */
+export const serviceWorker = (c: import('hono').Context) => c.body(swJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
