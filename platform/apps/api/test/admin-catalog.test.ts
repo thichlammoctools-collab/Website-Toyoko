@@ -153,3 +153,15 @@ describe('kiểm tra nguồn gốc form', () => {
     expect(sameOrigin(ctx({ origin: 'https://evil.test' }))).toBe(false);
   });
 });
+
+describe('menu dọc', () => {
+  it('nhóm theo chức năng và chỉ hiện mục được phép', async () => {
+    const own = await (await call('/quan-tri/don-hang', { headers: { cookie: ownerCk } })).text();
+    expect(own).toContain('class="ad-side"');
+    for (const t of ['Bán hàng', 'Kho và sản phẩm', 'Khách hàng', 'Tài chính', 'Hệ thống', 'Phân quyền']) expect(own).toContain(t);
+    const wh = await (await call('/quan-tri/don-hang', { headers: { cookie: wareCk } })).text();
+    expect(wh).not.toContain('Phân quyền');
+    expect(wh).not.toContain('Công nợ');
+    expect(wh).toContain('Tồn kho');
+  });
+});
