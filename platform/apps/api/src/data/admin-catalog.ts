@@ -31,7 +31,7 @@ export async function createCategory(db: D1Database, actor: string, f: Record<st
   const slug = parseSlug(f.slug, name, 'Slug danh mục');
   const sortOrder = intIn(f.sort_order, -9999, 9999, 'Thứ tự hiển thị', true) ?? 0;
   const description = String(f.description ?? '').trim().slice(0, 500) || null;
-  const isVisible = 'is_visible' in f ? (f.is_visible ? 1 : 0) : 1;
+  const isVisible = f.is_visible ? 1 : 0;
   const id = crypto.randomUUID();
   try {
     await db.prepare('INSERT INTO categories (id, slug, name, sort_order, description, is_visible, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, slug, name, sortOrder, description, isVisible, now, now).run();
@@ -211,7 +211,7 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
   const price = intIn(f.price_retail, 0, 1_000_000_000, 'Giá bán lẻ')!;
   const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
   const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
-  const allowBackorder = 'allow_backorder' in f ? (f.allow_backorder ? 1 : 0) : 1;
+  const allowBackorder = f.allow_backorder ? 1 : 0;
   const id = crypto.randomUUID();
   const vid = crypto.randomUUID();
   try {
@@ -266,7 +266,7 @@ export async function addVariant(db: D1Database, actor: string, productId: strin
   const price = intIn(f.price_retail, 0, 1_000_000_000, 'Giá bán lẻ')!;
   const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
   const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
-  const allowBackorder = 'allow_backorder' in f ? (f.allow_backorder ? 1 : 0) : 1;
+  const allowBackorder = f.allow_backorder ? 1 : 0;
   const m = await db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM product_variants WHERE product_id = ?').bind(productId).first<{ m: number }>();
   const vid = crypto.randomUUID();
   try {

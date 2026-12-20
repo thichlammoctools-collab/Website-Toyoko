@@ -477,8 +477,9 @@ export function ProductsPage({ staff, rows, total, page, pages, q, flash }: { st
   );
 }
 
-export function ProductNewPage({ staff, categories, values = {}, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
-  const v = (k: string, def = '') => (typeof values[k] === 'string' ? values[k] as string : def);
+export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
+  const vals = values ?? {};
+  const v = (k: string, def = '') => (typeof vals[k] === 'string' ? vals[k] as string : def);
   return (
     <AdminLayout title="Thêm sản phẩm" staff={staff} nav="products">
       <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a></p>
@@ -494,14 +495,14 @@ export function ProductNewPage({ staff, categories, values = {}, flash }: { staf
         <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={v('warranty_months', '6')} /></label>
         <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{v('short_description')}</textarea></label>
         <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={4} maxlength={20000}>{v('description_html')}</textarea></label>
-        <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!values.is_featured} /> Sản phẩm nổi bật</label>
+        <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!vals.is_featured} /> Sản phẩm nổi bật</label>
         <h2>Phiên bản mặc định (SKU)</h2>
         <label>Mã SKU<input name="sku" value={v('sku')} required maxlength={60} placeholder="TYK-001" /></label>
         <label>Tên phiên bản (tuỳ chọn)<input name="variant_name" value={v('variant_name')} maxlength={100} placeholder="Bộ tiêu chuẩn" /></label>
         <label>Giá bán lẻ (đ)<input name="price_retail" inputmode="numeric" value={v('price_retail', '0')} required /></label>
         <label>Giá đại lý (đ, để trống = giá lẻ)<input name="price_dealer" inputmode="numeric" value={v('price_dealer')} /></label>
         <label>Giá gạch (đ, tuỳ chọn)<input name="price_compare" inputmode="numeric" value={v('price_compare')} /></label>
-        <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={'allow_backorder' in values ? !!values.allow_backorder : true} /> Cho đặt khi hết hàng</label>
+        <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={values ? !!vals.allow_backorder : true} /> Cho đặt khi hết hàng</label>
         <button class="btn primary">Tạo sản phẩm</button>
       </form>
     </AdminLayout>
