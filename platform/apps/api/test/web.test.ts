@@ -104,3 +104,12 @@ describe('tệp tĩnh', () => {
     expect(html).toContain('noindex');
   });
 });
+
+describe('ảnh cấu hình cũ', () => {
+  it('đổi đường dẫn /images/products/x.jpg sang khoá WebP trên R2', async () => {
+    const { legacyImage } = await import('../src/web/format');
+    expect(legacyImage('/images/products/abc_1.jpg')).toBe('/media/products/abc_1.webp');
+    expect(legacyImage('/images/products/a.b.png')).toBe('/media/products/a.b.webp');
+    expect(legacyImage(undefined)).toBeUndefined();
+  });
+});
