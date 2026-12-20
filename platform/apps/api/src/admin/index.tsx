@@ -5,9 +5,10 @@ import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
 import { safeEqual } from '../lib/payos';
-import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
+import { can, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listAccounts, setAccountType } from '../data/dealers';
+import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail } from '../data/dealer-stats';
 import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup } from '../data/groups';
 import { completeRefund } from '../data/payments';
@@ -20,7 +21,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { ClaimsPage, CustomersPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { ClaimsPage, CustomersPage, DashboardPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -29,10 +30,10 @@ admin.get('/manifest.webmanifest', (c) => c.json({
   id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/don-hang', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
   icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
 }, 200, { 'Content-Type': 'application/manifest+json' }));
-admin.get('/', (c) => c.redirect('/quan-tri/don-hang', 302));
+admin.get('/', (c) => c.redirect('/quan-tri/tong-quan', 302));
 
 // ── Đăng nhập / thiết lập ──
-admin.get('/dang-nhap', async (c) => ((await loadStaff(c)) ? c.redirect('/quan-tri/don-hang', 302) : c.html(<LoginPage />)));
+admin.get('/dang-nhap', async (c) => ((await loadStaff(c)) ? c.redirect('/quan-tri/tong-quan', 302) : c.html(<LoginPage />)));
 admin.post('/dang-nhap', async (c) => {
   const origin = c.req.header('origin');
   if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
@@ -69,6 +70,13 @@ admin.post('/thiet-lap', async (c) => {
   }
   deleteCookie(c, 'qp_admin', { path: '/quan-tri' });
   return c.redirect('/quan-tri/dang-nhap', 303);
+});
+
+// ── Tổng quan ──
+admin.get('/tong-quan', requireStaff(), async (c) => {
+  const st = c.get('staff');
+  const d = await buildDashboard(c.env.DB, { orders: can(st, 'orders.read'), reports: can(st, 'reports.read'), inventory: can(st, 'inventory.read'), warranty: can(st, 'warranty.read'), refunds: can(st, 'orders.read'), debts: can(st, 'debts.read'), customers: can(st, 'customers.read') });
+  return c.html(<DashboardPage staff={st} d={d} />);
 });
 
 // ── Đơn hàng ──
