@@ -206,15 +206,21 @@ async function withGateway(db: D1Database, created: CreatedOrder, input: Checkou
   const row = await db.prepare('SELECT o.id, o.status, p.id AS pid, p.checkout_url FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.code = ?').bind(created.code).first<{ id: string; status: OrderStatus; pid: string; checkout_url: string | null }>();
   if (!row) return created;
   if (row.checkout_url) return { ...created, checkoutUrl: row.checkout_url }; // yêu cầu gửi lại: dùng link cũ
-  const orderCode = now * 100 + Math.floor(Math.random() * 100);
   const q = `code=${encodeURIComponent(created.code)}&phone=${encodeURIComponent(created.phone)}&new=1`;
   try {
+    let orderCode = 0;
+    // Mã giao dịch PayOS phải là số duy nhất: thử lại nếu trùng (hiếm khi 2 đơn cùng mili giây)
+    for (let attempt = 0; ; attempt++) {
+      orderCode = Date.now() * 100 + Math.floor(Math.random() * 100);
+      try { await db.prepare('UPDATE payments SET provider_ref = ? WHERE id = ?').bind(String(orderCode), row.pid).run(); break; }
+      catch (e) { if (attempt >= 5 || !String(e).includes('provider_ref')) throw e; }
+    }
     const link = await createPayosLink(gw.payos, {
       orderCode, amount: created.total, description: created.code, expiredAt: created.expiresAt ?? now + PAYMENT_WINDOW_MS,
       returnUrl: `${gw.origin}/tra-cuu-don?${q}`, cancelUrl: `${gw.origin}/tra-cuu-don?${q}`,
       items: [{ name: `Đơn hàng ${created.code}`, quantity: 1, price: created.total }],
     });
-    await db.prepare('UPDATE payments SET provider_ref = ?, checkout_url = ?, qr_code = ? WHERE id = ?').bind(String(orderCode), link.checkoutUrl, link.qrCode, row.pid).run();
+    await db.prepare('UPDATE payments SET checkout_url = ?, qr_code = ? WHERE id = ?').bind(link.checkoutUrl, link.qrCode, row.pid).run();
     return { ...created, checkoutUrl: link.checkoutUrl };
   } catch (e) {
     await transitionOrder(db, { id: row.id, status: row.status }, 'cancelled', { type: 'system' }, 'Không tạo được link thanh toán', now).catch(() => {});
