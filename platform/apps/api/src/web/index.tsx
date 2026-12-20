@@ -166,7 +166,7 @@ web.get('/san-pham/:slug', async (c) => {
       currency: 'VND',
       availability: inStock ? 'in stock' : 'out of stock',
     },
-    jsonLd: [productJsonLd(origin, p), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
+    jsonLd: [productJsonLd(origin, p, undefined, sku), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
   }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
 });
 
