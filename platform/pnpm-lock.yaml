@@ -8,6 +8,31 @@ importers:
 
   .: {}
 
+  apps/admin-app:
+    dependencies:
+      '@react-native-async-storage/async-storage':
+        specifier: '*'
+        version: 3.2.1(react-native@0.89.1(@babel/core@7.29.21)(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      expo:
+        specifier: ~58.1.4
+        version: 58.1.4(@babel/core@7.29.21)(@expo/dom-webview@58.0.2)(react-native@0.89.1(@babel/core@7.29.21)(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(typescript@7.1.2)
+      expo-constants:
+        specifier: '*'
+        version: 58.0.16(expo@58.1.4)(react-native@0.89.1(@babel/core@7.29.21)(@types/react@19.3.4)(react@19.3.1))(typescript@7.1.2)
+      react:
+        specifier: '*'
+        version: 19.3.1
+      react-native:
+        specifier: '*'
+        version: 0.89.1(@babel/core@7.29.21)(@types/react@19.3.4)(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: '*'
+        version: 19.3.4
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+
   apps/api:
     dependencies:
       '@toyoko/shared':
@@ -4238,7 +4263,7 @@ snapshots:
       '@types/istanbul-lib-coverage': 2.0.6
       '@types/istanbul-reports': 3.0.4
       '@types/node': 26.6.12
-      '@types/yargs': 17.0.24
+      '@types/yargs': 17.0.35
       chalk: 4.1.2
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -4912,7 +4937,7 @@ snapshots:
 
   compressible@2.0.18:
     dependencies:
-      mime-db: 1.52.0
+      mime-db: 1.54.0
 
   compression@1.8.2:
     dependencies:

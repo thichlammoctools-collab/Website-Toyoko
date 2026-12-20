@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Toyoko Quản lý",
+    "slug": "toyoko-admin",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "bundleIdentifier": "vn.quangphu.toyoko.admin", "supportsTablet": false },
+    "android": { "package": "vn.quangphu.toyoko.admin" },
+    "extra": { "apiBase": "https://toyoko-api-staging.ikisdevteam.workers.dev" }
+  }
+}
