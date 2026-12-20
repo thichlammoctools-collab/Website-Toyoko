@@ -14,6 +14,12 @@ export interface Env {
   GHN_TOKEN?: string;
   GHN_SHOP_ID?: string;
   GHN_WEBHOOK_KEY?: string;
+  /** Thông báo đơn hàng: email qua Resend (khách + quản trị) và Telegram (quản trị). Thiếu thì không gửi. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+  ADMIN_NOTIFY_EMAIL?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
 }
 
 export type AppEnv = { Bindings: Env };

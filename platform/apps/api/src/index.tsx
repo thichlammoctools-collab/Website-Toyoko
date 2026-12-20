@@ -1,3 +1,4 @@
+import { runNotifications } from './data/notifications';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
@@ -41,8 +42,9 @@ app.onError(errorResponse);
 export type ApiType = typeof v1;
 export default {
   fetch: app.fetch,
-  /** Cron mỗi 5 phút: huỷ đơn chờ thanh toán quá hạn. */
+  /** Cron mỗi phút: huỷ đơn chờ thanh toán quá hạn, gửi thông báo đơn hàng. */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(expirePendingOrders(env.DB));
+    ctx.waitUntil(runNotifications(env.DB, env).catch((e) => console.error('notify failed', e)));
   },
 };
