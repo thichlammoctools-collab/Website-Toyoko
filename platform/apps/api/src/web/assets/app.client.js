@@ -49,8 +49,9 @@
     var items = read(); var summary = document.querySelector('[data-cart-summary]');
     if (!items.length) { list.innerHTML = '<div class="empty">Giỏ hàng đang trống. <a href="/san-pham">Xem sản phẩm</a></div>'; summary.hidden = true; return; }
     list.innerHTML = items.map(function (i) {
-      return '<div class="cart-item"><a href="/san-pham/' + esc(i.slug) + '"><img src="' + esc(i.image) + '" alt=""></a>' +
-        '<div><h3><a href="/san-pham/' + esc(i.slug) + '">' + esc(i.name) + '</a></h3><div class="price">' + fmt(i.price) + '</div>' +
+      var href = '/san-pham/' + esc(i.slug) + (i.sku ? '?sku=' + encodeURIComponent(i.sku) : '');
+      return '<div class="cart-item"><a href="' + href + '"><img src="' + esc(i.image) + '" alt=""></a>' +
+        '<div><h3><a href="' + href + '">' + esc(i.name) + '</a></h3><div class="price">' + fmt(i.price) + '</div>' +
         '<button class="rm" data-cart-remove data-id="' + esc(i.variantId) + '">Xoá</button></div>' +
         '<div class="qty"><button data-cart-dec data-id="' + esc(i.variantId) + '" aria-label="Giảm">−</button><input value="' + i.quantity + '" readonly aria-label="Số lượng"><button data-cart-inc data-id="' + esc(i.variantId) + '" aria-label="Tăng">+</button></div></div>';
     }).join('');
