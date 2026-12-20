@@ -1,0 +1,212 @@
+import type { Child } from 'hono/jsx';
+import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
+import type { Staff } from './auth';
+import { can } from './auth';
+import type { AdminOrderRow } from '../data/admin-orders';
+
+export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
+const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
+const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
+
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds'; children: Child }) {
+  return (
+    <html lang="vi">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <title>{title} | Quản trị Toyoko</title>
+        <link rel="stylesheet" href="/assets/admin.css?v=1" />
+      </head>
+      <body>
+        <header class="ad-top">
+          <strong>Quản trị Toyoko</strong>
+          {staff && (
+            <>
+              <nav>
+                <a href="/quan-tri/don-hang" class={nav === 'orders' ? 'on' : ''}>Đơn hàng</a>
+                <a href="/quan-tri/hoan-tien" class={nav === 'refunds' ? 'on' : ''}>Hoàn tiền</a>
+              </nav>
+              <form method="post" action="/quan-tri/dang-xuat" class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><span class="who">{staff.name}</span><button class="btn sm">Đăng xuất</button></form>
+            </>
+          )}
+        </header>
+        <main class="ad-main">{children}</main>
+      </body>
+    </html>
+  );
+}
+
+export const LoginPage = ({ error }: { error?: string }) => (
+  <AdminLayout title="Đăng nhập">
+    <form method="post" class="ad-card narrow">
+      <h1>Đăng nhập</h1>
+      {error && <p class="err" role="alert">{error}</p>}
+      <label>Email<input name="email" type="email" autocomplete="username" required /></label>
+      <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary block">Đăng nhập</button>
+    </form>
+  </AdminLayout>
+);
+
+export const SetupPage = ({ error }: { error?: string }) => (
+  <AdminLayout title="Thiết lập">
+    <form method="post" class="ad-card narrow">
+      <h1>Tạo tài khoản chủ cửa hàng</h1>
+      <p class="muted">Chỉ dùng được một lần, khi hệ thống chưa có tài khoản nào.</p>
+      {error && <p class="err" role="alert">{error}</p>}
+      <label>Mã thiết lập<input name="token" type="password" autocomplete="off" required /></label>
+      <label>Họ tên<input name="name" required /></label>
+      <label>Email<input name="email" type="email" autocomplete="username" required /></label>
+      <label>Mật khẩu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
+      <button class="btn primary block">Tạo tài khoản</button>
+    </form>
+  </AdminLayout>
+);
+
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string }) {
+  const href = (o: Record<string, string | number | undefined>) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries({ status: p.status, q: p.q, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
+    const s = u.toString();
+    return '/quan-tri/don-hang' + (s ? '?' + s : '');
+  };
+  const allCount = Object.values(p.counts).reduce((a, b) => a + b, 0);
+  return (
+    <AdminLayout title="Đơn hàng" staff={p.staff} nav="orders">
+      {p.pendingRefunds > 0 && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
+      <h1>Đơn hàng <small>({p.total})</small></h1>
+      <form class="ad-search" method="get">
+        {p.status && <input type="hidden" name="status" value={p.status} />}
+        <input name="q" value={p.q ?? ''} placeholder="Tìm mã đơn, số điện thoại, tên khách" />
+        <button class="btn">Tìm</button>
+      </form>
+      <div class="tabs">
+        <a href={href({ status: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả ({allCount})</a>
+        {ORDER_STATUSES.filter((s) => p.counts[s]).map((s) => <a href={href({ status: s, page: 1 })} class={p.status === s ? 'on' : ''}>{ORDER_STATUS_LABEL[s]} ({p.counts[s]})</a>)}
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Thanh toán</th><th class="num">Tổng tiền</th><th>Trạng thái</th></tr></thead>
+          <tbody>
+            {p.rows.length === 0 && <tr><td colspan={6} class="muted">Không có đơn hàng.</td></tr>}
+            {p.rows.map((o) => (
+              <tr>
+                <td><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
+                <td>{fmtTime(o.created_at)}</td>
+                <td>{o.customer_name}<br /><span class="muted">{o.customer_phone}</span></td>
+                <td>{PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><span class="muted">{PAYST_LABEL[o.payment_status]}</span></td>
+                <td class="num">{formatVnd(o.total)}</td>
+                <td><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status]}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {p.pages > 1 && (
+        <div class="pager">
+          {p.page > 1 && <a href={href({ page: p.page - 1 })}>← Trước</a>}
+          <span>Trang {p.page}/{p.pages}</span>
+          {p.page < p.pages && <a href={href({ page: p.page + 1 })}>Sau →</a>}
+        </div>
+      )}
+    </AdminLayout>
+  );
+}
+
+type Detail = Awaited<ReturnType<typeof import('../data/admin-orders').getOrderDetail>>;
+
+export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; flash?: { ok?: string; err?: string } }) {
+  const o = d.order; const status = o.status as OrderStatus; const a = d.address;
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const act = (name: string) => `/quan-tri/don-hang/${o.code}/${name}`;
+  const w = can(staff, 'orders.write');
+  return (
+    <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav="orders">
+      <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
+      {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
+      {flash?.err && <p class="err" role="alert">{flash.err}</p>}
+      <h1>Đơn {o.code} <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></h1>
+      <div class="grid2">
+        <section class="ad-card">
+          <h2>Khách hàng</h2>
+          <p><strong>{o.customer_name}</strong><br />{o.customer_phone}{o.customer_email ? <><br />{o.customer_email}</> : null}</p>
+          <p>{[a.recipientName, a.street, a.ward, a.provinceName].filter(Boolean).join(', ')}</p>
+          {o.customer_note && <p><em>Khách ghi chú: {o.customer_note}</em></p>}
+          <p class="muted">Đặt lúc {fmtTime(o.created_at)}</p>
+        </section>
+        <section class="ad-card">
+          <h2>Thanh toán</h2>
+          <p>{PAY_LABEL[o.payment_method] ?? o.payment_method} · <strong>{PAYST_LABEL[o.payment_status]}</strong></p>
+          {d.payments.map((p) => <p class="muted">{PAY_LABEL[p.provider] ?? p.provider}: {formatVnd(p.amount)} · {p.status}{p.paid_at ? ` · ${fmtTime(p.paid_at)}` : ''}{p.provider_ref ? ` · mã ${p.provider_ref}` : ''}</p>)}
+          {d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}</p>)}
+        </section>
+      </div>
+      <section class="ad-card">
+        <h2>Sản phẩm</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>SKU</th><th>Tên</th><th class="num">Đơn giá</th><th class="num">SL</th><th class="num">Thành tiền</th></tr></thead>
+          <tbody>{d.items.map((i) => <tr><td>{i.sku}</td><td>{i.name}</td><td class="num">{formatVnd(i.unit_price)}</td><td class="num">{i.quantity}</td><td class="num">{formatVnd(i.unit_price * i.quantity)}</td></tr>)}</tbody>
+        </table></div>
+        <p class="sum">Tạm tính {formatVnd(o.subtotal)} · Giảm giá {formatVnd(o.discount)}{o.coupon_code ? ` (${o.coupon_code})` : ''} · Vận chuyển {formatVnd(o.shipping_fee)}<br /><strong>Tổng cộng {formatVnd(o.total)}</strong></p>
+      </section>
+      {w && (
+        <section class="ad-card">
+          <h2>Xử lý đơn</h2>
+          <div class="actions">
+            {status === 'pending_confirm' && <form method="post" action={act('xac-nhan')} class="inline">{csrf}<button class="btn primary">Xác nhận đơn</button></form>}
+            {status === 'confirmed' && <form method="post" action={act('dong-goi')} class="inline">{csrf}<button class="btn primary">Bắt đầu đóng gói</button></form>}
+            {status === 'pending_payment' && o.payment_method === 'bank_transfer' && <form method="post" action={act('da-nhan-tien')} class="inline">{csrf}<button class="btn primary">Đã nhận tiền chuyển khoản</button></form>}
+            {['pending_payment', 'pending_confirm', 'confirmed', 'packing'].includes(status) && (
+              <form method="post" action={act('huy')} class="inline">{csrf}<input name="reason" placeholder="Lý do huỷ đơn" required minlength={3} /><button class="btn danger">Huỷ đơn</button></form>
+            )}
+            {['handed_over', 'shipping', 'delivered', 'completed', 'returning', 'returned', 'cancelled'].includes(status) && <span class="muted">Không còn thao tác thủ công ở trạng thái này.</span>}
+          </div>
+          {o.payment_status === 'paid' && <p class="muted">Huỷ đơn đã thanh toán sẽ tự tạo yêu cầu hoàn tiền.</p>}
+        </section>
+      )}
+      <div class="grid2">
+        <section class="ad-card">
+          <h2>Lịch sử</h2>
+          <ol class="timeline">{d.events.map((e) => <li><strong>{ORDER_STATUS_LABEL[e.to_status]}</strong> · {fmtTime(e.created_at)}<br /><span class="muted">{e.staff_name ?? (e.actor_type === 'customer' ? 'Khách' : e.actor_type === 'webhook' ? 'Cổng thanh toán' : 'Hệ thống')}{e.reason ? ` · ${e.reason}` : ''}</span></li>)}</ol>
+        </section>
+        <section class="ad-card">
+          <h2>Ghi chú nội bộ</h2>
+          {d.notes.map((n) => <p><span class="muted">{n.staff_name} · {fmtTime(n.created_at)}</span><br />{n.body}</p>)}
+          {w && <form method="post" action={act('ghi-chu')}>{csrf}<textarea name="body" rows={2} maxlength={1000} required></textarea><button class="btn">Thêm ghi chú</button></form>}
+        </section>
+      </div>
+    </AdminLayout>
+  );
+}
+
+export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pending: Awaited<ReturnType<typeof import('../data/admin-orders').listRefundRequests>>; done: Awaited<ReturnType<typeof import('../data/admin-orders').listRefundRequests>>; flash?: { ok?: string; err?: string } }) {
+  const canDo = can(staff, 'refunds.write');
+  return (
+    <AdminLayout title="Hoàn tiền" staff={staff} nav="refunds">
+      {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
+      {flash?.err && <p class="err" role="alert">{flash.err}</p>}
+      <h1>Yêu cầu hoàn tiền chờ xử lý <small>({pending.length})</small></h1>
+      <p class="muted">Chuyển tiền lại cho khách bằng ngân hàng của công ty, sau đó bấm "Đã hoàn" để ghi nhận. Mỗi yêu cầu chỉ ghi nhận một lần.</p>
+      {pending.length === 0 && <p class="ad-card">Không có yêu cầu nào.</p>}
+      {pending.map((r) => (
+        <section class="ad-card">
+          <p><a href={`/quan-tri/don-hang/${r.code}`}><strong>{r.code}</strong></a> · {r.customer_name} · {r.customer_phone}<br />Cần hoàn <strong>{formatVnd(r.amount)}</strong> · {fmtTime(r.created_at)}<br /><span class="muted">{r.reason}</span></p>
+          {canDo ? (
+            <form method="post" action={`/quan-tri/hoan-tien/${r.id}/hoan-xong`} class="inline">
+              <input type="hidden" name="_csrf" value={staff.csrf} />
+              <select name="method"><option value="bank_transfer">Chuyển khoản</option><option value="cash">Tiền mặt</option><option value="payos">Qua PayOS</option></select>
+              <input name="note" placeholder="Ghi chú (mã giao dịch hoàn…)" maxlength={300} />
+              <button class="btn primary">Đã hoàn</button>
+            </form>
+          ) : <p class="muted">Bạn không có quyền duyệt hoàn tiền.</p>}
+        </section>
+      ))}
+      <h2>Đã hoàn gần đây</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Đơn</th><th>Khách</th><th class="num">Số tiền</th><th>Lúc hoàn</th></tr></thead>
+        <tbody>{done.map((r) => <tr><td><a href={`/quan-tri/don-hang/${r.code}`}>{r.code}</a></td><td>{r.customer_name}</td><td class="num">{formatVnd(r.amount)}</td><td>{fmtTime(r.resolved_at)}</td></tr>)}</tbody>
+      </table></div>
+    </AdminLayout>
+  );
+}

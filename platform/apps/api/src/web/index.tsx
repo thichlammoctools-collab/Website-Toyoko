@@ -145,7 +145,7 @@ for (const [path, title] of Object.entries(COMING)) {
 web.get('/robots.txt', (c) => {
   const origin = new URL(c.req.url).origin;
   const body = c.env.APP_ENV === 'production'
-    ? `User-agent: *\nDisallow: /gio-hang\nDisallow: /thanh-toan\nDisallow: /tai-khoan\nDisallow: /tim-kiem\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`
+    ? `User-agent: *\nDisallow: /quan-tri\nDisallow: /gio-hang\nDisallow: /thanh-toan\nDisallow: /tai-khoan\nDisallow: /tim-kiem\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`
     : 'User-agent: *\nDisallow: /\n';
   return c.text(body, 200, { 'Cache-Control': 'public, max-age=3600' });
 });

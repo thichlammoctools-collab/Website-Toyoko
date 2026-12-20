@@ -1,0 +1,103 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { deleteCookie } from 'hono/cookie';
+import type { AppEnv } from '../env';
+import { ApiError } from '../lib/errors';
+import { clientIp } from '../lib/ratelimit';
+import { safeEqual } from '../lib/payos';
+import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
+import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
+import { completeRefund } from '../data/payments';
+import { LoginPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+
+export const admin = new Hono<AppEnv>();
+
+admin.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); c.header('X-Robots-Tag', 'noindex, nofollow'); });
+admin.get('/', (c) => c.redirect('/quan-tri/don-hang', 302));
+
+// ── Đăng nhập / thiết lập ──
+admin.get('/dang-nhap', async (c) => ((await loadStaff(c)) ? c.redirect('/quan-tri/don-hang', 302) : c.html(<LoginPage />)));
+admin.post('/dang-nhap', async (c) => {
+  const origin = c.req.header('origin');
+  if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
+  const f = await c.req.parseBody();
+  try {
+    const token = await login(c.env.DB, String(f.email ?? ''), String(f.password ?? ''), clientIp(c.req.raw), c.req.header('user-agent') ?? '');
+    if (!token) return c.html(<LoginPage error="Email hoặc mật khẩu không đúng" />, 401);
+    setSessionCookie(c, token);
+    return c.redirect('/quan-tri/don-hang', 303);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 429) return c.html(<LoginPage error="Thử quá nhiều lần, vui lòng đợi 15 phút rồi thử lại" />, 429);
+    throw e;
+  }
+});
+admin.post('/dang-xuat', requireStaff(), async (c) => { await logout(c); return c.redirect('/quan-tri/dang-nhap', 303); });
+
+async function setupAvailable(c: Context<AppEnv>) {
+  if (!c.env.ADMIN_SETUP_TOKEN) return false;
+  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM staff').first<{ n: number }>();
+  return (n?.n ?? 0) === 0;
+}
+admin.get('/thiet-lap', async (c) => ((await setupAvailable(c)) ? c.html(<SetupPage />) : c.notFound()));
+admin.post('/thiet-lap', async (c) => {
+  if (!(await setupAvailable(c))) return c.notFound();
+  const origin = c.req.header('origin');
+  if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
+  const f = await c.req.parseBody();
+  if (!safeEqual(String(f.token ?? ''), c.env.ADMIN_SETUP_TOKEN!)) return c.html(<SetupPage error="Mã thiết lập không đúng" />, 403);
+  try {
+    await createFirstOwner(c.env.DB, { email: String(f.email ?? ''), name: String(f.name ?? ''), password: String(f.password ?? '') });
+  } catch (e) {
+    if (e instanceof ApiError) return c.html(<SetupPage error={e.message} />, e.status === 409 ? 409 : 422);
+    throw e;
+  }
+  deleteCookie(c, 'qp_admin', { path: '/quan-tri' });
+  return c.redirect('/quan-tri/dang-nhap', 303);
+});
+
+// ── Đơn hàng ──
+admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
+  const status = c.req.query('status') || undefined;
+  const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
+  const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
+  const r = await listOrders(c.env.DB, { status, q, page });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} />);
+});
+
+const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
+  c.html(<OrderDetailPage staff={c.get('staff')} d={await getOrderDetail(c.env.DB, c.req.param('code')!)} flash={flash} />, status);
+
+admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
+
+const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<void>) =>
+  admin.post(`/don-hang/:code/${name}`, requireStaff('orders.write'), async (c) => {
+    const code = c.req.param('code');
+    try {
+      await fn(c, code, c.get('staff').id);
+      return c.redirect(`/quan-tri/don-hang/${code}?ok=${encodeURIComponent(ok)}`, 303);
+    } catch (e) {
+      if (e instanceof ApiError) return detail(c, { err: e.message }, e.status === 409 ? 409 : 422);
+      throw e;
+    }
+  });
+act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
+act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id));
+act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
+act('huy', 'Đã huỷ đơn', async (c, code, id) => staffCancel(c.env.DB, code, id, String((await c.req.parseBody()).reason ?? '')));
+act('ghi-chu', 'Đã thêm ghi chú', async (c, code, id) => addNote(c.env.DB, code, id, String((await c.req.parseBody()).body ?? '')));
+
+// ── Hoàn tiền ──
+const refunds = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
+  c.html(<RefundsPage staff={c.get('staff')} pending={await listRefundRequests(c.env.DB, 'pending')} done={await listRefundRequests(c.env.DB, 'done')} flash={flash} />, status);
+admin.get('/hoan-tien', requireStaff('orders.read'), (c) => refunds(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
+admin.post('/hoan-tien/:id/hoan-xong', requireStaff('refunds.write'), async (c) => {
+  const f = await c.req.parseBody();
+  const method = ['bank_transfer', 'cash', 'payos'].includes(String(f.method)) ? String(f.method) : 'bank_transfer';
+  try {
+    await completeRefund(c.env.DB, c.req.param('id')!, { staffId: c.get('staff').id, method, note: String(f.note ?? '').slice(0, 300) || undefined });
+    return c.redirect('/quan-tri/hoan-tien?ok=' + encodeURIComponent('Đã ghi nhận hoàn tiền'), 303);
+  } catch (e) {
+    if (e instanceof ApiError) return refunds(c, { err: e.message }, 409);
+    throw e;
+  }
+});

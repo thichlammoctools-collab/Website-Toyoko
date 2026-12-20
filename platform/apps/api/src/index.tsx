@@ -8,6 +8,7 @@ import { catalog } from './routes/catalog';
 import { content } from './routes/content';
 import { media } from './routes/media';
 import { orders } from './routes/orders';
+import { admin } from './admin';
 import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
 import { web, notFoundPage } from './web';
@@ -30,6 +31,7 @@ const v1 = new Hono<AppEnv>()
 
 app.route('/api/v1', v1);
 app.route('/media', media);
+app.route('/quan-tri', admin);
 app.route('/assets', staticAssets);
 app.route('/', web);
 

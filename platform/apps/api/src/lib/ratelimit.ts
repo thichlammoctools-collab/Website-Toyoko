@@ -13,3 +13,10 @@ export async function rateLimit(db: D1Database, name: string, ip: string, limit:
 }
 
 export const clientIp = (req: Request): string => req.headers.get('cf-connecting-ip') ?? 'local';
+
+/** Chỉ kiểm tra (không tăng bộ đếm): dùng để khoá sau N lần thất bại. */
+export async function rateLimitCheck(db: D1Database, name: string, ip: string, limit: number, windowSec: number, now = Date.now()): Promise<void> {
+  const bucket = Math.floor(now / (windowSec * 1000));
+  const row = await db.prepare('SELECT count FROM rate_limits WHERE key = ?').bind(`${name}:${ip}:${bucket}`).first<{ count: number }>();
+  if ((row?.count ?? 0) >= limit) throw new ApiError(429, 'rate_limited', 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút');
+}
