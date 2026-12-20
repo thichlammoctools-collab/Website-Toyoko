@@ -166,4 +166,61 @@
     var qs = new URLSearchParams(location.search);
     if (qs.get('code') && qs.get('phone')) { tf.phone.value = qs.get('phone'); load(qs.get('code'), qs.get('phone'), qs.get('new') === '1'); history.replaceState(null, '', '/tra-cuu-don'); }
   }
+  /* ---- Tài khoản khách: đăng nhập bằng mã email hoặc Google, xem đơn của mình ---- */
+  var acc = $('[data-account]');
+  if (acc) {
+    var TK = 'toyoko_token_v1';
+    var aerr = $('[data-account-error]'); var abody = $('[data-account-body]');
+    var tok = function () { return localStorage.getItem(TK) || ''; };
+    var authApi = function (path, opts) { opts = opts || {}; opts.headers = Object.assign({}, opts.headers, { authorization: 'Bearer ' + tok() }); return api(path, opts); };
+    var showErr = function (e) { aerr.textContent = e.message || 'Có lỗi xảy ra'; aerr.hidden = false; };
+    var done = function (r) { localStorage.setItem(TK, r.token); showOrders(r.account); };
+    var showLogin = function (o) {
+      aerr.hidden = true;
+      var html = '';
+      if (o.otp) html += '<form data-otp-form class="track-form"><label>Email<input name="email" type="email" required autocomplete="email"></label>' +
+        '<label data-code-row hidden>Mã 6 số trong email<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>' +
+        '<button class="btn btn-primary" type="submit" data-otp-btn>Gửi mã đăng nhập</button></form>';
+      if (o.google) html += '<div data-google style="margin-top:12px"></div>';
+      if (!o.otp && !o.google) html += '<p class="muted">Đăng nhập chưa được bật. Bạn vẫn đặt hàng và tra cứu đơn bình thường.</p>';
+      abody.innerHTML = html;
+      var f = $('[data-otp-form]', abody);
+      if (f) {
+        var sent = false;
+        f.addEventListener('submit', function (e) {
+          e.preventDefault(); aerr.hidden = true;
+          if (!sent) postJson('/auth/otp/request', { email: f.email.value.trim() }).then(function () { sent = true; $('[data-code-row]', f).hidden = false; f.email.readOnly = true; $('[data-otp-btn]', f).textContent = 'Đăng nhập'; f.code.focus(); }).catch(showErr);
+          else postJson('/auth/otp/verify', { email: f.email.value.trim(), code: f.code.value.trim() }).then(done).catch(showErr);
+        });
+      }
+      if (o.google && o.googleClientIds[0]) {
+        var sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+        sc.onload = function () {
+          google.accounts.id.initialize({ client_id: o.googleClientIds[0], callback: function (r) { postJson('/auth/google', { idToken: r.credential }).then(done).catch(showErr); } });
+          google.accounts.id.renderButton($('[data-google]', abody), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'vi' });
+        };
+        document.head.appendChild(sc);
+      }
+    };
+    var showOrders = function (account) {
+      abody.innerHTML = '<p>Xin chào <strong>' + esc(account.email) + '</strong> <button class="btn" data-logout>Đăng xuất</button></p><h2>Đơn hàng của tôi</h2><div data-orders><p class="muted">Đang tải...</p></div><div data-order-detail></div>';
+      $('[data-logout]', abody).addEventListener('click', function () { authApi('/auth/logout', { method: 'POST' }).catch(function () {}); localStorage.removeItem(TK); init(); });
+      authApi('/me/orders').then(function (rows) {
+        $('[data-orders]', abody).innerHTML = rows.length ? rows.map(function (o) { return '<div class="co-line"><a href="#" data-code="' + esc(o.code) + '">' + esc(o.code) + '</a><span>' + new Date(o.created_at).toLocaleDateString('vi-VN') + ' – ' + fmt(o.total) + '</span></div>'; }).join('') : '<p class="muted">Chưa có đơn nào dùng email này.</p>';
+      }).catch(showErr);
+      abody.addEventListener('click', function (e) {
+        var a = e.target.closest('[data-code]'); if (!a) return; e.preventDefault();
+        authApi('/me/orders/' + encodeURIComponent(a.getAttribute('data-code'))).then(function (o) {
+          $('[data-order-detail]', abody).innerHTML = '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2><p><span class="order-status">' + esc(o.status_label) + '</span></p>' +
+            o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
+            '<div class="co-line"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div><ol>' + o.events.map(function (ev) { return '<li>' + esc(ev.label) + ' – ' + new Date(ev.created_at).toLocaleString('vi-VN') + '</li>'; }).join('') + '</ol></div>';
+        }).catch(showErr);
+      });
+    };
+    var init = function () {
+      if (tok()) authApi('/me').then(showOrders).catch(function () { localStorage.removeItem(TK); api('/auth/options').then(showLogin).catch(showErr); });
+      else api('/auth/options').then(showLogin).catch(showErr);
+    };
+    init();
+  }
 })();

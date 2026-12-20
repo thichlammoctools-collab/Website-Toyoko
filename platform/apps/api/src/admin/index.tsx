@@ -16,7 +16,8 @@ import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
-import { ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { buildReport } from '../data/reports';
+import { ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -233,3 +234,5 @@ admin.get('/xuat-misa/tai', requireStaff('exports.write'), async (c) => {
     return c.body(f.csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${f.filename}"` });
   } catch (e) { if (e instanceof ApiError) return c.html(<ExportPage staff={c.get('staff')} flash={{ err: e.message }} />, 422); throw e; }
 });
+
+admin.get('/bao-cao', requireStaff('reports.read'), async (c) => c.html(<ReportPage staff={c.get('staff')} r={await buildReport(c.env.DB, c.req.query('from'), c.req.query('to'))} />));

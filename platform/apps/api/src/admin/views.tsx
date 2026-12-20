@@ -5,6 +5,7 @@ import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
+import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
 import type { AuditRow, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
@@ -13,7 +14,7 @@ export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toL
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -35,6 +36,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
                 {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
                 {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
                 {can(staff, 'warranty.read') && <a href="/quan-tri/bao-hanh" class={nav === 'warranty' ? 'on' : ''}>Bảo hành</a>}
+                {can(staff, 'reports.read') && <a href="/quan-tri/bao-cao" class={nav === 'report' ? 'on' : ''}>Báo cáo</a>}
                 {can(staff, 'exports.write') && <a href="/quan-tri/xuat-misa" class={nav === 'export' ? 'on' : ''}>Xuất MISA</a>}
                 {can(staff, '*') && <a href="/quan-tri/thong-bao" class={nav === 'notify' ? 'on' : ''}>Thông báo</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhat-ky" class={nav === 'audit' ? 'on' : ''}>Nhật ký</a>}
@@ -568,6 +570,47 @@ export function ExportPage({ staff, flash }: { staff: Staff; flash?: Flash }) {
           <button class="btn">Tải file</button>
         </form>
       </section>
+    </AdminLayout>
+  );
+}
+
+export function ReportPage({ staff, r }: { staff: Staff; r: Report }) {
+  const max = Math.max(1, ...r.byDay.map((d) => d.revenue));
+  return (
+    <AdminLayout title="Báo cáo" staff={staff} nav="report">
+      <h1>Báo cáo bán hàng</h1>
+      <form method="get" action="/quan-tri/bao-cao" class="stack">
+        <label>Từ ngày<input name="from" type="date" value={r.from} /></label>
+        <label>Đến ngày<input name="to" type="date" value={r.to} /></label>
+        <button class="btn">Xem</button>
+      </form>
+      <p class="muted">Chỉ tính đơn đã giao hoặc hoàn tất, theo ngày giao hàng.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Doanh thu</th><th>Số đơn</th><th>Trung bình/đơn</th><th>Đơn đã huỷ</th></tr></thead>
+        <tbody><tr><td><strong>{formatVnd(r.totals.revenue)}</strong></td><td>{r.totals.orders}</td><td>{formatVnd(r.totals.avgOrder)}</td><td>{r.totals.cancelled}</td></tr></tbody>
+      </table></div>
+      <h2>Theo ngày</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Ngày</th><th>Số đơn</th><th>Doanh thu</th><th></th></tr></thead>
+        <tbody>{r.byDay.map((d) => (
+          <tr><td>{d.day}</td><td>{d.orders}</td><td>{formatVnd(d.revenue)}</td><td><div style={`background:#d70000;height:10px;width:${Math.max(2, Math.round((d.revenue / max) * 100))}%`}></div></td></tr>
+        ))}</tbody>
+      </table></div>
+      <h2>Bán chạy nhất</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã</th><th>Sản phẩm</th><th>Số lượng</th><th>Doanh thu</th></tr></thead>
+        <tbody>{r.top.map((t) => <tr><td>{t.sku}</td><td>{t.name}</td><td>{t.quantity}</td><td>{formatVnd(t.revenue)}</td></tr>)}</tbody>
+      </table></div>
+      <h2>Theo hình thức thanh toán</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Hình thức</th><th>Số đơn</th><th>Doanh thu</th></tr></thead>
+        <tbody>{r.byPayment.map((p) => <tr><td>{PAY_LABEL[p.method] ?? p.method}</td><td>{p.orders}</td><td>{formatVnd(p.revenue)}</td></tr>)}</tbody>
+      </table></div>
+      <h2>Sắp hết hàng (còn bán được từ 3 trở xuống)</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã</th><th>Sản phẩm</th><th>Tồn</th><th>Đang giữ</th></tr></thead>
+        <tbody>{r.lowStock.map((l) => <tr><td>{l.sku}</td><td>{l.name}</td><td>{l.on_hand}</td><td>{l.reserved}</td></tr>)}</tbody>
+      </table></div>
     </AdminLayout>
   );
 }

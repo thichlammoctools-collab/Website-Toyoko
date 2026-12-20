@@ -249,6 +249,16 @@ export function TrackPage({ code }: { code?: string }) {
   );
 }
 
+export function AccountPage() {
+  return (
+    <div class="wrap sec narrow" data-account>
+      <h1 class="page-title">Tài khoản</h1>
+      <p class="error" data-account-error role="alert" hidden></p>
+      <div data-account-body><p class="muted">Đang tải...</p></div>
+    </div>
+  );
+}
+
 export function SimplePage({ title, children }: { title: string; children: unknown }) {
   return <div class="wrap sec narrow"><h1 class="page-title">{title}</h1>{children as never}</div>;
 }
