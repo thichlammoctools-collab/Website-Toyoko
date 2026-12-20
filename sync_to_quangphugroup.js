@@ -4,7 +4,8 @@ const https = require('https');
 
 const BASE_URL = 'https://quangphugroup.com';
 const ADMIN_USER = 'quangphu';
-const ADMIN_PASS = '0938895934@';
+const ADMIN_PASS = process.env.ADMIN_PASSWORD; // đặt biến môi trường trước khi chạy
+if (!ADMIN_PASS) { console.error('Thiếu ADMIN_PASSWORD'); process.exit(1); }
 
 function request(urlPath, method, data, token) {
   return new Promise((resolve, reject) => {
