@@ -53,11 +53,6 @@ export interface GhnOrderInput {
   items: { name: string; quantity: number; weight?: number }[];
 }
 
-export async function previewFee(cfg: GhnConfig, to: { districtId: number; wardCode: string }, weightG: number, insuranceValue: number): Promise<number> {
-  const r = await call<{ total: number }>(cfg, '/v2/shipping-order/fee', { service_type_id: 2, to_district_id: to.districtId, to_ward_code: to.wardCode, weight: weightG, insurance_value: insuranceValue });
-  return r.total;
-}
-
 export async function createGhnOrder(cfg: GhnConfig, i: GhnOrderInput): Promise<{ trackingCode: string; fee: number }> {
   const r = await call<{ order_code: string; total_fee: number }>(cfg, '/v2/shipping-order/create', {
     payment_type_id: 1, // shop trả phí, khách chỉ trả tiền hàng (COD)
