@@ -8,6 +8,8 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
   ] },
   { title: 'Khách hàng, sản phẩm', items: [
     { key: 'customers.read', label: 'Xem khách hàng' },
+    { key: 'debts.read', label: 'Xem công nợ' },
+    { key: 'debts.write', label: 'Ghi nhận thanh toán công nợ' },
     { key: 'customers.write', label: 'Đặt khách là đại lý, sửa thông tin công ty' },
     { key: 'products.read', label: 'Xem sản phẩm' },
     { key: 'products.write', label: 'Sửa sản phẩm, giá' },

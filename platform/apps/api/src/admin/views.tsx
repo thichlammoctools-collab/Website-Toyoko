@@ -8,14 +8,16 @@ import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
 import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
 import type { AccountRow } from '../data/dealers';
+import { vnDay, type GroupRow, type Ledger } from '../data/groups';
 import type { AuditRow, ClaimRow, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
+export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'customers' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'customers' | 'groups' | 'debts' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -38,6 +40,8 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
                 <a href="/quan-tri/don-hang" class={nav === 'orders' ? 'on' : ''}>Đơn hàng</a>
                 <a href="/quan-tri/hoan-tien" class={nav === 'refunds' ? 'on' : ''}>Hoàn tiền</a>
                 {can(staff, 'customers.read') && <a href="/quan-tri/khach-hang" class={nav === 'customers' ? 'on' : ''}>Khách hàng</a>}
+                {can(staff, 'customers.read') && <a href="/quan-tri/nhom-khach" class={nav === 'groups' ? 'on' : ''}>Nhóm khách</a>}
+                {can(staff, 'debts.read') && <a href="/quan-tri/cong-no" class={nav === 'debts' ? 'on' : ''}>Công nợ</a>}
                 {can(staff, 'products.read') && <a href="/quan-tri/san-pham" class={nav === 'products' ? 'on' : ''}>Sản phẩm</a>}
                 {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
                 {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
@@ -118,7 +122,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
                 <td><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
                 <td>{fmtTime(o.created_at)}</td>
                 <td>{o.customer_name} {o.customer_type === 'dealer' && <span class="st st-confirmed">Đại lý</span>}<br /><span class="muted">{o.customer_phone}</span></td>
-                <td>{PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><span class="muted">{PAYST_LABEL[o.payment_status]}</span></td>
+                <td>{o.on_credit ? 'Công nợ' : PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><span class="muted">{PAYST_LABEL[o.payment_status]}</span></td>
                 <td class="num">{formatVnd(o.total)}</td>
                 <td><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status]}</span></td>
               </tr>
@@ -164,7 +168,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
         </section>
         <section class="ad-card">
           <h2>Thanh toán</h2>
-          <p>{PAY_LABEL[o.payment_method] ?? o.payment_method} · <strong>{PAYST_LABEL[o.payment_status]}</strong></p>
+          <p>{o.on_credit ? `Công nợ ${o.debt_days} ngày (${o.debt_mode === 'monthly' ? 'chốt tháng' : 'theo đơn'})` : PAY_LABEL[o.payment_method] ?? o.payment_method} · <strong>{PAYST_LABEL[o.payment_status]}</strong>{o.group_name ? ` · Nhóm ${o.group_name}` : ''}{o.group_discount ? ` · Chiết khấu nhóm ${formatVnd(o.group_discount)}` : ''}</p>
           {d.payments.map((p) => <p class="muted">{PAY_LABEL[p.provider] ?? p.provider}: {formatVnd(p.amount)} · {p.status}{p.paid_at ? ` · ${fmtTime(p.paid_at)}` : ''}{p.provider_ref ? ` · mã ${p.provider_ref}` : ''}</p>)}
           {d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}</p>)}
         </section>
@@ -657,7 +661,7 @@ export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRo
   );
 }
 
-export function CustomersPage({ staff, rows, total, page, pages, q, type, flash }: { staff: Staff; rows: AccountRow[]; total: number; page: number; pages: number; q?: string; type?: string; flash?: Flash }) {
+export function CustomersPage({ staff, rows, groups, total, page, pages, q, type, flash }: { staff: Staff; rows: AccountRow[]; groups: GroupRow[]; total: number; page: number; pages: number; q?: string; type?: string; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   return (
@@ -684,7 +688,15 @@ export function CustomersPage({ staff, rows, total, page, pages, q, type, flash 
                   <input name="tax_code" value={a.tax_code ?? ''} placeholder="Mã số thuế" maxlength={20} />
                   <button class="btn sm">Lưu</button>
                 </form>
-              ) : <>{a.company_name ?? ''} {a.tax_code ?? ''}</>}</td>
+              ) : <>{a.company_name ?? ''} {a.tax_code ?? ''}</>}
+                {canEdit ? (
+                  <form method="post" action={`/quan-tri/khach-hang/${a.id}/nhom`} class="inline">{csrf}
+                    <select name="group_id"><option value="">Không thuộc nhóm</option>{groups.filter((g) => g.is_active || g.id === a.group_id).map((g) => <option value={g.id} selected={g.id === a.group_id}>{g.name}</option>)}</select>
+                    <input type="date" name="starts_on" value={a.group_starts_at ? vnDay(a.group_starts_at) : ''} title="Bắt đầu" />
+                    <input type="date" name="ends_on" value={a.group_ends_at ? vnDay(a.group_ends_at) : ''} title="Kết thúc (để trống = không giới hạn)" />
+                    <button class="btn sm">Lưu nhóm</button>
+                  </form>
+                ) : a.group_name ? <div class="muted">Nhóm {a.group_name}</div> : null}</td>
               <td class="num">{a.orders}</td>
               <td>{fmtTime(a.created_at)}</td>
               {canEdit && <td></td>}
@@ -693,6 +705,110 @@ export function CustomersPage({ staff, rows, total, page, pages, q, type, flash 
         </tbody>
       </table></div>
       <Pager base="/quan-tri/khach-hang" q={q} page={page} pages={pages} />
+    </AdminLayout>
+  );
+}
+
+export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const canEdit = can(staff, 'customers.write');
+  const form = (g?: GroupRow) => (
+    <form method="post" action={g ? `/quan-tri/nhom-khach/${g.id}` : '/quan-tri/nhom-khach'} class="stack">{csrf}
+      <label>Tên nhóm<input name="name" value={g?.name ?? ''} required minlength={2} maxlength={60} /></label>
+      <label>Chiết khấu (%) trên giá đang áp dụng<input name="discount_percent" type="number" min="0" max="50" value={String(g?.discount_percent ?? 0)} /></label>
+      <label>Số ngày công nợ (0 = không cho ghi nợ)<input name="debt_days" type="number" min="0" max="365" value={String(g?.debt_days ?? 0)} /></label>
+      <label>Cách tính công nợ<select name="debt_mode"><option value="per_order" selected={g?.debt_mode !== 'monthly'}>Theo từng đơn: hạn = ngày giao + số ngày</option><option value="monthly" selected={g?.debt_mode === 'monthly'}>Theo tháng: chốt cuối tháng, hạn = ngày chốt + số ngày</option></select></label>
+      <label>Hạn mức công nợ (đ, 0 = không giới hạn)<input name="credit_limit" inputmode="numeric" value={String(g?.credit_limit ?? 0)} /></label>
+      <label>Miễn phí ship từ (đ, để trống = theo cài đặt chung)<input name="free_ship_threshold" inputmode="numeric" value={g?.free_ship_threshold == null ? '' : String(g.free_ship_threshold)} /></label>
+      <label>Ghi chú<input name="note" value={g?.note ?? ''} maxlength={300} /></label>
+      <label class="radio"><input type="checkbox" name="is_active" checked={g ? !!g.is_active : true} /> Đang hoạt động</label>
+      <button class="btn primary">{g ? 'Lưu nhóm' : 'Tạo nhóm'}</button>
+    </form>
+  );
+  return (
+    <AdminLayout title="Nhóm khách" staff={staff} nav="groups">
+      <h1>Nhóm khách hàng</h1>
+      <FlashMsg f={flash} />
+      <p class="muted">Khách trong nhóm được hưởng chiết khấu, công nợ và ưu đãi của nhóm trong khoảng ngày được gán (tính theo giờ Việt Nam, gồm cả ngày bắt đầu và ngày kết thúc). Điều khoản được chốt vào từng đơn lúc đặt hàng.</p>
+      {rows.map((g) => (
+        <section class="ad-card">
+          <h2>{g.name} <small>({g.members} khách{g.is_active ? '' : ', đã tắt'})</small></h2>
+          <p class="muted">Chiết khấu {g.discount_percent}% · {g.debt_days ? `Công nợ ${g.debt_days} ngày, ${g.debt_mode === 'monthly' ? 'chốt cuối tháng' : 'theo từng đơn'}` : 'Không ghi nợ'} · {g.credit_limit ? `Hạn mức ${formatVnd(g.credit_limit)}` : 'Không giới hạn hạn mức'}{g.free_ship_threshold != null ? ` · Miễn ship từ ${formatVnd(g.free_ship_threshold)}` : ''}</p>
+          {canEdit && <details><summary>Sửa nhóm</summary>{form(g)}</details>}
+        </section>
+      ))}
+      {canEdit && <section class="ad-card"><h2>Tạo nhóm mới</h2>{form()}</section>}
+    </AdminLayout>
+  );
+}
+
+export function DebtsPage({ staff, rows }: { staff: Staff; rows: { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null }[] }) {
+  const total = rows.reduce((s, r) => s + r.owed, 0); const over = rows.reduce((s, r) => s + r.overdue, 0);
+  return (
+    <AdminLayout title="Công nợ" staff={staff} nav="debts">
+      <h1>Công nợ khách hàng</h1>
+      <p>Đang nợ <strong>{formatVnd(total)}</strong> · Quá hạn <strong class={over ? 'err' : ''}>{formatVnd(over)}</strong></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Khách</th><th class="num">Đang nợ</th><th class="num">Quá hạn</th><th>Hạn gần nhất</th></tr></thead>
+        <tbody>
+          {rows.length === 0 && <tr><td colspan={4} class="muted">Chưa có công nợ.</td></tr>}
+          {rows.map((r) => (
+            <tr>
+              <td><a href={`/quan-tri/cong-no/${r.id}`}><strong>{r.company_name || r.name || r.email}</strong></a><br /><span class="muted">{r.email}</span></td>
+              <td class="num">{formatVnd(r.owed)}</td>
+              <td class="num">{r.overdue ? <strong class="err">{formatVnd(r.overdue)}</strong> : '0đ'}</td>
+              <td>{r.nextDue ? fmtDay(r.nextDue) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </AdminLayout>
+  );
+}
+
+export function DebtDetailPage({ staff, d, flash }: { staff: Staff; d: { account: { id: string; email: string; name: string | null; company_name: string | null }; ledger: Ledger; payments: { id: string; amount: number; method: string; note: string | null; paid_at: number }[]; committed: number }; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const day = fmtDay;
+  return (
+    <AdminLayout title="Công nợ khách" staff={staff} nav="debts">
+      <p><a href="/quan-tri/cong-no">← Công nợ</a></p>
+      <h1>{d.account.company_name || d.account.name || d.account.email}</h1>
+      <FlashMsg f={flash} />
+      <p>{d.account.email} · Đang nợ <strong>{formatVnd(d.ledger.owed)}</strong> · Quá hạn <strong>{formatVnd(d.ledger.overdue)}</strong> · Tổng đã đặt chưa thanh toán (gồm đơn chưa giao) {formatVnd(d.committed)}</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Đơn</th><th>Kỳ</th><th>Ngày giao</th><th>Hạn thanh toán</th><th class="num">Giá trị</th><th class="num">Còn nợ</th></tr></thead>
+        <tbody>
+          {d.ledger.lines.length === 0 && <tr><td colspan={6} class="muted">Chưa có đơn ghi nợ đã giao.</td></tr>}
+          {d.ledger.lines.map((l) => (
+            <tr class={l.overdue ? 'off' : ''}>
+              <td><a href={`/quan-tri/don-hang/${l.code}`}>{l.code}</a></td>
+              <td>{l.statement || 'Theo đơn'}</td>
+              <td>{day(l.delivered_at)}</td>
+              <td>{day(l.due)}{l.overdue ? ' (quá hạn)' : ''}</td>
+              <td class="num">{formatVnd(l.total)}</td>
+              <td class="num">{formatVnd(l.remaining)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      {can(staff, 'debts.write') && d.ledger.owed > 0 && (
+        <section class="ad-card">
+          <h2>Ghi nhận thanh toán</h2>
+          <p class="muted">Tiền trả được trừ vào đơn có hạn sớm nhất trước.</p>
+          <form method="post" action={`/quan-tri/cong-no/${d.account.id}/thanh-toan`} class="stack">{csrf}
+            <label>Số tiền (đ)<input name="amount" inputmode="numeric" required /></label>
+            <label>Hình thức<select name="method"><option value="bank_transfer">Chuyển khoản</option><option value="cash">Tiền mặt</option></select></label>
+            <label>Ngày thanh toán (để trống = hôm nay)<input type="date" name="paid_on" max={vnDay(Date.now())} /></label>
+            <label>Ghi chú<input name="note" maxlength={300} /></label>
+            <button class="btn primary">Ghi nhận</button>
+          </form>
+        </section>
+      )}
+      <h2>Lịch sử thanh toán</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Ngày</th><th class="num">Số tiền</th><th>Hình thức</th><th>Ghi chú</th></tr></thead>
+        <tbody>{d.payments.length === 0 && <tr><td colspan={4} class="muted">Chưa có thanh toán.</td></tr>}{d.payments.map((p) => <tr><td>{day(p.paid_at)}</td><td class="num">{formatVnd(p.amount)}</td><td>{p.method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}</td><td>{p.note ?? ''}</td></tr>)}</tbody>
+      </table></div>
     </AdminLayout>
   );
 }

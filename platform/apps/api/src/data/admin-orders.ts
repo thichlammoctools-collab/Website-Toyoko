@@ -3,7 +3,7 @@ import { ApiError, notFound } from '../lib/errors';
 import { ensureRefundRequest } from './payments';
 import { transitionOrder } from './orders';
 
-export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; created_at: number }
+export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; on_credit: number; created_at: number }
 const PAGE = 25;
 
 export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: string; page: number }) {
@@ -13,7 +13,7 @@ export async function listOrders(db: D1Database, f: { status?: string; q?: strin
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ?)'); args.push(like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total, counts, refunds] = await Promise.all([
-    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, created_at FROM orders ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
+    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at FROM orders ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
     db.prepare(`SELECT COUNT(*) AS n FROM orders ${w}`).bind(...args).first<{ n: number }>(),
     db.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all<{ status: string; n: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").first<{ n: number }>(),

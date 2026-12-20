@@ -98,6 +98,11 @@
           $('[data-q-total]').textContent = fmt(q.total);
           $('[data-pay-bank]').hidden = q.paymentMethods.indexOf('bank_transfer') < 0;
           $('[data-pay-payos]').hidden = q.paymentMethods.indexOf('payos') < 0;
+          var debt = $('[data-pay-debt]');
+          debt.hidden = !q.credit;
+          if (q.credit) {
+            $('[data-pay-debt-text]').textContent = 'Ghi công nợ (' + (q.credit.mode === 'monthly' ? 'chốt cuối tháng, thanh toán sau ' + q.credit.days + ' ngày' : 'thanh toán sau ' + q.credit.days + ' ngày kể từ khi giao') + (q.credit.remaining != null ? ', hạn mức còn ' + fmt(q.credit.remaining) : '') + ')';
+          } else if (debt.querySelector('input').checked) { form.querySelector('[name=paymentMethod][value=cod]').checked = true; }
           showErr('');
         }).catch(function (e) { showErr(e.message); });
       };
@@ -114,7 +119,8 @@
           items: items,
           customer: { name: f.recipientName.value.trim(), phone: f.phone.value.trim(), email: email || undefined },
           shippingAddress: { recipientName: f.recipientName.value.trim(), phone: f.phone.value.trim(), provinceCode: f.provinceCode.value, ward: f.ward.value.trim(), street: f.street.value.trim() },
-          paymentMethod: form.querySelector('[name=paymentMethod]:checked').value,
+          paymentMethod: form.querySelector('[name=paymentMethod]:checked').value === 'debt' ? 'cod' : form.querySelector('[name=paymentMethod]:checked').value,
+          onCredit: form.querySelector('[name=paymentMethod]:checked').value === 'debt' ? true : undefined,
           couponCode: coupon || undefined, note: f.note.value.trim() || undefined, idempotencyKey: idemKey
         };
         btn.disabled = true; btn.textContent = 'Đang gửi đơn...'; showErr('');

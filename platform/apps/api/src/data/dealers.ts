@@ -1,6 +1,6 @@
 import { ApiError } from '../lib/errors';
 
-export interface AccountRow { id: string; email: string; name: string | null; type: 'retail' | 'dealer'; company_name: string | null; tax_code: string | null; created_at: number; last_login_at: number | null; orders: number }
+export interface AccountRow { id: string; email: string; name: string | null; type: 'retail' | 'dealer'; company_name: string | null; tax_code: string | null; created_at: number; last_login_at: number | null; orders: number; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }
 const PAGE = 30;
 
 /** Danh sách tài khoản khách (đăng ký bằng email/Google) để quản trị viên đánh dấu đại lý. */
@@ -10,7 +10,7 @@ export async function listAccounts(db: D1Database, f: { q?: string; type?: strin
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(a.email LIKE ? OR a.name LIKE ? OR a.company_name LIKE ? OR a.tax_code LIKE ?)'); args.push(like, like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total] = await Promise.all([
-    db.prepare(`SELECT a.id, a.email, a.name, a.type, a.company_name, a.tax_code, a.created_at, a.last_login_at,
+    db.prepare(`SELECT a.id, a.email, a.name, a.type, a.company_name, a.tax_code, a.created_at, a.last_login_at, a.group_id, a.group_starts_at, a.group_ends_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name,
         (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS orders
       FROM customer_accounts a ${w} ORDER BY a.type DESC, a.created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AccountRow>(),
     db.prepare(`SELECT COUNT(*) AS n FROM customer_accounts a ${w}`).bind(...args).first<{ n: number }>(),
