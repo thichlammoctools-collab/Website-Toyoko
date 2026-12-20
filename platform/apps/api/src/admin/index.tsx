@@ -16,13 +16,13 @@ import { completeRefund } from '../data/payments';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { addProductImage, deleteProductImage, makeFirstImage, updateProductImageAlt, createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
+import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -178,15 +178,44 @@ const pageNo = (c: Context<AppEnv>) => Math.max(1, Math.min(1000, Number(c.req.q
 const qOf = (c: Context<AppEnv>) => (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
 type Flash = { ok?: string; err?: string };
 
+const categoriesPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} flash={flash} />, status);
+admin.get('/danh-muc', requireStaff('products.read'), (c) => categoriesPage(c, flashOf(c)));
+const catAct = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<unknown>) =>
+  admin.post(path, requireStaff('products.write'), async (c) => {
+    try { await fn(c, await c.req.parseBody()); return c.redirect(`/quan-tri/danh-muc?ok=${encodeURIComponent(ok)}`, 303); }
+    catch (e) { if (e instanceof ApiError) return categoriesPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+  });
+catAct('/danh-muc', 'Đã tạo danh mục', (c, f) => createCategory(c.env.DB, c.get('staff').id, f));
+catAct('/danh-muc/:id', 'Đã lưu danh mục', (c, f) => updateCategory(c.env.DB, c.get('staff').id, c.req.param('id')!, f));
+catAct('/danh-muc/:id/xoa', 'Đã xoá danh mục', (c) => deleteCategory(c.env.DB, c.get('staff').id, c.req.param('id')!));
+
 admin.get('/san-pham', requireStaff('products.read'), async (c) => {
   const q = qOf(c); const page = pageNo(c);
-  return c.html(<ProductsPage staff={c.get('staff')} {...(await listProducts(c.env.DB, { q, page }))} page={page} q={q} />);
+  return c.html(<ProductsPage staff={c.get('staff')} {...(await listProducts(c.env.DB, { q, page }))} page={page} q={q} flash={flashOf(c)} />);
+});
+const productNewPage = async (c: Context<AppEnv>, values?: Record<string, unknown>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<ProductNewPage staff={c.get('staff')} categories={await listCategoriesAdmin(c.env.DB)} values={values} flash={flash} />, status);
+admin.get('/san-pham/moi', requireStaff('products.write'), (c) => productNewPage(c));
+admin.post('/san-pham/moi', requireStaff('products.write'), async (c) => {
+  const f = await c.req.parseBody();
+  try {
+    const { id } = await createProduct(c.env.DB, c.get('staff').id, f);
+    return c.redirect(`/quan-tri/san-pham/${id}?ok=${encodeURIComponent('Đã tạo sản phẩm')}`, 303);
+  } catch (e) {
+    if (e instanceof ApiError) return productNewPage(c, f, { err: e.message }, e.status === 409 ? 409 : 422);
+    throw e;
+  }
 });
 const productPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} flash={flash} />, status);
+  c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} categories={await listCategoriesAdmin(c.env.DB)} flash={flash} />, status);
 admin.get('/san-pham/:id', requireStaff('products.read'), (c) => productPage(c, flashOf(c)));
 admin.post('/san-pham/:id', requireStaff('products.write'), async (c) => {
   try { await updateProduct(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody()); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent('Đã lưu sản phẩm')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+admin.post('/san-pham/:id/xoa', requireStaff('products.write'), async (c) => {
+  try { await deleteProduct(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!); return c.redirect(`/quan-tri/san-pham?ok=${encodeURIComponent('Đã xoá sản phẩm')}`, 303); }
   catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
 });
 
@@ -194,8 +223,10 @@ const imgRoute = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<s
   admin.post(path, requireStaff('products.write'), async (c) => {
     const f = await c.req.parseBody();
     try { await fn(c, f); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, 422); throw e; }
+    catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
   });
+imgRoute('/san-pham/:id/phien-ban', 'Đã thêm phiên bản', (c, f) => addVariant(c.env.DB, c.get('staff').id, c.req.param('id')!, f));
+imgRoute('/san-pham/:id/phien-ban/:vid/xoa', 'Đã xoá phiên bản', (c) => deleteVariant(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('vid')!));
 imgRoute('/san-pham/:id/anh', 'Đã thêm ảnh', (c, f) => addProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, f.image, str(f.alt), Date.now(), c.env.IMAGES));
 imgRoute('/san-pham/:id/anh/:img/alt', 'Đã lưu mô tả ảnh', (c, f) => updateProductImageAlt(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!, str(f.alt)));
 imgRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));

@@ -50,13 +50,13 @@ export function buildProductDescription(p: ProductDetail): string {
   return truncateSeo(out, 160);
 }
 
-export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()) {
+export function productJsonLd(origin: string, p: ProductDetail, now = Date.now(), sku?: string) {
   const url = `${origin}/san-pham/${p.slug}`;
-  const v = p.variants[0];
+  const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const priceValidUntil = new Date(now + 365 * 86_400_000).toISOString().slice(0, 10);
   const makeOffer = (vr: Variant) => ({
     '@type': 'Offer',
-    url,
+    url: p.variants.length > 1 ? `${url}?sku=${encodeURIComponent(vr.sku)}` : url,
     sku: vr.sku,
     priceCurrency: 'VND',
     price: vr.price_retail,

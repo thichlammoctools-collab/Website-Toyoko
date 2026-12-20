@@ -75,8 +75,8 @@ export function ListingPage(props: {
   );
 }
 
-export function ProductPage({ p, related, site }: { p: ProductDetail; related: ProductCard[]; site: SiteConfig }) {
-  const v = p.variants[0];
+export function ProductPage({ p, related, site, sku }: { p: ProductDetail; related: ProductCard[]; site: SiteConfig; sku?: string }) {
+  const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const crumbs = [
     { name: 'Trang chủ', href: '/' },
@@ -119,6 +119,15 @@ export function ProductPage({ p, related, site }: { p: ProductDetail; related: P
             {v?.price_compare && v.price_compare > v.price_retail && <s>{vnd(v.price_compare)}</s>}
             {v && <span class="unit">/ {v.unit}</span>}
           </div>
+          {p.variants.length > 1 && (
+            <div class="pd-variants" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
+              {p.variants.map((vr) => (
+                <a href={`/san-pham/${p.slug}?sku=${encodeURIComponent(vr.sku)}`} class={vr.id === v?.id ? 'btn btn-primary' : 'btn btn-ghost'}>
+                  {vr.name ? `${vr.name} (${vr.sku})` : vr.sku}
+                </a>
+              ))}
+            </div>
+          )}
           {p.short_description && <p class="pd-short">{p.short_description}</p>}
           {canBuy ? (
             <div class="pd-buy">

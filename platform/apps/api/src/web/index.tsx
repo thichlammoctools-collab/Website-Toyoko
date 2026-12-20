@@ -132,7 +132,10 @@ web.get('/san-pham/:slug', async (c) => {
   const p = await getProduct(c.env.DB, slug);
   if (!p) {
     const r = await findRedirect(c.env.DB, `/san-pham/${slug}`);
-    if (r) return c.redirect(r.to_path, r.status_code);
+    if (r) {
+      const sku = c.req.query('sku');
+      return c.redirect(sku ? `${r.to_path}?sku=${encodeURIComponent(sku)}` : r.to_path, r.status_code);
+    }
     return notFoundPage(c);
   }
   const [site, { data: rel }] = await Promise.all([
@@ -146,8 +149,9 @@ web.get('/san-pham/:slug', async (c) => {
     ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []),
     { name: p.name },
   ];
-  const v = p.variants[0];
-  const inStock = p.variants.some((x) => x.available > 0 || x.allow_backorder === 1);
+  const sku = c.req.query('sku');
+  const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
+  const inStock = v ? (v.available > 0 || v.allow_backorder === 1) : false;
   return render(c, {
     title: buildProductTitle(p),
     description: buildProductDescription(p),
@@ -162,8 +166,8 @@ web.get('/san-pham/:slug', async (c) => {
       currency: 'VND',
       availability: inStock ? 'in stock' : 'out of stock',
     },
-    jsonLd: [productJsonLd(origin, p), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
-  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} />);
+    jsonLd: [productJsonLd(origin, p, undefined, sku), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
+  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
 });
 
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
