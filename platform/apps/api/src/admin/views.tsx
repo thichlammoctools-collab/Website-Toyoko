@@ -120,11 +120,15 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
 
 type Detail = Awaited<ReturnType<typeof import('../data/admin-orders').getOrderDetail>>;
 
-export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; flash?: { ok?: string; err?: string } }) {
+type Shipment = Awaited<ReturnType<typeof import('../data/shipments').getShipments>>;
+const CARRIER: Record<string, string> = { store: 'Tự giao / thủ công', ghn: 'GHN' };
+
+export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; flash?: { ok?: string; err?: string } }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const act = (name: string) => `/quan-tri/don-hang/${o.code}/${name}`;
   const w = can(staff, 'orders.write');
+  const sw = can(staff, 'shipments.write');
   return (
     <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav="orders">
       <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
@@ -159,7 +163,6 @@ export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; 
           <h2>Xử lý đơn</h2>
           <div class="actions">
             {status === 'pending_confirm' && <form method="post" action={act('xac-nhan')} class="inline">{csrf}<button class="btn primary">Xác nhận đơn</button></form>}
-            {status === 'confirmed' && <form method="post" action={act('dong-goi')} class="inline">{csrf}<button class="btn primary">Bắt đầu đóng gói</button></form>}
             {status === 'pending_payment' && o.payment_method === 'bank_transfer' && <form method="post" action={act('da-nhan-tien')} class="inline">{csrf}<button class="btn primary">Đã nhận tiền chuyển khoản</button></form>}
             {['pending_payment', 'pending_confirm', 'confirmed', 'packing'].includes(status) && (
               <form method="post" action={act('huy')} class="inline">{csrf}<input name="reason" placeholder="Lý do huỷ đơn" required minlength={3} /><button class="btn danger">Huỷ đơn</button></form>
@@ -167,6 +170,31 @@ export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; 
             {['handed_over', 'shipping', 'delivered', 'completed', 'returning', 'returned', 'cancelled'].includes(status) && <span class="muted">Không còn thao tác thủ công ở trạng thái này.</span>}
           </div>
           {o.payment_status === 'paid' && <p class="muted">Huỷ đơn đã thanh toán sẽ tự tạo yêu cầu hoàn tiền.</p>}
+        </section>
+      )}
+      {(shipments.length > 0 || (sw && ['confirmed', 'packing', 'handed_over', 'shipping', 'delivered', 'returning'].includes(status))) && (
+        <section class="ad-card">
+          <h2>Giao hàng</h2>
+          {shipments.map((s) => <p>{CARRIER[s.carrier] ?? s.carrier}{s.tracking_code ? ` · mã ${s.tracking_code}` : ''} · {s.status}{s.fee ? ` · phí ${formatVnd(s.fee)}` : ''}{s.cod_amount ? ` · thu hộ ${formatVnd(s.cod_amount)}` : ''}</p>)}
+          {sw && status === 'confirmed' && <form method="post" action={act('dong-goi')} class="inline">{csrf}<button class="btn primary">Bắt đầu đóng gói</button></form>}
+          {sw && status === 'packing' && (
+            <form method="post" action={act('van-chuyen')} class="stack">{csrf}
+              <label>Bên giao hàng<select name="carrier"><option value="store">Tự giao / nhập mã vận đơn tay</option>{ghnEnabled && <option value="ghn">GHN (tạo vận đơn tự động)</option>}</select></label>
+              <label>Mã vận đơn (nếu có, bỏ trống với GHN)<input name="trackingCode" maxlength={60} /></label>
+              <label>Khối lượng (gram)<input name="weightG" type="number" min="100" max="50000" value="1000" /></label>
+              {ghnEnabled && <><label>Mã quận/huyện GHN (chỉ cần khi hệ thống không tự nhận ra)<input name="ghnDistrictId" type="number" /></label><label>Mã phường/xã GHN (như trên)<input name="ghnWardCode" /></label></>}
+              <button class="btn primary">Giao cho hãng vận chuyển (trừ kho)</button>
+            </form>
+          )}
+          {sw && (
+            <div class="actions">
+              {status === 'handed_over' && <form method="post" action={act('dang-giao')} class="inline">{csrf}<button class="btn">Đang giao</button></form>}
+              {(status === 'handed_over' || status === 'shipping') && <form method="post" action={act('da-giao')} class="inline">{csrf}<button class="btn primary">Giao thành công</button></form>}
+              {(status === 'handed_over' || status === 'shipping') && <form method="post" action={act('hoan-hang')} class="inline">{csrf}<button class="btn danger">Giao thất bại / hoàn hàng</button></form>}
+              {status === 'returning' && <form method="post" action={act('da-nhan-hoan')} class="inline">{csrf}<button class="btn primary">Đã nhận lại hàng hoàn (nhập kho)</button></form>}
+              {status === 'delivered' && <form method="post" action={act('hoan-tat')} class="inline">{csrf}<button class="btn primary">Hoàn tất đơn</button></form>}
+            </div>
+          )}
         </section>
       )}
       <div class="grid2">

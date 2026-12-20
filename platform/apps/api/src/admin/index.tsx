@@ -8,6 +8,8 @@ import { safeEqual } from '../lib/payos';
 import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { completeRefund } from '../data/payments';
+import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
+import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { LoginPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
@@ -66,12 +68,15 @@ admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
 });
 
 const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
-  c.html(<OrderDetailPage staff={c.get('staff')} d={await getOrderDetail(c.env.DB, c.req.param('code')!)} flash={flash} />, status);
+  {
+    const d = await getOrderDetail(c.env.DB, c.req.param('code')!);
+    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} />, status);
+  };
 
 admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
 
-const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<void>) =>
-  admin.post(`/don-hang/:code/${name}`, requireStaff('orders.write'), async (c) => {
+const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm = 'orders.write') =>
+  admin.post(`/don-hang/:code/${name}`, requireStaff(perm), async (c) => {
     const code = c.req.param('code');
     try {
       await fn(c, code, c.get('staff').id);
@@ -82,10 +87,23 @@ const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, st
     }
   });
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
-act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id));
+act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write');
 act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
 act('huy', 'Đã huỷ đơn', async (c, code, id) => staffCancel(c.env.DB, code, id, String((await c.req.parseBody()).reason ?? '')));
 act('ghi-chu', 'Đã thêm ghi chú', async (c, code, id) => addNote(c.env.DB, code, id, String((await c.req.parseBody()).body ?? '')));
+
+const ship = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>) => act(name, ok, fn, 'shipments.write');
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined; };
+ship('van-chuyen', 'Đã tạo vận đơn và chuyển đơn cho bên giao hàng', async (c, code, id) => {
+  const f = await c.req.parseBody();
+  const carrier = f.carrier === 'ghn' ? 'ghn' : 'store';
+  await createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined }, { type: 'staff', id });
+});
+ship('dang-giao', 'Đã chuyển sang đang giao', (c, code, id) => markShipping(c.env.DB, code, { type: 'staff', id }));
+ship('da-giao', 'Đã ghi nhận giao thành công', (c, code, id) => markDelivered(c.env.DB, code, { type: 'staff', id }));
+ship('hoan-hang', 'Đã chuyển sang hoàn hàng', (c, code, id) => markReturning(c.env.DB, code, { type: 'staff', id }));
+ship('da-nhan-hoan', 'Đã nhận lại hàng hoàn, kho được cộng lại', (c, code, id) => markReturned(c.env.DB, code, { type: 'staff', id }));
+ship('hoan-tat', 'Đơn đã hoàn tất', (c, code, id) => markCompleted(c.env.DB, code, { type: 'staff', id }));
 
 // ── Hoàn tiền ──
 const refunds = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>

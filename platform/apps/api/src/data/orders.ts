@@ -5,6 +5,7 @@ import {
 import { ApiError, notFound } from '../lib/errors';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
 import { ensureRefundRequest } from './payments';
+import { deductStatements, restockStatements } from './stock';
 
 export interface BankInfo { bankId: string; accountNo: string; accountName: string }
 export interface ShopSettings { shipping: ShippingConfig; bank: BankInfo | null }
@@ -334,11 +335,19 @@ export interface Actor { type: 'customer' | 'staff' | 'system' | 'webhook'; id?:
 export async function transitionOrder(db: D1Database, order: { id: string; status: OrderStatus }, to: OrderStatus, actor: Actor, reason?: string, now = Date.now()): Promise<void> {
   assertTransition(order.status, to);
   const effect = stockEffect(order.status, to);
-  if (effect === 'deduct' || effect === 'restock') throw new ApiError(500, 'not_implemented', 'Trừ/nhập kho khi giao hàng sẽ có ở bước quản lý kho');
   const res = await db.prepare(`UPDATE orders SET status = ?, updated_at = ?, cancelled_at = CASE WHEN ? = 'cancelled' THEN ? ELSE cancelled_at END, cancel_reason = CASE WHEN ? = 'cancelled' THEN ? ELSE cancel_reason END WHERE id = ? AND status = ?`)
     .bind(to, now, to, now, to, reason ?? null, order.id, order.status).run();
   if (res.meta.changes !== 1) throw new ApiError(409, 'order_changed', 'Đơn hàng vừa được cập nhật, vui lòng tải lại');
   const stmts = [db.prepare('INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), order.id, order.status, to, actor.type, actor.id ?? null, reason ?? null, now)];
+  if (effect === 'deduct') stmts.push(...(await deductStatements(db, order.id, now)));
+  if (effect === 'restock') stmts.push(...(await restockStatements(db, order.id, now)));
+  if (to === 'delivered') { // COD: khách đã trả tiền mặt cho shipper
+    stmts.push(
+      db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ? WHERE order_id = ? AND provider = 'cod' AND status = 'pending'").bind(now, order.id),
+      db.prepare("UPDATE orders SET payment_status = 'paid', delivered_at = ? WHERE id = ? AND payment_method = 'cod'").bind(now, order.id),
+      db.prepare("UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL").bind(now, order.id),
+    );
+  }
   if (to === 'cancelled') {
     stmts.push(
       db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),
@@ -346,7 +355,11 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
       db.prepare('DELETE FROM coupon_redemptions WHERE order_id = ?').bind(order.id),
     );
   }
-  await db.batch(stmts);
+  try { await db.batch(stmts); }
+  catch (e) { // không để đơn đổi trạng thái mà kho/lịch sử không theo kịp: trả về trạng thái cũ
+    await db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?').bind(order.status, now, order.id, to).run();
+    throw e;
+  }
   if (effect === 'release') await releaseReservations(db, order.id, now);
   if (to === 'cancelled') await ensureRefundRequest(db, order.id, 'Đơn đã huỷ sau khi nhận tiền', now);
 }
