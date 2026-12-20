@@ -7,26 +7,81 @@ async function audit(db: D1Database, actor: string, action: string, type: string
 const PAGE = 30;
 const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
 
+// ───────────── Danh mục ─────────────
+export interface AdminCategory { id: string; slug: string; name: string; sort_order: number; description: string | null; is_visible: number; product_count: number }
+
+export function slugify(s: string) {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
+}
+
+function parseSlug(raw: unknown, fallbackName: string, label: string) {
+  const s = String(raw ?? '').trim().toLowerCase() || slugify(fallbackName);
+  if (s.length < 2 || s.length > 100 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)) throw new ApiError(422, 'bad_slug', `${label} chỉ gồm chữ thường, số và dấu gạch ngang (2–100 ký tự)`);
+  return s;
+}
+
+export async function listCategoriesAdmin(db: D1Database) {
+  const { results } = await db.prepare('SELECT c.id, c.slug, c.name, c.sort_order, c.description, c.is_visible, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count FROM categories c ORDER BY c.sort_order, c.name').all<AdminCategory>();
+  return results;
+}
+
+export async function createCategory(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now()) {
+  const name = String(f.name ?? '').trim();
+  if (name.length < 2 || name.length > 100) throw new ApiError(422, 'bad_name', 'Tên danh mục từ 2 đến 100 ký tự');
+  const slug = parseSlug(f.slug, name, 'Slug danh mục');
+  const sortOrder = intIn(f.sort_order, -9999, 9999, 'Thứ tự hiển thị', true) ?? 0;
+  const description = String(f.description ?? '').trim().slice(0, 500) || null;
+  const isVisible = 'is_visible' in f ? (f.is_visible ? 1 : 0) : 1;
+  const id = crypto.randomUUID();
+  try {
+    await db.prepare('INSERT INTO categories (id, slug, name, sort_order, description, is_visible, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, slug, name, sortOrder, description, isVisible, now, now).run();
+  } catch (e) { if (String(e).includes('categories.slug')) throw new ApiError(409, 'slug_taken', 'Slug danh mục đã tồn tại'); throw e; }
+  await audit(db, actor, 'category.create', 'category', id, null, { name, slug, sort_order: sortOrder, is_visible: isVisible }, now);
+  return { id };
+}
+
+export async function updateCategory(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
+  const before = await db.prepare('SELECT id, slug, name, sort_order, description, is_visible FROM categories WHERE id = ?').bind(id).first<Omit<AdminCategory, 'product_count'>>();
+  if (!before) throw notFound('Không tìm thấy danh mục');
+  const name = String(f.name ?? '').trim();
+  if (name.length < 2 || name.length > 100) throw new ApiError(422, 'bad_name', 'Tên danh mục từ 2 đến 100 ký tự');
+  const slug = parseSlug(f.slug, name, 'Slug danh mục');
+  const sortOrder = intIn(f.sort_order, -9999, 9999, 'Thứ tự hiển thị', true) ?? 0;
+  const description = String(f.description ?? '').trim().slice(0, 500) || null;
+  const isVisible = f.is_visible ? 1 : 0;
+  try {
+    await db.prepare('UPDATE categories SET slug = ?, name = ?, sort_order = ?, description = ?, is_visible = ?, updated_at = ? WHERE id = ?').bind(slug, name, sortOrder, description, isVisible, now, id).run();
+  } catch (e) { if (String(e).includes('categories.slug')) throw new ApiError(409, 'slug_taken', 'Slug danh mục đã tồn tại'); throw e; }
+  await audit(db, actor, 'category.update', 'category', id, before, { name, slug, sort_order: sortOrder, description, is_visible: isVisible }, now);
+}
+
+export async function deleteCategory(db: D1Database, actor: string, id: string, now = Date.now()) {
+  const before = await db.prepare('SELECT id, slug, name FROM categories WHERE id = ?').bind(id).first<{ id: string; slug: string; name: string }>();
+  if (!before) throw notFound('Không tìm thấy danh mục');
+  await db.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
+  await audit(db, actor, 'category.delete', 'category', id, before, null, now);
+}
+
 // ───────────── Sản phẩm ─────────────
 export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
-export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; variants: AdminVariant[] }
-export interface AdminVariant { id: string; sku: string; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
+export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; variants: AdminVariant[] }
+export interface AdminVariant { id: string; sku: string; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
   const like = likeOf(f.q);
   const where = like ? 'WHERE p.name LIKE ?1 OR p.slug LIKE ?1 OR EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.sku LIKE ?1)' : '';
   const args = like ? [like] : [];
   const [rows, total] = await Promise.all([
-    db.prepare(`SELECT p.id, p.name, p.slug, p.status, (SELECT MIN(price_retail) FROM product_variants v WHERE v.product_id = p.id) AS price, (SELECT GROUP_CONCAT(sku, ', ') FROM product_variants v WHERE v.product_id = p.id) AS skus FROM products p ${where} ORDER BY p.updated_at DESC LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<{ id: string; name: string; slug: string; status: string; price: number | null; skus: string | null }>(),
+    db.prepare(`SELECT p.id, p.name, p.slug, p.status, c.name AS category_name, (SELECT MIN(price_retail) FROM product_variants v WHERE v.product_id = p.id) AS price, (SELECT GROUP_CONCAT(sku, ', ') FROM product_variants v WHERE v.product_id = p.id) AS skus FROM products p LEFT JOIN categories c ON c.id = p.category_id ${where} ORDER BY p.updated_at DESC LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<{ id: string; name: string; slug: string; status: string; category_name: string | null; price: number | null; skus: string | null }>(),
     db.prepare(`SELECT COUNT(*) AS n FROM products p ${where}`).bind(...args).first<{ n: number }>(),
   ]);
   return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
 }
 
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
-  const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
+  const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
-  const { results } = await db.prepare('SELECT id, sku, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
+  const { results } = await db.prepare('SELECT id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
   return { ...p, variants: results, images: imgs.results };
 }
@@ -101,16 +156,70 @@ const intIn = (v: unknown, min: number, max: number, label: string, optional = f
   return n;
 };
 
+function parseSku(raw: unknown) {
+  const sku = String(raw ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9._-]{2,60}$/.test(sku)) throw new ApiError(422, 'bad_sku', 'Mã SKU gồm 2–60 ký tự chữ, số, dấu gạch hoặc dấu chấm');
+  return sku;
+}
+
+async function resolveCategoryId(db: D1Database, raw: unknown): Promise<string | null> {
+  const cid = String(raw ?? '').trim();
+  if (!cid) return null;
+  if (!(await db.prepare('SELECT 1 AS x FROM categories WHERE id = ?').bind(cid).first())) throw new ApiError(422, 'bad_category', 'Danh mục không tồn tại');
+  return cid;
+}
+
+export async function createProduct(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now()) {
+  const name = String(f.name ?? '').trim();
+  if (name.length < 3 || name.length > 200) throw new ApiError(422, 'bad_name', 'Tên sản phẩm từ 3 đến 200 ký tự');
+  const slug = parseSlug(f.slug, name, 'Slug sản phẩm');
+  const brand = String(f.brand ?? '').trim().slice(0, 100) || 'Toyoko';
+  const categoryId = await resolveCategoryId(db, f.category_id);
+  const status = String(f.status || 'active');
+  if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
+  const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành', true) ?? 6;
+  const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
+  const desc = String(f.description_html ?? '').trim().slice(0, 20000) || null;
+  const sku = parseSku(f.sku);
+  const variantName = String(f.variant_name ?? '').trim().slice(0, 100) || null;
+  const price = intIn(f.price_retail, 0, 1_000_000_000, 'Giá bán lẻ')!;
+  const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
+  const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
+  const allowBackorder = 'allow_backorder' in f ? (f.allow_backorder ? 1 : 0) : 1;
+  const id = crypto.randomUUID();
+  const vid = crypto.randomUUID();
+  try {
+    await db.batch([
+      db.prepare('INSERT INTO products (id, slug, name, brand, category_id, short_description, description_html, warranty_months, status, is_featured, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, slug, name, brand, categoryId, short, desc, warranty, status, f.is_featured ? 1 : 0, now, now),
+      db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?)')
+        .bind(vid, id, sku, variantName, price, dealer, compare, allowBackorder, now, now),
+    ]);
+  } catch (e) {
+    const msg = String(e);
+    if (msg.includes('products.slug')) throw new ApiError(409, 'slug_taken', 'Slug sản phẩm đã tồn tại');
+    if (msg.includes('product_variants.sku')) throw new ApiError(409, 'sku_taken', 'Mã SKU đã tồn tại');
+    throw e;
+  }
+  await audit(db, actor, 'product.create', 'product', id, null, { name, slug, category_id: categoryId, sku, price_retail: price }, now);
+  return { id };
+}
+
 export async function updateProduct(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
   const before = await getProductForEdit(db, id);
   const name = String(f.name ?? '').trim();
   if (name.length < 3 || name.length > 200) throw new ApiError(422, 'bad_name', 'Tên sản phẩm từ 3 đến 200 ký tự');
+  const slug = 'slug' in f ? parseSlug(f.slug, name, 'Slug sản phẩm') : before.slug;
+  const brand = 'brand' in f ? (String(f.brand ?? '').trim().slice(0, 100) || 'Toyoko') : before.brand;
+  const categoryId = 'category_id' in f ? await resolveCategoryId(db, f.category_id) : before.category_id;
   const status = String(f.status);
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành')!;
   const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
+  const desc = 'description_html' in f ? (String(f.description_html ?? '').trim().slice(0, 20000) || null) : before.description_html;
   const stmts: D1PreparedStatement[] = [
-    db.prepare('UPDATE products SET name = ?, status = ?, is_featured = ?, warranty_months = ?, short_description = ?, updated_at = ? WHERE id = ?').bind(name, status, f.is_featured ? 1 : 0, warranty, short, now, id),
+    db.prepare('UPDATE products SET name = ?, slug = ?, brand = ?, category_id = ?, status = ?, is_featured = ?, warranty_months = ?, short_description = ?, description_html = ?, updated_at = ? WHERE id = ?')
+      .bind(name, slug, brand, categoryId, status, f.is_featured ? 1 : 0, warranty, short, desc, now, id),
   ];
   for (const v of before.variants) {
     const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
@@ -118,9 +227,56 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
     const dealer = intIn(f[`dealer_${v.id}`], 0, 1_000_000_000, `Giá đại lý của ${v.sku}`, true);
     stmts.push(db.prepare('UPDATE product_variants SET price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
   }
-  await db.batch(stmts);
+  try { await db.batch(stmts); }
+  catch (e) { if (String(e).includes('products.slug')) throw new ApiError(409, 'slug_taken', 'Slug sản phẩm đã tồn tại'); throw e; }
   const after = await getProductForEdit(db, id);
   await audit(db, actor, 'product.update', 'product', id, before, after, now);
+}
+
+export async function addVariant(db: D1Database, actor: string, productId: string, f: Record<string, unknown>, now = Date.now()) {
+  if (!(await db.prepare('SELECT 1 AS x FROM products WHERE id = ?').bind(productId).first())) throw notFound('Không tìm thấy sản phẩm');
+  const sku = parseSku(f.sku);
+  const variantName = String(f.variant_name ?? '').trim().slice(0, 100) || null;
+  const price = intIn(f.price_retail, 0, 1_000_000_000, 'Giá bán lẻ')!;
+  const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
+  const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
+  const allowBackorder = 'allow_backorder' in f ? (f.allow_backorder ? 1 : 0) : 1;
+  const m = await db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM product_variants WHERE product_id = ?').bind(productId).first<{ m: number }>();
+  const vid = crypto.randomUUID();
+  try {
+    await db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
+      .bind(vid, productId, sku, variantName, price, dealer, compare, allowBackorder, (m?.m ?? -1) + 1, now, now).run();
+  } catch (e) { if (String(e).includes('product_variants.sku')) throw new ApiError(409, 'sku_taken', 'Mã SKU đã tồn tại'); throw e; }
+  await audit(db, actor, 'product.variant_add', 'product', productId, null, { id: vid, sku, price_retail: price }, now);
+}
+
+export async function deleteVariant(db: D1Database, actor: string, productId: string, variantId: string, now = Date.now()) {
+  const v = await db.prepare('SELECT id, sku FROM product_variants WHERE id = ? AND product_id = ?').bind(variantId, productId).first<{ id: string; sku: string }>();
+  if (!v) throw notFound('Không tìm thấy phiên bản');
+  const cnt = await db.prepare('SELECT COUNT(*) AS n FROM product_variants WHERE product_id = ?').bind(productId).first<{ n: number }>();
+  if ((cnt?.n ?? 0) <= 1) throw new ApiError(422, 'last_variant', 'Sản phẩm phải có ít nhất 1 phiên bản');
+  try {
+    await db.prepare('DELETE FROM product_variants WHERE id = ? AND product_id = ?').bind(variantId, productId).run();
+  } catch (e) {
+    if (String(e).includes('FOREIGN KEY')) throw new ApiError(409, 'in_use', 'Không thể xoá phiên bản đã phát sinh đơn hàng, tồn kho hoặc bảo hành — hãy tắt Đang bán');
+    throw e;
+  }
+  await audit(db, actor, 'product.variant_delete', 'product', productId, v, null, now);
+}
+
+export async function deleteProduct(db: D1Database, bucket: R2Bucket, actor: string, id: string, now = Date.now()) {
+  const before = await getProductForEdit(db, id);
+  try {
+    await db.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
+  } catch (e) {
+    if (String(e).includes('FOREIGN KEY')) throw new ApiError(409, 'in_use', 'Không thể xoá sản phẩm đã phát sinh đơn hàng, tồn kho hoặc bảo hành — hãy chuyển trạng thái sang Ẩn hoặc Ngừng kinh doanh');
+    throw e;
+  }
+  for (const img of before.images) {
+    const still = await db.prepare('SELECT 1 AS x FROM product_images WHERE r2_key = ? LIMIT 1').bind(img.r2_key).first();
+    if (!still) await bucket.delete(img.r2_key);
+  }
+  await audit(db, actor, 'product.delete', 'product', id, { name: before.name, slug: before.slug, skus: before.variants.map((v) => v.sku) }, null, now);
 }
 
 // ───────────── Tồn kho ─────────────

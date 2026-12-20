@@ -82,6 +82,88 @@ describe('quản trị: sản phẩm', () => {
   it('nhân viên bán hàng không có quyền sửa sản phẩm', async () => {
     expect((await post('/quan-tri/san-pham/pc1', salesCk, { name: 'Hack', status: 'active', warranty_months: '0', price_vc1: '1' })).status).toBe(403);
   });
+  it('tạo, thêm/xoá phiên bản, sửa danh mục/slug, chặn xoá khi có tồn kho và xoá sản phẩm mới', async () => {
+    expect((await call('/quan-tri/san-pham/moi', { headers: { cookie: ownerCk } })).status).toBe(200);
+    expect((await call('/quan-tri/san-pham/moi', { headers: { cookie: salesCk } })).status).toBe(403);
+
+    const cr = await post('/quan-tri/san-pham/moi', ownerCk, {
+      name: 'Máy mài góc Đĩa 100mm',
+      category_id: 'cc',
+      brand: 'Toyoko Pro',
+      status: 'active',
+      warranty_months: '12',
+      sku: 'mg-100',
+      price_retail: '890000',
+      price_dealer: '750000',
+      allow_backorder: '1',
+    });
+    expect(cr.status).toBe(303);
+    const loc = cr.headers.get('location') ?? '';
+    const pid = /\/quan-tri\/san-pham\/([^?]+)/.exec(loc)?.[1];
+    expect(pid).toBeTruthy();
+
+    const created = await env.DB.prepare('SELECT slug, brand, category_id FROM products WHERE id = ?').bind(pid).first<{ slug: string; brand: string; category_id: string | null }>();
+    expect(created).toEqual({ slug: 'may-mai-goc-dia-100mm', brand: 'Toyoko Pro', category_id: 'cc' });
+
+    // Trùng slug / trùng SKU bị từ chối 409
+    expect((await post('/quan-tri/san-pham/moi', ownerCk, { name: 'Trùng slug', slug: 'may-mai-goc-dia-100mm', sku: 'MG-999', price_retail: '100000' })).status).toBe(409);
+    expect((await post('/quan-tri/san-pham/moi', ownerCk, { name: 'Trùng SKU', slug: 'trung-sku-sp', sku: 'MG-100', price_retail: '100000' })).status).toBe(409);
+
+    // Không được xoá phiên bản duy nhất
+    const v1 = await env.DB.prepare('SELECT id FROM product_variants WHERE product_id = ?').bind(pid).first<{ id: string }>();
+    expect((await post(`/quan-tri/san-pham/${pid}/phien-ban/${v1!.id}/xoa`, ownerCk, {})).status).toBe(422);
+
+    // Thêm phiên bản thứ 2 rồi xoá phiên bản đó
+    expect((await post(`/quan-tri/san-pham/${pid}/phien-ban`, ownerCk, { sku: 'mg-100-pin', variant_name: 'Kèm 2 pin', price_retail: '1250000' })).status).toBe(303);
+    expect((await post(`/quan-tri/san-pham/${pid}/phien-ban`, ownerCk, { sku: 'MG-100-PIN', price_retail: '1250000' })).status).toBe(409);
+    const v2 = await env.DB.prepare("SELECT id FROM product_variants WHERE product_id = ? AND sku = 'MG-100-PIN'").bind(pid).first<{ id: string }>();
+    expect(v2).toBeTruthy();
+    expect((await post(`/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa`, ownerCk, {})).status).toBe(303);
+
+    // Sản phẩm đã có lịch sử tồn kho (pc1) không thể xoá cứng -> 409
+    expect((await post('/quan-tri/san-pham/pc1/xoa', ownerCk, {})).status).toBe(409);
+
+    // Sản phẩm mới chưa phát sinh dữ liệu xoá được -> 303 và ghi nhật ký
+    const del = await post(`/quan-tri/san-pham/${pid}/xoa`, ownerCk, {});
+    expect(del.status).toBe(303);
+    expect(await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(pid).first()).toBeNull();
+    const auditDel = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='product.delete' AND entity_id=?").bind(pid).first<{ n: number }>();
+    expect(auditDel!.n).toBe(1);
+  });
+});
+
+describe('quản trị: danh mục', () => {
+  it('xem, tạo (tự sinh slug), chống trùng, sửa, xoá và phân quyền', async () => {
+    const page = await call('/quan-tri/danh-muc', { headers: { cookie: ownerCk } });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('Danh mục sản phẩm');
+
+    // Tạo danh mục mới, tự sinh slug tiếng Việt
+    const cr = await post('/quan-tri/danh-muc', ownerCk, { name: 'Máy cắt gỗ Đĩa', sort_order: '5', description: 'Dòng máy cắt', is_visible: '1' });
+    expect(cr.status).toBe(303);
+    const cat = await env.DB.prepare("SELECT id, slug, sort_order, is_visible FROM categories WHERE slug = 'may-cat-go-dia'").first<{ id: string; slug: string; sort_order: number; is_visible: number }>();
+    expect(cat).toMatchObject({ slug: 'may-cat-go-dia', sort_order: 5, is_visible: 1 });
+
+    // Trùng slug -> 409; tên quá ngắn -> 422
+    expect((await post('/quan-tri/danh-muc', ownerCk, { name: 'Trùng', slug: 'may-cat-go-dia' })).status).toBe(409);
+    expect((await post('/quan-tri/danh-muc', ownerCk, { name: 'A' })).status).toBe(422);
+
+    // Sửa danh mục
+    const up = await post(`/quan-tri/danh-muc/${cat!.id}`, ownerCk, { name: 'Máy cắt gỗ', slug: 'may-cat-go', sort_order: '2', description: 'Cập nhật' });
+    expect(up.status).toBe(303);
+    const after = await env.DB.prepare('SELECT name, slug, sort_order, is_visible FROM categories WHERE id = ?').bind(cat!.id).first<{ name: string; slug: string; sort_order: number; is_visible: number }>();
+    expect(after).toEqual({ name: 'Máy cắt gỗ', slug: 'may-cat-go', sort_order: 2, is_visible: 0 });
+
+    // Nhân viên bán hàng không có quyền ghi danh mục
+    expect((await post('/quan-tri/danh-muc', salesCk, { name: 'Hack cat' })).status).toBe(403);
+    expect((await post(`/quan-tri/danh-muc/${cat!.id}/xoa`, salesCk, {})).status).toBe(403);
+
+    // Xoá danh mục
+    expect((await post(`/quan-tri/danh-muc/${cat!.id}/xoa`, ownerCk, {})).status).toBe(303);
+    expect(await env.DB.prepare('SELECT id FROM categories WHERE id = ?').bind(cat!.id).first()).toBeNull();
+    const aud = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_id = ? AND action IN ('category.create','category.update','category.delete')").bind(cat!.id).first<{ n: number }>();
+    expect(aud!.n).toBe(3);
+  });
 });
 
 describe('quản trị: mã giảm giá', () => {

@@ -4,7 +4,7 @@ import type { Staff } from './auth';
 import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
-import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
+import type { AdminCategory, AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
 import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
 import type { AccountRow } from '../data/dealers';
@@ -20,7 +20,7 @@ export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('vi-VN', {
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: NavKey; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -66,7 +66,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
   );
 }
 
-type NavKey = 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
+type NavKey = 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 function navGroups(staff: Staff): { title: string; items: NavItem[] }[] {
@@ -83,6 +83,7 @@ function navGroups(staff: Staff): { title: string; items: NavItem[] }[] {
     ] },
     { title: 'Kho và sản phẩm', items: [
       { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: '📦', show: can(staff, 'products.read') },
+      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: '🗂️', show: can(staff, 'products.read') },
       { key: 'stock', path: 'ton-kho', label: 'Tồn kho', icon: '🏬', show: can(staff, 'inventory.read') },
       { key: 'warranty', path: 'bao-hanh', label: 'Bảo hành', icon: '🛠️', show: can(staff, 'warranty.read') },
     ] },
@@ -404,31 +405,125 @@ const Pager = ({ base, q, page, pages }: { base: string; q?: string; page: numbe
 };
 const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
 
-export function ProductsPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: { id: string; name: string; slug: string; status: string; price: number | null; skus: string | null }[]; total: number; page: number; pages: number; q?: string }) {
+export function CategoriesPage({ staff, rows, flash }: { staff: Staff; rows: AdminCategory[]; flash?: Flash }) {
+  const w = can(staff, 'products.write');
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  return (
+    <AdminLayout title="Danh mục" staff={staff} nav="categories">
+      <h1>Danh mục sản phẩm <small>({rows.length})</small></h1>
+      <FlashMsg f={flash} />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tên danh mục</th><th>Slug</th><th class="num">Thứ tự</th><th class="num">Sản phẩm</th><th>Hiển thị</th>{w && <th>Thao tác</th>}</tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr>
+            <td><strong>{r.name}</strong>{r.description && <div class="muted">{r.description}</div>}</td>
+            <td class="muted"><a href={`/danh-muc/${r.slug}`} target="_blank" rel="noopener">{r.slug}</a></td>
+            <td class="num">{r.sort_order}</td>
+            <td class="num">{r.product_count}</td>
+            <td>{r.is_visible ? 'Đang hiện' : 'Đang ẩn'}</td>
+            {w && (
+              <td>
+                <details>
+                  <summary class="btn sm">Sửa</summary>
+                  <form method="post" action={`/quan-tri/danh-muc/${r.id}`} class="stack" style="margin-top:8px">{csrf}
+                    <label>Tên danh mục<input name="name" value={r.name} required minlength={2} maxlength={100} /></label>
+                    <label>Slug<input name="slug" value={r.slug} required maxlength={100} /></label>
+                    <label>Thứ tự hiển thị<input name="sort_order" type="number" value={r.sort_order} /></label>
+                    <label>Mô tả<textarea name="description" rows={2} maxlength={500}>{r.description ?? ''}</textarea></label>
+                    <label class="radio"><input type="checkbox" name="is_visible" value="1" checked={!!r.is_visible} /> Hiển thị trên website</label>
+                    <button class="btn sm primary">Lưu</button>
+                  </form>
+                </details>
+                <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="inline" style="margin-top:6px">{csrf}<button class="btn sm danger">Xoá</button></form>
+              </td>
+            )}
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {rows.length === 0 && <p class="muted">Chưa có danh mục nào.</p>}
+      {w && (
+        <section class="ad-card">
+          <h2>Tạo danh mục mới</h2>
+          <form method="post" action="/quan-tri/danh-muc" class="stack">{csrf}
+            <label>Tên danh mục<input name="name" required minlength={2} maxlength={100} placeholder="Ví dụ: Máy khoan pin" /></label>
+            <label>Slug (để trống sẽ tự tạo theo tên)<input name="slug" maxlength={100} placeholder="may-khoan-pin" /></label>
+            <label>Thứ tự hiển thị<input name="sort_order" type="number" value="0" /></label>
+            <label>Mô tả ngắn (tuỳ chọn)<textarea name="description" rows={2} maxlength={500}></textarea></label>
+            <label class="radio"><input type="checkbox" name="is_visible" value="1" checked /> Hiển thị trên website</label>
+            <button class="btn primary">Tạo danh mục</button>
+          </form>
+        </section>
+      )}
+    </AdminLayout>
+  );
+}
+
+export function ProductsPage({ staff, rows, total, page, pages, q, flash }: { staff: Staff; rows: { id: string; name: string; slug: string; status: string; category_name: string | null; price: number | null; skus: string | null }[]; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+  const canEdit = can(staff, 'products.write');
   return (
     <AdminLayout title="Sản phẩm" staff={staff} nav="products">
-      <h1>Sản phẩm <small>({total})</small></h1>
+      <div class="inline" style="justify-content:space-between">
+        <h1>Sản phẩm <small>({total})</small></h1>
+        {canEdit && <a href="/quan-tri/san-pham/moi" class="btn primary">+ Thêm sản phẩm</a>}
+      </div>
+      <FlashMsg f={flash} />
       <Search action="/quan-tri/san-pham" q={q} placeholder="Tìm tên, mã SKU" />
       <div class="table-wrap"><table>
-        <thead><tr><th>Sản phẩm</th><th>SKU</th><th class="num">Giá</th><th>Trạng thái</th></tr></thead>
-        <tbody>{rows.map((r) => <tr><td><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td class="muted">{r.skus}</td><td class="num">{r.price ? formatVnd(r.price) : 'Liên hệ'}</td><td>{STATUS_VI[r.status] ?? r.status}</td></tr>)}</tbody>
+        <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th>SKU</th><th class="num">Giá</th><th>Trạng thái</th></tr></thead>
+        <tbody>{rows.map((r) => <tr><td><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td class="muted">{r.category_name ?? '—'}</td><td class="muted">{r.skus}</td><td class="num">{r.price ? formatVnd(r.price) : 'Liên hệ'}</td><td>{STATUS_VI[r.status] ?? r.status}</td></tr>)}</tbody>
       </table></div>
       <Pager base="/quan-tri/san-pham" q={q} page={page} pages={pages} />
     </AdminLayout>
   );
 }
 
-export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminProduct; flash?: Flash }) {
+export function ProductNewPage({ staff, categories, values = {}, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
+  const v = (k: string, def = '') => (typeof values[k] === 'string' ? values[k] as string : def);
+  return (
+    <AdminLayout title="Thêm sản phẩm" staff={staff} nav="products">
+      <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a></p>
+      <FlashMsg f={flash} />
+      <form method="post" action="/quan-tri/san-pham/moi" class="ad-card">
+        <input type="hidden" name="_csrf" value={staff.csrf} />
+        <h1>Thêm sản phẩm mới</h1>
+        <label>Tên sản phẩm<input name="name" value={v('name')} required minlength={3} maxlength={200} /></label>
+        <label>Slug (để trống sẽ tự tạo theo tên)<input name="slug" value={v('slug')} maxlength={100} placeholder="may-khoan-toyoko-12v" /></label>
+        <label>Danh mục<select name="category_id"><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={v('category_id') === c.id}>{c.name}</option>)}</select></label>
+        <label>Thương hiệu<input name="brand" value={v('brand', 'Toyoko')} maxlength={100} /></label>
+        <label>Trạng thái<select name="status">{Object.entries(STATUS_VI).map(([k, lb]) => <option value={k} selected={v('status', 'active') === k}>{lb}</option>)}</select></label>
+        <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={v('warranty_months', '6')} /></label>
+        <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{v('short_description')}</textarea></label>
+        <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={4} maxlength={20000}>{v('description_html')}</textarea></label>
+        <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!values.is_featured} /> Sản phẩm nổi bật</label>
+        <h2>Phiên bản mặc định (SKU)</h2>
+        <label>Mã SKU<input name="sku" value={v('sku')} required maxlength={60} placeholder="TYK-001" /></label>
+        <label>Tên phiên bản (tuỳ chọn)<input name="variant_name" value={v('variant_name')} maxlength={100} placeholder="Bộ tiêu chuẩn" /></label>
+        <label>Giá bán lẻ (đ)<input name="price_retail" inputmode="numeric" value={v('price_retail', '0')} required /></label>
+        <label>Giá đại lý (đ, để trống = giá lẻ)<input name="price_dealer" inputmode="numeric" value={v('price_dealer')} /></label>
+        <label>Giá gạch (đ, tuỳ chọn)<input name="price_compare" inputmode="numeric" value={v('price_compare')} /></label>
+        <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={'allow_backorder' in values ? !!values.allow_backorder : true} /> Cho đặt khi hết hàng</label>
+        <button class="btn primary">Tạo sản phẩm</button>
+      </form>
+    </AdminLayout>
+  );
+}
+
+export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff; p: AdminProduct; categories: AdminCategory[]; flash?: Flash }) {
   const canEdit = can(staff, 'products.write');
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   return (
     <AdminLayout title={p.name} staff={staff} nav="products">
       <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a> · <a href={`/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></p>
       <FlashMsg f={flash} />
       <form method="post" action={`/quan-tri/san-pham/${p.id}`} class="ad-card">
-        <input type="hidden" name="_csrf" value={staff.csrf} />
+        {csrf}
         <h1>Sửa sản phẩm</h1>
         <label>Tên sản phẩm<input name="name" value={p.name} required minlength={3} maxlength={200} disabled={!canEdit} /></label>
+        <label>Slug<input name="slug" value={p.slug} required maxlength={100} disabled={!canEdit} /></label>
+        <label>Danh mục<select name="category_id" disabled={!canEdit}><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === p.category_id}>{c.name}</option>)}</select></label>
+        <label>Thương hiệu<input name="brand" value={p.brand} maxlength={100} disabled={!canEdit} /></label>
         <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500} disabled={!canEdit}>{p.short_description ?? ''}</textarea></label>
+        <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={4} maxlength={20000} disabled={!canEdit}>{p.description_html ?? ''}</textarea></label>
         <label>Trạng thái<select name="status" disabled={!canEdit}>{Object.entries(STATUS_VI).map(([k, v]) => <option value={k} selected={k === p.status}>{v}</option>)}</select></label>
         <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={p.warranty_months} disabled={!canEdit} /></label>
         <label class="radio"><input type="checkbox" name="is_featured" checked={!!p.is_featured} disabled={!canEdit} /> Sản phẩm nổi bật</label>
@@ -437,7 +532,7 @@ export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminPro
           <thead><tr><th>SKU</th><th>Giá bán lẻ (đ)</th><th>Giá đại lý (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
           <tbody>{p.variants.map((v) => (
             <tr>
-              <td>{v.sku}</td>
+              <td>{v.sku}{v.name && <div class="muted">{v.name}</div>}</td>
               <td><input name={`price_${v.id}`} inputmode="numeric" value={String(v.price_retail)} required disabled={!canEdit} /></td>
               <td><input name={`dealer_${v.id}`} inputmode="numeric" value={v.price_dealer == null ? '' : String(v.price_dealer)} placeholder="= giá lẻ" disabled={!canEdit} /></td>
               <td><input name={`compare_${v.id}`} inputmode="numeric" value={v.price_compare == null ? '' : String(v.price_compare)} disabled={!canEdit} /></td>
@@ -449,6 +544,28 @@ export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminPro
         <p class="muted">Giá bằng 0 sẽ hiển thị "Liên hệ" và không đặt hàng được. Sản phẩm đã có tồn kho nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
         {canEdit && <button class="btn primary">Lưu thay đổi</button>}
       </form>
+      {canEdit && (
+        <div class="ad-card">
+          <h2>Thêm phiên bản (SKU)</h2>
+          <form method="post" action={`/quan-tri/san-pham/${p.id}/phien-ban`} class="stack">{csrf}
+            <label>Mã SKU<input name="sku" required maxlength={60} placeholder="TYK-002" /></label>
+            <label>Tên phiên bản (tuỳ chọn)<input name="variant_name" maxlength={100} /></label>
+            <label>Giá bán lẻ (đ)<input name="price_retail" inputmode="numeric" value="0" required /></label>
+            <label>Giá đại lý (đ, tuỳ chọn)<input name="price_dealer" inputmode="numeric" /></label>
+            <label>Giá gạch (đ, tuỳ chọn)<input name="price_compare" inputmode="numeric" /></label>
+            <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked /> Cho đặt khi hết hàng</label>
+            <button class="btn primary">Thêm phiên bản</button>
+          </form>
+          {p.variants.length > 1 && (
+            <div style="margin-top:12px">
+              <p class="muted">Xoá phiên bản (chỉ xoá được khi chưa phát sinh đơn hàng, tồn kho hoặc bảo hành):</p>
+              <div class="inline">{p.variants.map((v) => (
+                <form method="post" action={`/quan-tri/san-pham/${p.id}/phien-ban/${v.id}/xoa`} class="inline">{csrf}<button class="btn sm danger">Xoá {v.sku}</button></form>
+              ))}</div>
+            </div>
+          )}
+        </div>
+      )}
       <div class="ad-card">
         <h2>Ảnh sản phẩm <small>({p.images.length}/12)</small></h2>
         {p.images.length === 0 && <p class="muted">Chưa có ảnh.</p>}
@@ -458,21 +575,28 @@ export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminPro
             {i === 0 && <span class="badge">Ảnh đại diện</span>}
             {canEdit && (
               <div class="inline">
-                {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm">Làm đại diện</button></form>}
-                <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm">Xoá</button></form>
+                {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline">{csrf}<button class="btn sm">Làm đại diện</button></form>}
+                <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline">{csrf}<button class="btn sm">Xoá</button></form>
               </div>
             )}
           </div>
         ))}</div>
         {canEdit && (
           <form method="post" action={`/quan-tri/san-pham/${p.id}/anh`} enctype="multipart/form-data" data-webp>
-            <input type="hidden" name="_csrf" value={staff.csrf} />
+            {csrf}
             <label>Thêm ảnh (PNG, JPG, WebP; tự nén sang WebP)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required /></label>
             <label>Mô tả ảnh (tuỳ chọn)<input name="alt" maxlength={200} /></label>
             <button class="btn primary">Tải lên</button>
           </form>
         )}
       </div>
+      {canEdit && (
+        <div class="ad-card">
+          <h2>Xoá sản phẩm</h2>
+          <p class="muted">Chỉ xoá được sản phẩm chưa có đơn hàng, tồn kho hoặc bảo hành. Nếu sản phẩm đã phát sinh dữ liệu, hãy đổi trạng thái sang Ẩn hoặc Ngừng kinh doanh.</p>
+          <form method="post" action={`/quan-tri/san-pham/${p.id}/xoa`}>{csrf}<button class="btn danger">Xoá sản phẩm</button></form>
+        </div>
+      )}
     </AdminLayout>
   );
 }
