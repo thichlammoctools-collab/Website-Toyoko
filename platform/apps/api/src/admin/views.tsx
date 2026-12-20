@@ -4,13 +4,14 @@ import type { Staff } from './auth';
 import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
+import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
 import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -28,6 +29,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
               <nav>
                 <a href="/quan-tri/don-hang" class={nav === 'orders' ? 'on' : ''}>Đơn hàng</a>
                 <a href="/quan-tri/hoan-tien" class={nav === 'refunds' ? 'on' : ''}>Hoàn tiền</a>
+                {can(staff, 'products.read') && <a href="/quan-tri/san-pham" class={nav === 'products' ? 'on' : ''}>Sản phẩm</a>}
+                {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
+                {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhan-vien" class={nav === 'staff' ? 'on' : ''}>Nhân viên</a>}
                 {can(staff, '*') && <a href="/quan-tri/phan-quyen" class={nav === 'roles' ? 'on' : ''}>Phân quyền</a>}
               </nav>
@@ -322,6 +326,146 @@ export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRo
           <label>Tên vai trò<input name="name" required /></label>
           <div class="perms">{perms([])}</div>
           <button class="btn primary">Tạo vai trò</button>
+        </form>
+      </section>
+    </AdminLayout>
+  );
+}
+
+const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
+  <form class="ad-search" method="get" action={action}><input name="q" value={q ?? ''} placeholder={placeholder} /><button class="btn">Tìm</button></form>
+);
+const Pager = ({ base, q, page, pages }: { base: string; q?: string; page: number; pages: number }) => {
+  if (pages <= 1) return <></>;
+  const href = (p: number) => `${base}?${new URLSearchParams({ ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
+  return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
+};
+const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
+
+export function ProductsPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: { id: string; name: string; slug: string; status: string; price: number | null; skus: string | null }[]; total: number; page: number; pages: number; q?: string }) {
+  return (
+    <AdminLayout title="Sản phẩm" staff={staff} nav="products">
+      <h1>Sản phẩm <small>({total})</small></h1>
+      <Search action="/quan-tri/san-pham" q={q} placeholder="Tìm tên, mã SKU" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Sản phẩm</th><th>SKU</th><th class="num">Giá</th><th>Trạng thái</th></tr></thead>
+        <tbody>{rows.map((r) => <tr><td><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td class="muted">{r.skus}</td><td class="num">{r.price ? formatVnd(r.price) : 'Liên hệ'}</td><td>{STATUS_VI[r.status] ?? r.status}</td></tr>)}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/san-pham" q={q} page={page} pages={pages} />
+    </AdminLayout>
+  );
+}
+
+export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminProduct; flash?: Flash }) {
+  const canEdit = can(staff, 'products.write');
+  return (
+    <AdminLayout title={p.name} staff={staff} nav="products">
+      <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a> · <a href={`/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></p>
+      <FlashMsg f={flash} />
+      <form method="post" action={`/quan-tri/san-pham/${p.id}`} class="ad-card">
+        <input type="hidden" name="_csrf" value={staff.csrf} />
+        <h1>Sửa sản phẩm</h1>
+        <label>Tên sản phẩm<input name="name" value={p.name} required minlength={3} maxlength={200} disabled={!canEdit} /></label>
+        <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500} disabled={!canEdit}>{p.short_description ?? ''}</textarea></label>
+        <label>Trạng thái<select name="status" disabled={!canEdit}>{Object.entries(STATUS_VI).map(([k, v]) => <option value={k} selected={k === p.status}>{v}</option>)}</select></label>
+        <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={p.warranty_months} disabled={!canEdit} /></label>
+        <label class="radio"><input type="checkbox" name="is_featured" checked={!!p.is_featured} disabled={!canEdit} /> Sản phẩm nổi bật</label>
+        <h2>Phiên bản và giá</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>SKU</th><th>Giá bán (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
+          <tbody>{p.variants.map((v) => (
+            <tr>
+              <td>{v.sku}</td>
+              <td><input name={`price_${v.id}`} inputmode="numeric" value={String(v.price_retail)} required disabled={!canEdit} /></td>
+              <td><input name={`compare_${v.id}`} inputmode="numeric" value={v.price_compare == null ? '' : String(v.price_compare)} disabled={!canEdit} /></td>
+              <td><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} disabled={!canEdit} /></td>
+              <td><input type="checkbox" name={`active_${v.id}`} checked={!!v.is_active} disabled={!canEdit} /></td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+        <p class="muted">Giá bằng 0 sẽ hiển thị "Liên hệ" và không đặt hàng được. Sản phẩm đã có tồn kho nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
+        {canEdit && <button class="btn primary">Lưu thay đổi</button>}
+      </form>
+    </AdminLayout>
+  );
+}
+
+export function StockPage({ staff, rows, warehouse, total, page, pages, q, flash }: { staff: Staff; rows: StockRow[]; warehouse: { name: string } | null | undefined; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+  const w = can(staff, 'inventory.write');
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  return (
+    <AdminLayout title="Tồn kho" staff={staff} nav="stock">
+      <h1>Tồn kho <small>({total} phiên bản · {warehouse?.name ?? 'chưa có kho'})</small></h1>
+      <FlashMsg f={flash} />
+      <p class="muted">"Chưa theo dõi" nghĩa là chưa nhập tồn: hệ thống không chặn bán và không trừ kho. Nhập số lượng để bắt đầu theo dõi.</p>
+      <Search action="/quan-tri/ton-kho" q={q} placeholder="Tìm tên, mã SKU" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Sản phẩm</th><th class="num">Tồn</th><th class="num">Đang giữ</th><th class="num">Có thể bán</th>{w && <th>Nhập thêm</th>}{w && <th>Kiểm kê</th>}<th></th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr>
+            <td>{r.name}<br /><span class="muted">{r.sku}{r.on_hand != null && r.allow_backorder ? ' · đang cho đặt khi hết hàng' : ''}</span></td>
+            <td class="num">{r.on_hand ?? <span class="muted">Chưa theo dõi</span>}</td>
+            <td class="num">{r.reserved ?? ''}</td>
+            <td class="num">{r.on_hand == null ? '' : r.on_hand - (r.reserved ?? 0)}</td>
+            {w && <td><form method="post" action={`/quan-tri/ton-kho/${r.variant_id}/nhap`} class="inline">{csrf}<input name="qty" type="number" min="1" max="100000" style="width:80px" required /><button class="btn sm">Nhập</button></form></td>}
+            {w && <td><form method="post" action={`/quan-tri/ton-kho/${r.variant_id}/kiem-ke`} class="inline">{csrf}<input name="qty" type="number" min="0" style="width:80px" required /><button class="btn sm">Đặt</button></form></td>}
+            <td><a href={`/quan-tri/ton-kho/${r.variant_id}`}>Lịch sử</a></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/ton-kho" q={q} page={page} pages={pages} />
+    </AdminLayout>
+  );
+}
+
+const REASON_VI: Record<string, string> = { receipt: 'Nhập kho', stocktake: 'Kiểm kê', order_reserve: 'Giữ hàng cho đơn', order_release: 'Trả hàng giữ', order_deduct: 'Xuất bán', order_restock: 'Nhận hàng hoàn', adjustment: 'Điều chỉnh', issue: 'Xuất kho' };
+export function StockHistoryPage({ staff, h }: { staff: Staff; h: { variant: { sku: string; name: string }; rows: { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null }[] } }) {
+  return (
+    <AdminLayout title="Lịch sử tồn kho" staff={staff} nav="stock">
+      <p><a href="/quan-tri/ton-kho">← Tồn kho</a></p>
+      <h1>{h.variant.name} <small>({h.variant.sku})</small></h1>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Nội dung</th><th class="num">Thay đổi tồn</th><th class="num">Thay đổi giữ</th><th>Người làm</th></tr></thead>
+        <tbody>{h.rows.map((r) => <tr><td>{fmtTime(r.created_at)}</td><td>{REASON_VI[r.reason] ?? r.reason}</td><td class="num">{r.delta_on_hand || ''}</td><td class="num">{r.delta_reserved || ''}</td><td>{r.staff_name ?? 'Hệ thống'}</td></tr>)}</tbody>
+      </table></div>
+    </AdminLayout>
+  );
+}
+
+const KIND_VI: Record<string, string> = { percent: 'Giảm %', amount: 'Giảm tiền', free_shipping: 'Miễn phí ship' };
+export function CouponsPage({ staff, rows, flash }: { staff: Staff; rows: CouponRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const day = (ms: number | null) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 10) : '');
+  return (
+    <AdminLayout title="Mã giảm giá" staff={staff} nav="coupons">
+      <h1>Mã giảm giá</h1>
+      <FlashMsg f={flash} />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã</th><th>Loại</th><th>Điều kiện</th><th>Đã dùng</th><th>Hiệu lực</th><th></th></tr></thead>
+        <tbody>{rows.map((c) => (
+          <tr class={c.is_active ? '' : 'off'}>
+            <td><strong>{c.code}</strong></td>
+            <td>{KIND_VI[c.kind]}{c.kind === 'percent' ? ` ${c.value}%${c.max_discount ? ` (tối đa ${formatVnd(c.max_discount)})` : ''}` : c.kind === 'amount' ? ` ${formatVnd(c.value)}` : ''}</td>
+            <td>{c.min_subtotal ? `Đơn từ ${formatVnd(c.min_subtotal)}` : 'Không tối thiểu'}{c.per_customer_limit ? ` · ${c.per_customer_limit} lần/khách` : ''}</td>
+            <td>{c.used_count}{c.usage_limit ? `/${c.usage_limit}` : ''}</td>
+            <td>{day(c.starts_at) || '…'} → {day(c.ends_at) || '…'}</td>
+            <td><form method="post" action={`/quan-tri/ma-giam-gia/${c.id}/${c.is_active ? 'tat' : 'bat'}`} class="inline">{csrf}<button class={c.is_active ? 'btn sm danger' : 'btn sm'}>{c.is_active ? 'Tắt' : 'Bật'}</button></form></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <section class="ad-card">
+        <h2>Tạo mã mới</h2>
+        <form method="post" action="/quan-tri/ma-giam-gia" class="stack">{csrf}
+          <label>Mã (chữ, số, gạch)<input name="code" required pattern="[A-Za-z0-9_\-]{3,30}" /></label>
+          <label>Loại<select name="kind"><option value="percent">Giảm theo %</option><option value="amount">Giảm số tiền</option><option value="free_shipping">Miễn phí vận chuyển</option></select></label>
+          <label>Giá trị (% hoặc số tiền; bỏ trống nếu miễn phí ship)<input name="value" inputmode="numeric" /></label>
+          <label>Giảm tối đa (chỉ với giảm %)<input name="max_discount" inputmode="numeric" /></label>
+          <label>Đơn tối thiểu (đ)<input name="min_subtotal" inputmode="numeric" /></label>
+          <label>Tổng số lượt dùng (bỏ trống nếu không giới hạn)<input name="usage_limit" inputmode="numeric" /></label>
+          <label>Số lần mỗi khách được dùng<input name="per_customer_limit" inputmode="numeric" /></label>
+          <label>Từ ngày<input name="starts" type="date" /></label>
+          <label>Đến hết ngày<input name="ends" type="date" /></label>
+          <button class="btn primary">Tạo mã</button>
         </form>
       </section>
     </AdminLayout>

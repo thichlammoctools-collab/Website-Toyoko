@@ -10,6 +10,7 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'customers.read', label: 'Xem khách hàng' },
     { key: 'products.read', label: 'Xem sản phẩm' },
     { key: 'products.write', label: 'Sửa sản phẩm, giá' },
+    { key: 'coupons.write', label: 'Tạo và tắt mã giảm giá' },
   ] },
   { title: 'Kho, vận chuyển', items: [
     { key: 'inventory.read', label: 'Xem tồn kho' },
