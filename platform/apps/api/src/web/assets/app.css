@@ -180,3 +180,22 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
   body:has(.sticky-buy) .ftr{padding-bottom:16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Thanh toán & tra cứu đơn */
+.checkout{display:grid;gap:16px;grid-template-columns:1fr}
+@media(min-width:900px){.checkout{grid-template-columns:1fr 380px;align-items:start}}
+.checkout fieldset{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:0 0 16px;min-width:0}
+.checkout legend,.checkout h2{font-weight:700;padding:0 6px;font-size:1.05rem}
+.checkout label,.track-form label{display:block;margin:10px 0;font-size:.92rem;color:var(--muted)}
+.checkout input:not([type=radio]),.checkout select,.checkout textarea,.track-form input{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--text,#111);background:#fff;min-width:0}
+.checkout label.radio{display:flex;gap:8px;align-items:center;color:inherit}
+.checkout .cart-summary .row{display:flex;justify-content:space-between;gap:8px;margin:8px 0;font-size:1rem}
+.checkout .cart-summary .row.total{font-size:1.15rem;border-top:1px solid var(--line);padding-top:10px}
+.co-line{display:flex;justify-content:space-between;gap:8px;font-size:.9rem;margin:6px 0}
+.coupon{display:flex;gap:8px;margin:12px 0}.coupon input{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;min-width:0}
+.error{color:#b00020;font-size:.92rem;margin:8px 0}
+.order-box{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:16px 0}
+.order-box h2{margin:0 0 8px;font-size:1.1rem}
+.order-box .qr{max-width:260px;width:100%;display:block;margin:8px 0}
+.order-box ol{padding-left:18px;margin:8px 0}
+.order-status{display:inline-block;background:#fff3cd;border-radius:999px;padding:4px 12px;font-weight:600}

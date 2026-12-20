@@ -69,4 +69,17 @@ describe('tệp tĩnh', () => {
     expect((await get('/assets/logo.png')).headers.get('content-type')).toBe('image/png');
     expect((await get('/assets/khong.css')).status).toBe(404);
   });
+
+  it('trang thanh toán và tra cứu đơn: không cache, có form, danh sách tỉnh', async () => {
+    const co = await get('/thanh-toan');
+    expect(co.status).toBe(200);
+    expect(co.headers.get('cache-control')).toBe('no-store');
+    const html = await co.text();
+    expect(html).toContain('data-checkout');
+    expect(html).toContain('Hồ Chí Minh');
+    const tr = await get('/tra-cuu-don?code=QP1');
+    expect(tr.headers.get('cache-control')).toBe('no-store');
+    expect(await tr.text()).toContain('data-track-form');
+    expect((await get('/don-hang/QP123')).status).toBe(302);
+  });
 });

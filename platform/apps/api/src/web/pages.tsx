@@ -191,6 +191,63 @@ export function CartPage() {
   );
 }
 
+export function CheckoutPage({ provinces }: { provinces: { code: string; name: string }[] }) {
+  return (
+    <div class="wrap sec checkout-page">
+      <h1 class="page-title">Thanh toán</h1>
+      <div data-checkout-empty hidden class="empty">Giỏ hàng đang trống. <a href="/san-pham">Xem sản phẩm</a></div>
+      <form class="checkout" data-checkout novalidate>
+        <div class="checkout-main">
+          <fieldset><legend>Thông tin nhận hàng</legend>
+            <label>Họ tên người nhận<input name="recipientName" autocomplete="name" required /></label>
+            <label>Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
+            <label>Email (không bắt buộc)<input name="email" type="email" autocomplete="email" /></label>
+            <label>Tỉnh/Thành phố
+              <select name="provinceCode" required>
+                <option value="">Chọn tỉnh/thành</option>
+                {provinces.map((x) => <option value={x.code}>{x.name}</option>)}
+              </select>
+            </label>
+            <label>Phường/Xã<input name="ward" autocomplete="address-level3" required /></label>
+            <label>Số nhà, tên đường<input name="street" autocomplete="street-address" required /></label>
+            <label>Ghi chú<textarea name="note" rows={2} maxlength={500}></textarea></label>
+          </fieldset>
+          <fieldset><legend>Phương thức thanh toán</legend>
+            <label class="radio"><input type="radio" name="paymentMethod" value="cod" checked /> Thanh toán khi nhận hàng (COD)</label>
+            <label class="radio" data-pay-bank hidden><input type="radio" name="paymentMethod" value="bank_transfer" /> Chuyển khoản ngân hàng (quét mã QR)</label>
+          </fieldset>
+        </div>
+        <aside class="cart-summary">
+          <h2>Đơn hàng</h2>
+          <div data-checkout-lines></div>
+          <div class="coupon"><input name="couponCode" placeholder="Mã giảm giá" autocomplete="off" /><button type="button" class="btn" data-apply-coupon>Áp dụng</button></div>
+          <div class="row"><span>Tạm tính</span><span data-q-subtotal>0đ</span></div>
+          <div class="row"><span>Giảm giá</span><span data-q-discount>0đ</span></div>
+          <div class="row"><span>Vận chuyển</span><span data-q-shipping>Chọn tỉnh/thành</span></div>
+          <div class="row total"><span>Tổng cộng</span><strong data-q-total>0đ</strong></div>
+          <p class="error" data-checkout-error role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" data-checkout-submit>Đặt hàng</button>
+        </aside>
+      </form>
+    </div>
+  );
+}
+
+export function TrackPage({ code }: { code?: string }) {
+  return (
+    <div class="wrap sec narrow track-page">
+      <h1 class="page-title">Tra cứu đơn hàng</h1>
+      <form class="track-form" data-track-form>
+        <label>Mã đơn hàng<input name="code" value={code ?? ''} placeholder="QP2612xxxxxx" required autocomplete="off" /></label>
+        <label>Số điện thoại đặt hàng<input name="phone" type="tel" inputmode="tel" required /></label>
+        <button class="btn btn-primary" type="submit">Tra cứu</button>
+      </form>
+      <p class="error" data-track-error role="alert" hidden></p>
+      <div data-track-result></div>
+    </div>
+  );
+}
+
 export function SimplePage({ title, children }: { title: string; children: unknown }) {
   return <div class="wrap sec narrow"><h1 class="page-title">{title}</h1>{children as never}</div>;
 }

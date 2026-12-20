@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { normalizeVnPhone } from './phone';
+import { PROVINCE_CODES } from './provinces';
 
 export const vnPhone = z
   .string()
@@ -15,8 +16,8 @@ export const vnPhone = z
 export const addressSchema = z.object({
   recipientName: z.string().trim().min(2, 'Nhập họ tên người nhận').max(100),
   phone: vnPhone,
-  provinceCode: z.string().min(1, 'Chọn tỉnh/thành'),
-  wardCode: z.string().min(1, 'Chọn phường/xã'),
+  provinceCode: z.enum(PROVINCE_CODES, { error: 'Chọn tỉnh/thành' }),
+  ward: z.string().trim().min(2, 'Nhập phường/xã').max(100),
   street: z.string().trim().min(3, 'Nhập số nhà, tên đường').max(255),
 });
 export type AddressInput = z.infer<typeof addressSchema>;
@@ -35,16 +36,23 @@ export const checkoutSchema = z.object({
     email: z.email().optional(),
   }),
   shippingAddress: addressSchema,
-  shippingOption: z.object({ carrier: z.enum(['ghn', 'ghtk', 'viettelpost', 'store']), serviceId: z.string().optional() }),
+  shippingOption: z.object({ carrier: z.enum(['ghn', 'ghtk', 'viettelpost', 'store']), serviceId: z.string().optional() }).default({ carrier: 'store' }),
   paymentMethod: z.enum(PAYMENT_METHODS),
   couponCode: z.string().trim().toUpperCase().max(50).optional(),
   note: z.string().max(500).optional(),
   invoice: z
     .object({ companyName: z.string().max(255), taxCode: z.string().regex(/^\d{10}(-\d{3})?$/, 'Mã số thuế không hợp lệ'), address: z.string().max(255), email: z.email().optional() })
     .optional(),
-  turnstileToken: z.string().optional(),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+export const quoteSchema = z.object({
+  items: z.array(z.object({ variantId: z.string().min(1), quantity: z.number().int().min(1).max(999) })).min(1, 'Giỏ hàng trống').max(100),
+  provinceCode: z.enum(PROVINCE_CODES).optional(),
+  couponCode: z.string().trim().toUpperCase().max(50).optional(),
+  phone: z.string().optional(),
+});
+export type QuoteRequest = z.infer<typeof quoteSchema>;
 
 export const productListQuerySchema = z.object({
   category: z.string().optional(),

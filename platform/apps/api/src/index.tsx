@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import type { AppEnv } from './env';
+import type { AppEnv, Env } from './env';
 import { errorResponse } from './lib/errors';
 import { health } from './routes/health';
 import { catalog } from './routes/catalog';
 import { content } from './routes/content';
 import { media } from './routes/media';
+import { orders } from './routes/orders';
+import { expirePendingOrders } from './data/orders';
 import { web, notFoundPage } from './web';
 import { staticAssets } from './web/static';
 
@@ -21,7 +23,8 @@ app.use('/api/*', async (c, next) => {
 const v1 = new Hono<AppEnv>()
   .route('/health', health)
   .route('/catalog', catalog)
-  .route('/content', content);
+  .route('/content', content)
+  .route('/', orders);
 
 app.route('/api/v1', v1);
 app.route('/media', media);
@@ -32,4 +35,10 @@ app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: { code: 'n
 app.onError(errorResponse);
 
 export type ApiType = typeof v1;
-export default app;
+export default {
+  fetch: app.fetch,
+  /** Cron mỗi 5 phút: huỷ đơn chờ thanh toán quá hạn. */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(expirePendingOrders(env.DB));
+  },
+};

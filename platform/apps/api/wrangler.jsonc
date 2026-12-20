@@ -19,6 +19,7 @@
   "env": {
     "staging": {
       "name": "toyoko-api-staging",
+      "triggers": { "crons": ["*/5 * * * *"] },
       "vars": { "APP_ENV": "staging", "ALLOWED_ORIGINS": "" },
       "d1_databases": [
         { "binding": "DB", "database_name": "toyoko-staging", "database_id": "301054c9-0f1a-4213-bb8f-85f38f8bc5b3", "migrations_dir": "migrations" }

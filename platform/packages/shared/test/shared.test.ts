@@ -61,11 +61,26 @@ describe('checkout schema', () => {
     const base = {
       items: [{ variantId: 'v1', quantity: 1 }],
       customer: { name: 'Nguyễn Văn A', phone: '+84938895934' },
-      shippingAddress: { recipientName: 'Nguyễn Văn A', phone: '0938895934', provinceCode: '79', wardCode: '26734', street: '234 Bình Thới' },
-      shippingOption: { carrier: 'ghn' },
-      paymentMethod: 'cod',
+      shippingAddress: { recipientName: 'Nguyễn Văn A', phone: '0938895934', provinceCode: 'hcm', ward: 'Phường 10', street: '234 Bình Thới' },
+            paymentMethod: 'cod',
     };
     expect(checkoutSchema.parse(base).customer.phone).toBe('0938895934');
     expect(checkoutSchema.safeParse({ ...base, items: [] }).success).toBe(false);
+  });
+});
+
+describe('phí ship', () => {
+  it('đồng giá theo vùng và có mặc định cho tỉnh khác', async () => {
+    const { shippingFeeFor } = await import('../src');
+    expect(shippingFeeFor('hcm')).toBe(30_000);
+    expect(shippingFeeFor('ha-noi')).toBe(45_000);
+    expect(shippingFeeFor(undefined)).toBe(45_000);
+  });
+  it('checkout chọn cửa hàng giao làm mặc định, từ chối tỉnh lạ', () => {
+    const r = checkoutSchema.safeParse({
+      items: [{ variantId: 'v', quantity: 1 }], customer: { name: 'An', phone: '0938895934' },
+      shippingAddress: { recipientName: 'An', phone: '0938895934', provinceCode: 'xx', ward: 'P1', street: '1 A' }, paymentMethod: 'cod',
+    });
+    expect(r.success).toBe(false);
   });
 });

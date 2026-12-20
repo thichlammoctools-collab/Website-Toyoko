@@ -4,7 +4,8 @@ import { productListQuerySchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
-import { CartPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
+import { PROVINCES } from '@toyoko/shared';
+import { CartPage, CheckoutPage, TrackPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl } from './format';
 
@@ -15,11 +16,11 @@ const LEGACY: Record<string, string> = {
   '/blog.html': '/tin-tuc', '/post.html': '/tin-tuc',
 };
 
-async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404; q?: string } = {}) {
+async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404; q?: string; private?: boolean } = {}) {
   const [site, categories] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB)]);
   const origin = new URL(c.req.url).origin;
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
-  c.header('Cache-Control', opts.status === 404 ? 'no-store' : HTML_CACHE);
+  c.header('Cache-Control', opts.status === 404 || opts.private ? 'no-store' : HTML_CACHE);
   if (seo.noindex) c.header('X-Robots-Tag', 'noindex');
   return c.html(
     <Layout seo={seo} site={site} categories={categories} origin={origin} q={opts.q}>{body}</Layout>,
@@ -128,8 +129,12 @@ web.get('/san-pham/:slug', async (c) => {
 
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
 
+web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} />, { private: true }));
+web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
+web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
+
 const COMING: Record<string, string> = {
-  '/thanh-toan': 'Thanh toán', '/tra-cuu-don': 'Tra cứu đơn hàng', '/bao-hanh': 'Bảo hành điện tử', '/tai-khoan': 'Tài khoản',
+  '/bao-hanh': 'Bảo hành điện tử', '/tai-khoan': 'Tài khoản',
   '/tin-tuc': 'Tin tức', '/lien-he': 'Liên hệ', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
 };
 for (const [path, title] of Object.entries(COMING)) {
