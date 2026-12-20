@@ -8,7 +8,18 @@ export interface Seo {
   description?: string;
   canonical: string;
   image?: string;
+  imageAlt?: string;
+  ogType?: 'website' | 'product';
+  prev?: string;
+  next?: string;
   noindex?: boolean;
+  productMeta?: {
+    price?: number;
+    currency?: string;
+    availability?: 'in stock' | 'out of stock';
+    brand?: string;
+    sku?: string;
+  };
   jsonLd?: object[];
 }
 
@@ -16,6 +27,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
   const { seo, site, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
+  const ogImage = abs(seo.image) || origin + '/assets/logo-512.png';
   const org = {
     '@context': 'https://schema.org', '@type': 'Organization', name: 'Công ty TNHH Quang Phú', brand: 'Toyoko',
     url: origin, logo: origin + '/assets/logo.png', telephone: phone, email: site.footer?.email,
@@ -29,13 +41,26 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <title>{seo.title}</title>
         {seo.description && <meta name="description" content={seo.description} />}
         <link rel="canonical" href={origin + seo.canonical} />
-        {seo.noindex && <meta name="robots" content="noindex, follow" />}
-        <meta property="og:type" content="website" />
+        {seo.prev && <link rel="prev" href={origin + seo.prev} />}
+        {seo.next && <link rel="next" href={origin + seo.next} />}
+        {seo.noindex ? <meta name="robots" content="noindex, follow" /> : <meta name="robots" content="index, follow, max-image-preview:large" />}
+        <meta property="og:locale" content="vi_VN" />
+        <meta property="og:type" content={seo.ogType ?? 'website'} />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={seo.title} />
         {seo.description && <meta property="og:description" content={seo.description} />}
         <meta property="og:url" content={origin + seo.canonical} />
-        {seo.image && <meta property="og:image" content={abs(seo.image)} />}
+        <meta property="og:image" content={ogImage} />
+        <meta property="og:image:alt" content={seo.imageAlt || seo.title} />
+        {seo.productMeta?.brand && <meta property="product:brand" content={seo.productMeta.brand} />}
+        {seo.productMeta?.sku && <meta property="product:retailer_item_id" content={seo.productMeta.sku} />}
+        {seo.productMeta?.availability && <meta property="product:availability" content={seo.productMeta.availability} />}
+        {seo.productMeta?.price != null && seo.productMeta.price > 0 && <meta property="product:price:amount" content={String(seo.productMeta.price)} />}
+        {seo.productMeta?.price != null && seo.productMeta.price > 0 && <meta property="product:price:currency" content={seo.productMeta.currency ?? 'VND'} />}
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={seo.title} />
+        {seo.description && <meta name="twitter:description" content={seo.description} />}
+        <meta name="twitter:image" content={ogImage} />
         <meta name="theme-color" content="#d70000" />
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />

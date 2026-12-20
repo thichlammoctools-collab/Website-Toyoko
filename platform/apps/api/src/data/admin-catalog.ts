@@ -9,7 +9,7 @@ const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
 
 // ───────────── Sản phẩm ─────────────
 export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
-export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; variants: AdminVariant[] }
+export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
 export interface AdminVariant { id: string; sku: string; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
@@ -24,7 +24,7 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 }
 
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
-  const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
+  const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
   const { results } = await db.prepare('SELECT id, sku, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
@@ -93,6 +93,14 @@ export async function makeFirstImage(db: D1Database, actor: string, productId: s
   await audit(db, actor, 'product.image_first', 'product', productId, null, { imageId }, now);
 }
 
+export async function updateProductImageAlt(db: D1Database, actor: string, productId: string, imageId: string, alt: string, now = Date.now()) {
+  const img = await db.prepare('SELECT id, alt FROM product_images WHERE id = ? AND product_id = ?').bind(imageId, productId).first<{ id: string; alt: string | null }>();
+  if (!img) throw notFound('Không tìm thấy ảnh');
+  const nextAlt = alt.trim().slice(0, 200) || null;
+  await db.prepare('UPDATE product_images SET alt = ? WHERE id = ?').bind(nextAlt, imageId).run();
+  await audit(db, actor, 'product.image_alt', 'product', productId, { imageId, alt: img.alt }, { imageId, alt: nextAlt }, now);
+}
+
 const intIn = (v: unknown, min: number, max: number, label: string, optional = false): number | null => {
   const s = String(v ?? '').trim().replace(/[.,\s]/g, '');
   if (s === '' && optional) return null;
@@ -100,6 +108,8 @@ const intIn = (v: unknown, min: number, max: number, label: string, optional = f
   if (!Number.isInteger(n) || n < min || n > max) throw new ApiError(422, 'bad_number', `${label} không hợp lệ`);
   return n;
 };
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export async function updateProduct(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
   const before = await getProductForEdit(db, id);
@@ -109,9 +119,34 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành')!;
   const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
+
+  const metaTitle = f.meta_title !== undefined ? (String(f.meta_title ?? '').trim().slice(0, 160) || null) : before.meta_title;
+  const metaDesc = f.meta_description !== undefined ? (String(f.meta_description ?? '').replace(/\s+/g, ' ').trim().slice(0, 320) || null) : before.meta_description;
+  let slug = before.slug;
+  if (f.slug !== undefined) {
+    slug = String(f.slug ?? '').trim().toLowerCase();
+    if (slug.length < 2 || slug.length > 120 || !SLUG_RE.test(slug)) {
+      throw new ApiError(422, 'bad_slug', 'Đường dẫn chỉ gồm chữ thường không dấu, số và dấu gạch ngang');
+    }
+    if (slug !== before.slug) {
+      const dup = await db.prepare('SELECT id FROM products WHERE slug = ? AND id != ?').bind(slug, id).first();
+      if (dup) throw new ApiError(409, 'slug_taken', 'Đường dẫn sản phẩm đã tồn tại');
+    }
+  }
+
   const stmts: D1PreparedStatement[] = [
-    db.prepare('UPDATE products SET name = ?, status = ?, is_featured = ?, warranty_months = ?, short_description = ?, updated_at = ? WHERE id = ?').bind(name, status, f.is_featured ? 1 : 0, warranty, short, now, id),
+    db.prepare('UPDATE products SET name = ?, slug = ?, status = ?, is_featured = ?, warranty_months = ?, short_description = ?, meta_title = ?, meta_description = ?, updated_at = ? WHERE id = ?')
+      .bind(name, slug, status, f.is_featured ? 1 : 0, warranty, short, metaTitle, metaDesc, now, id),
   ];
+  if (slug !== before.slug) {
+    const oldPath = `/san-pham/${before.slug}`;
+    const newPath = `/san-pham/${slug}`;
+    stmts.push(
+      db.prepare('DELETE FROM redirects WHERE from_path = ?').bind(newPath),
+      db.prepare('UPDATE redirects SET to_path = ? WHERE to_path = ?').bind(newPath, oldPath),
+      db.prepare('INSERT OR REPLACE INTO redirects (from_path, to_path, status_code, created_at) VALUES (?, ?, 301, ?)').bind(oldPath, newPath, now),
+    );
+  }
   for (const v of before.variants) {
     const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
     const compare = intIn(f[`compare_${v.id}`], 0, 1_000_000_000, `Giá gạch của ${v.sku}`, true);

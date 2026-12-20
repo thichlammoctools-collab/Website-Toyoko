@@ -1,17 +1,19 @@
 import type { ProductCard as Card } from '../data/catalog';
 import { mediaUrl, vnd } from './format';
 
-export function ProductCard({ p, eager }: { p: Card; eager?: boolean }) {
+export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: boolean; priority?: boolean; heading?: 'h2' | 'h3' }) {
   const off = p.price_compare && p.price_compare > p.price_min ? Math.round((1 - p.price_min / p.price_compare) * 100) : 0;
   return (
     <article class="card">
       <a href={`/san-pham/${p.slug}`} class="card-img">
-        <img src={mediaUrl(p.image_key)} alt={p.name} loading={eager ? 'eager' : 'lazy'} decoding="async" width="400" height="400" />
+        <img src={mediaUrl(p.image_key)} alt={p.name} loading={eager ? 'eager' : 'lazy'} fetchpriority={priority ? 'high' : undefined} decoding="async" width="400" height="400" />
         {off > 0 && <span class="badge">-{off}%</span>}
       </a>
       <div class="card-body">
         {p.category_name && <div class="card-cat">{p.category_name}</div>}
-        <h3 class="card-title"><a href={`/san-pham/${p.slug}`}>{p.name}</a></h3>
+        {heading === 'h2'
+          ? <h2 class="card-title"><a href={`/san-pham/${p.slug}`}>{p.name}</a></h2>
+          : <h3 class="card-title"><a href={`/san-pham/${p.slug}`}>{p.name}</a></h3>}
         <div class="card-price">
           <strong>{vnd(p.price_min)}</strong>
           {off > 0 && <s>{vnd(p.price_compare!)}</s>}
@@ -22,9 +24,9 @@ export function ProductCard({ p, eager }: { p: Card; eager?: boolean }) {
   );
 }
 
-export function Grid({ products, eagerFirst = 0 }: { products: Card[]; eagerFirst?: number }) {
+export function Grid({ products, eagerFirst = 0, heading = 'h3' }: { products: Card[]; eagerFirst?: number; heading?: 'h2' | 'h3' }) {
   if (!products.length) return <p class="empty">Chưa có sản phẩm phù hợp.</p>;
-  return <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < eagerFirst} />)}</div>;
+  return <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < eagerFirst} priority={eagerFirst > 0 && i === 0} heading={heading} />)}</div>;
 }
 
 export function Breadcrumbs({ items }: { items: { name: string; href?: string }[] }) {
