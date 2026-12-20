@@ -28,7 +28,7 @@ export const admin = new Hono<AppEnv>();
 
 admin.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); c.header('X-Robots-Tag', 'noindex, nofollow'); });
 admin.get('/manifest.webmanifest', (c) => c.json({
-  id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/don-hang', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
+  id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/tong-quan', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
   icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
 }, 200, { 'Content-Type': 'application/manifest+json' }));
 admin.get('/', (c) => c.redirect('/quan-tri/tong-quan', 302));
@@ -42,7 +42,7 @@ admin.post('/dang-nhap', async (c) => {
     const token = await login(c.env.DB, String(f.email ?? ''), String(f.password ?? ''), clientIp(c.req.raw), c.req.header('user-agent') ?? '');
     if (!token) return c.html(<LoginPage error="Email hoặc mật khẩu không đúng" />, 401);
     setSessionCookie(c, token);
-    return c.redirect('/quan-tri/don-hang', 303);
+    return c.redirect('/quan-tri/tong-quan', 303);
   } catch (e) {
     if (e instanceof ApiError && e.status === 429) return c.html(<LoginPage error="Thử quá nhiều lần, vui lòng đợi 15 phút rồi thử lại" />, 429);
     throw e;
