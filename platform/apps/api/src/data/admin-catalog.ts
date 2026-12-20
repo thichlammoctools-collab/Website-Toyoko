@@ -248,6 +248,7 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
       .bind(name, slug, brand, categoryId, status, f.is_featured ? 1 : 0, warranty, short, desc, now, id),
   ];
   for (const v of before.variants) {
+    if (!(`price_${v.id}` in f)) continue;
     const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
     const compare = intIn(f[`compare_${v.id}`], 0, 1_000_000_000, `Giá gạch của ${v.sku}`, true);
     const dealer = intIn(f[`dealer_${v.id}`], 0, 1_000_000_000, `Giá đại lý của ${v.sku}`, true);
