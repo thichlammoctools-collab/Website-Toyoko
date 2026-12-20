@@ -124,7 +124,7 @@ web.get('/san-pham/:slug', async (c) => {
     description: p.meta_description || p.short_description || `${p.name} chính hãng. ${specsText}. Giao hàng toàn quốc, bảo hành ${p.warranty_months} tháng.`.slice(0, 300),
     canonical: `/san-pham/${p.slug}`, image: p.images[0] ? mediaUrl(p.images[0].r2_key) : undefined,
     jsonLd: [productJsonLd(origin, p), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
-  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} />);
+  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={c.req.query('sku')} />);
 });
 
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
