@@ -12,7 +12,8 @@ import { createShipment, getShipments, markCompleted, markDelivered, markReturne
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
-import { CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra';
+import { AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -196,3 +197,20 @@ for (const [name, active, ok] of [['tat', false, 'Đã tắt mã'], ['bat', true
     catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, 422); throw e; }
   });
 }
+
+// ── Nhật ký và bảo hành ──
+admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
+  const q = qOf(c); const page = pageNo(c);
+  return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, { q, page }))} page={page} q={q} />);
+});
+const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const q = qOf(c); const page = pageNo(c);
+  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+};
+admin.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
+admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
+  try {
+    const r = await activateWarranty(c.env.DB, c.get('staff').id, await c.req.parseBody());
+    return c.redirect(`/quan-tri/bao-hanh?ok=${encodeURIComponent('Đã kích hoạt bảo hành, mã ' + r.code)}`, 303);
+  } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});

@@ -5,13 +5,14 @@ import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
+import type { AuditRow, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -32,6 +33,8 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
                 {can(staff, 'products.read') && <a href="/quan-tri/san-pham" class={nav === 'products' ? 'on' : ''}>Sản phẩm</a>}
                 {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
                 {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
+                {can(staff, 'warranty.read') && <a href="/quan-tri/bao-hanh" class={nav === 'warranty' ? 'on' : ''}>Bảo hành</a>}
+                {can(staff, '*') && <a href="/quan-tri/nhat-ky" class={nav === 'audit' ? 'on' : ''}>Nhật ký</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhan-vien" class={nav === 'staff' ? 'on' : ''}>Nhân viên</a>}
                 {can(staff, '*') && <a href="/quan-tri/phan-quyen" class={nav === 'roles' ? 'on' : ''}>Phân quyền</a>}
               </nav>
@@ -468,6 +471,54 @@ export function CouponsPage({ staff, rows, flash }: { staff: Staff; rows: Coupon
           <button class="btn primary">Tạo mã</button>
         </form>
       </section>
+    </AdminLayout>
+  );
+}
+
+export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: AuditRow[]; total: number; page: number; pages: number; q?: string }) {
+  return (
+    <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
+      <h1>Nhật ký thao tác <small>({total})</small></h1>
+      <Search action="/quan-tri/nhat-ky" q={q} placeholder="Tìm theo thao tác, người làm, mã..." />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr><td>{fmtTime(r.created_at)}</td><td>{r.staff_name ?? '—'}</td><td>{r.action}</td><td>{r.entity_type} {r.entity_id ? String(r.entity_id).slice(0, 12) : ''}</td>
+            <td><details><summary>Xem</summary><pre style="white-space:pre-wrap;max-width:360px;font-size:12px">{(r.before_json ? 'Trước: ' + r.before_json + '\n' : '') + (r.after_json ? 'Sau: ' + r.after_json : '')}</pre></details></td></tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/nhat-ky" page={page} pages={pages} q={q} />
+    </AdminLayout>
+  );
+}
+
+export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const now = Date.now();
+  return (
+    <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
+      <h1>Bảo hành điện tử <small>({total})</small></h1>
+      <FlashMsg f={flash} />
+      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
+        <tbody>{rows.map((w) => (
+          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
+      {can(staff, 'warranty.write') && (
+        <section class="ad-card">
+          <h2>Kích hoạt bảo hành</h2>
+          <form method="post" action="/quan-tri/bao-hanh" class="stack">{csrf}
+            <label>Số serial<input name="serial" required /></label>
+            <label>Mã SKU sản phẩm<input name="sku" required /></label>
+            <label>Số điện thoại khách<input name="phone" inputmode="tel" required /></label>
+            <label>Nguồn<select name="source"><option value="store">Mua tại cửa hàng</option><option value="dealer">Đại lý</option><option value="online">Online</option></select></label>
+            <button class="btn">Kích hoạt</button>
+          </form>
+        </section>
+      )}
     </AdminLayout>
   );
 }
