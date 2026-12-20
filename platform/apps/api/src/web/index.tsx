@@ -132,7 +132,10 @@ web.get('/san-pham/:slug', async (c) => {
   const p = await getProduct(c.env.DB, slug);
   if (!p) {
     const r = await findRedirect(c.env.DB, `/san-pham/${slug}`);
-    if (r) return c.redirect(r.to_path, r.status_code);
+    if (r) {
+      const sku = c.req.query('sku');
+      return c.redirect(sku ? `${r.to_path}?sku=${encodeURIComponent(sku)}` : r.to_path, r.status_code);
+    }
     return notFoundPage(c);
   }
   const [site, { data: rel }] = await Promise.all([
