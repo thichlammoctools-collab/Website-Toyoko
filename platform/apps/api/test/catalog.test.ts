@@ -28,7 +28,7 @@ describe('API danh mục', () => {
     const res = await api('/catalog/products?category=may-khoan');
     const body = (await res.json()) as { data: { slug: string; available: number; price_min: number }[]; meta: { total: number } };
     expect(body.meta.total).toBe(1);
-    expect(body.data[0]).toMatchObject({ slug: 'may-khoan-pin-t0121f', available: 7, price_min: 1386000 });
+    expect(body.data[0]).toMatchObject({ slug: 'may-khoan-pin-t0121f', available: 7, price_min: 1386000, in_stock: true });
   });
 
   it('tìm theo SKU', async () => {
@@ -51,5 +51,29 @@ describe('API danh mục', () => {
   it('422 khi tham số sai', async () => {
     const res = await api('/catalog/products?limit=1000');
     expect(res.status).toBe(422);
+  });
+});
+
+describe('nội dung và ảnh', () => {
+  it('bài viết, cấu hình, chuyển hướng', async () => {
+    const t = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO posts (id, slug, title, content_md, published_at, created_at, updated_at) VALUES ('po1','tuyen-dung','Tuyển dụng','# Nội dung',?,?,?)").bind(t, t, t),
+      env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('site', '{\"hero\":{\"titlePrefix\":\"TOYOKO\"}}', ?)").bind(t),
+      env.DB.prepare("INSERT INTO redirects (from_path, to_path, created_at) VALUES ('/product/cu','/san-pham/moi',?)").bind(t),
+    ]);
+    expect(((await (await api('/content/posts')).json()) as { data: unknown[] }).data).toHaveLength(1);
+    expect(await (await api('/content/site')).json()).toEqual({ data: { hero: { titlePrefix: 'TOYOKO' } } });
+    expect(await (await api('/content/redirect?path=/product/cu')).json()).toEqual({ data: { to_path: '/san-pham/moi', status_code: 301 } });
+  });
+
+  it('phục vụ ảnh từ R2 với cache dài, 404 khi thiếu', async () => {
+    await env.MEDIA.put('products/a.webp', new Uint8Array([1, 2, 3]));
+    const res = await (exports as { default: Fetcher }).default.fetch('https://test.local/media/products/a.webp');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/webp');
+    expect(res.headers.get('cache-control')).toContain('immutable');
+    expect((await (exports as { default: Fetcher }).default.fetch('https://test.local/media/products/khong.webp')).status).toBe(404);
+    expect((await (exports as { default: Fetcher }).default.fetch('https://test.local/media/secret/x.webp')).status).toBe(404);
   });
 });

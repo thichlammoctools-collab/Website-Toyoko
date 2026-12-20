@@ -5,6 +5,8 @@ import type { AppEnv } from './env';
 import { errorResponse } from './lib/errors';
 import { health } from './routes/health';
 import { catalog } from './routes/catalog';
+import { content } from './routes/content';
+import { media } from './routes/media';
 
 const app = new Hono<AppEnv>();
 
@@ -16,9 +18,11 @@ app.use('/api/*', async (c, next) => {
 
 const v1 = new Hono<AppEnv>()
   .route('/health', health)
-  .route('/catalog', catalog);
+  .route('/catalog', catalog)
+  .route('/content', content);
 
 app.route('/api/v1', v1);
+app.route('/media', media);
 
 app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404));
 app.onError(errorResponse);

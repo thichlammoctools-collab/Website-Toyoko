@@ -1,0 +1,17 @@
+{
+  "name": "@toyoko/tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Script chuyển dữ liệu và công cụ nội bộ",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "legacy:sql": "node --experimental-strip-types src/legacy-cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

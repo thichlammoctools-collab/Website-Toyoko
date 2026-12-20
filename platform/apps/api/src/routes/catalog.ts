@@ -6,7 +6,7 @@ import { notFound } from '../lib/errors';
 interface CategoryRow { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; image_key: string | null }
 interface ProductListRow {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; short_description: string | null;
-  price_min: number; price_compare: number | null; image_key: string | null; available: number; created_at: number;
+  price_min: number; price_compare: number | null; image_key: string | null; available: number; allow_backorder: number; created_at: number;
 }
 
 const PUBLIC_CACHE = 'public, max-age=30, s-maxage=120, stale-while-revalidate=300';
@@ -44,7 +44,7 @@ export const catalog = new Hono<AppEnv>()
     const sql = `
       SELECT p.id, p.slug, p.name, p.brand, cat.slug AS category_slug, p.short_description, p.created_at,
              MIN(v.price_retail) AS price_min, MAX(v.price_compare) AS price_compare,
-             COALESCE(SUM(i.on_hand - i.reserved), 0) AS available,
+             COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, MAX(v.allow_backorder) AS allow_backorder,
              (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key
       ${base}
       ORDER BY ${order}
@@ -58,7 +58,7 @@ export const catalog = new Hono<AppEnv>()
     const total = (count?.results[0] as { n: number } | undefined)?.n ?? 0;
     c.header('Cache-Control', PUBLIC_CACHE);
     return c.json({
-      data: (list?.results as ProductListRow[]).map((r) => ({ ...r, in_stock: r.available > 0 })),
+      data: (list?.results as ProductListRow[]).map(({ allow_backorder, ...r }) => ({ ...r, in_stock: r.available > 0 || allow_backorder === 1 })),
       meta: { page: q.page, limit: q.limit, total, pages: Math.ceil(total / q.limit) },
     });
   })
@@ -74,7 +74,7 @@ export const catalog = new Hono<AppEnv>()
 
     const [variants, specs, images, faqs] = await c.env.DB.batch([
       c.env.DB.prepare(
-        `SELECT v.id, v.sku, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g,
+        `SELECT v.id, v.sku, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
                 COALESCE(SUM(i.on_hand - i.reserved), 0) AS available
          FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
          WHERE v.product_id = ? AND v.is_active = 1 GROUP BY v.id ORDER BY v.sort_order`,
