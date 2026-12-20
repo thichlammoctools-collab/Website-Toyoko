@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Toyoko Quang Phú",
+    "slug": "toyoko-shop",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "vn.quangphu.toyoko",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "vn.quangphu.toyoko"
+    },
+    "extra": {
+      "apiBase": "https://toyoko-api-staging.ikisdevteam.workers.dev"
+    },
+    "scheme": "toyoko"
+  }
+}

@@ -47,15 +47,20 @@ export async function logout(c: Context<AppEnv>) {
   deleteCookie(c, COOKIE, { path: '/quan-tri' });
 }
 
-export async function loadStaff(c: Context<AppEnv>, now = Date.now()): Promise<Staff | null> {
-  const token = getCookie(c, COOKIE);
+export async function staffFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Staff | null> {
   if (!token) return null;
   const sid = await sha256Hex(token);
-  const r = await c.env.DB.prepare(`SELECT st.id, st.email, st.name, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
+  const r = await db.prepare(`SELECT st.id, st.email, st.name, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
     WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; permissions: string }>();
   if (!r) return null;
   return { id: r.id, email: r.email, name: r.name, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
 }
+
+export async function revokeStaffToken(db: D1Database, token: string, now = Date.now()) {
+  await db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ? AND subject_type = 'staff'").bind(now, await sha256Hex(token)).run();
+}
+
+export const loadStaff = (c: Context<AppEnv>, now = Date.now()) => staffFromToken(c.env.DB, getCookie(c, COOKIE), now);
 
 declare module 'hono' { interface ContextVariableMap { staff: Staff } }
 

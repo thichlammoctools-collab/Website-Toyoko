@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
-import { CartPage, CheckoutPage, TrackPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
+import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl } from './format';
 
@@ -131,10 +131,11 @@ web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú'
 
 web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} />, { private: true }));
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
+web.get('/tai-khoan', (c) => render(c, { title: 'Tài khoản | Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage />, { private: true }));
+web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
 web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
 
 const COMING: Record<string, string> = {
-  '/bao-hanh': 'Bảo hành điện tử', '/tai-khoan': 'Tài khoản',
   '/tin-tuc': 'Tin tức', '/lien-he': 'Liên hệ', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
 };
 for (const [path, title] of Object.entries(COMING)) {
@@ -165,6 +166,14 @@ web.get('/sitemap.xml', async (c) => {
     .map((u) => `  <url><loc>${origin}${u.loc}</loc>${u.lastmod ? `<lastmod>${new Date(u.lastmod).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`)
     .join('\n')}\n</urlset>\n`;
   return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+});
+
+/** Tệp gợi ý cho trợ lý AI (AEO): mô tả cửa hàng và các trang chính, không chứa dữ liệu riêng tư. */
+web.get('/llms.txt', async (c) => {
+  const origin = new URL(c.req.url).origin;
+  const { results } = await c.env.DB.prepare("SELECT slug, name FROM products WHERE status = 'active' ORDER BY is_featured DESC, updated_at DESC LIMIT 50").all<{ slug: string; name: string }>();
+  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n`;
+  return c.body(c.env.APP_ENV === 'production' ? body : '', 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
 });
 
 web.get('/manifest.webmanifest', (c) => c.json({

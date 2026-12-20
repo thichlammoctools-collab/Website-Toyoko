@@ -82,4 +82,12 @@ describe('tệp tĩnh', () => {
     expect(await tr.text()).toContain('data-track-form');
     expect((await get('/don-hang/QP123')).status).toBe(302);
   });
+
+  it('trang tài khoản có khung đăng nhập, không cho Google lập chỉ mục', async () => {
+    const r = await get('/tai-khoan');
+    expect(r.status).toBe(200);
+    const html = await r.text();
+    expect(html).toContain('data-account');
+    expect(html).toContain('noindex');
+  });
 });

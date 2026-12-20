@@ -12,10 +12,12 @@ import { createShipment, getShipments, markCompleted, markDelivered, markReturne
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
-import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra';
+import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { emailEnabled, telegramEnabled } from '../lib/notify';
-import { NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { buildExport } from '../data/exports';
+import { buildReport } from '../data/reports';
+import { ClaimsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -223,4 +225,23 @@ admin.get('/thong-bao', requireStaff(OWNER), (c) => notifyPage(c, flashOf(c)));
 admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
   try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
   catch (e) { if (e instanceof ApiError) return notifyPage(c, { err: e.message }, 422); throw e; }
+});
+
+admin.get('/xuat-misa', requireStaff('exports.write'), (c) => c.html(<ExportPage staff={c.get('staff')} flash={flashOf(c)} />));
+admin.get('/xuat-misa/tai', requireStaff('exports.write'), async (c) => {
+  try {
+    const f = await buildExport(c.env.DB, c.get('staff').id, c.req.query('type') as never, c.req.query('from') ?? '', c.req.query('to') ?? '');
+    return c.body(f.csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${f.filename}"` });
+  } catch (e) { if (e instanceof ApiError) return c.html(<ExportPage staff={c.get('staff')} flash={{ err: e.message }} />, 422); throw e; }
+});
+
+admin.get('/bao-cao', requireStaff('reports.read'), async (c) => c.html(<ReportPage staff={c.get('staff')} r={await buildReport(c.env.DB, c.req.query('from'), c.req.query('to'))} />));
+
+const claimsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<ClaimsPage staff={c.get('staff')} rows={await listClaims(c.env.DB)} flash={flash} />, status);
+admin.get('/bao-hanh/yeu-cau', requireStaff('warranty.read'), (c) => claimsPage(c, flashOf(c)));
+admin.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody();
+  try { await updateClaim(c.env.DB, c.get('staff').id, c.req.param('id')!, String(f.to ?? ''), String(f.resolution ?? '')); return c.redirect(`/quan-tri/bao-hanh/yeu-cau?ok=${encodeURIComponent('Đã cập nhật yêu cầu bảo hành')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return claimsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
 });
