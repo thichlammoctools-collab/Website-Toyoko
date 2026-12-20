@@ -266,10 +266,10 @@ nav a:hover, nav a.active { background: rgba(192,57,43,.08); color: var(--primar
 }
 
 /* ═══ PRODUCT DETAIL ════════════════════════════════════════════ */
-.breadcrumb { padding: 16px 0; color: var(--gray); font-size: 14px; }
+.breadcrumb { padding-top: 16px; padding-bottom: 16px; color: var(--gray); font-size: 14px; }
 .breadcrumb a { color: var(--primary); }
 .breadcrumb span { margin: 0 8px; }
-.product-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; padding: 48px 0; }
+.product-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; padding-top: 48px; padding-bottom: 48px; }
 .product-gallery .main-img { aspect-ratio: 1 / 1; border-radius: var(--radius); overflow: hidden; background: var(--gray-light); cursor: zoom-in; }
 .product-gallery .main-img img { width: 100%; height: 100%; object-fit: cover; }
 .product-thumbs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
@@ -408,4 +408,12 @@ footer {
   .footer-grid { grid-template-columns: 1fr; }
   .filters { flex-direction: column; align-items: stretch; }
   .search-input { width: 100%; }
+}
+
+/* Nút gọi / Zalo gọn trên điện thoại: chỉ hiện biểu tượng tròn nhỏ */
+@media (max-width: 900px) {
+  .floating-widgets { bottom: 16px; right: 12px; gap: 10px; }
+  .zalo-btn, .call-btn { width: 44px; height: 44px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
+  .zalo-btn img, .call-btn .icon { width: 24px; height: 24px; font-size: 20px; }
+  .zalo-btn img { object-fit: contain; }
 }
