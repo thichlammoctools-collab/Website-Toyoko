@@ -95,6 +95,7 @@
           $('[data-q-shipping]').textContent = form.provinceCode.value ? (q.shippingFee ? fmt(q.shippingFee) : 'Miễn phí') : 'Chọn tỉnh/thành';
           $('[data-q-total]').textContent = fmt(q.total);
           $('[data-pay-bank]').hidden = q.paymentMethods.indexOf('bank_transfer') < 0;
+          $('[data-pay-payos]').hidden = q.paymentMethods.indexOf('payos') < 0;
           showErr('');
         }).catch(function (e) { showErr(e.message); });
       };
@@ -117,6 +118,7 @@
         btn.disabled = true; btn.textContent = 'Đang gửi đơn...'; showErr('');
         postJson('/orders', body).then(function (o) {
           localStorage.removeItem(KEY);
+          if (o.checkoutUrl) { location.href = o.checkoutUrl; return; }
           location.href = '/tra-cuu-don?code=' + encodeURIComponent(o.code) + '&phone=' + encodeURIComponent(body.customer.phone) + '&new=1';
         }).catch(function (err) { showErr(err.message); btn.disabled = false; btn.textContent = 'Đặt hàng'; });
       });
@@ -141,6 +143,8 @@
         html += '<h2>Chuyển khoản</h2><img class="qr" src="' + esc(o.payment.qr_url) + '" alt="Mã QR chuyển khoản">' +
           '<p>Ngân hàng: <strong>' + esc(o.payment.bank.bankId) + '</strong><br>Số tài khoản: <strong>' + esc(o.payment.bank.accountNo) + '</strong><br>Chủ tài khoản: <strong>' + esc(o.payment.bank.accountName) + '</strong><br>Số tiền: <strong>' + fmt(o.total) + '</strong><br>Nội dung: <strong>' + esc(o.payment.transfer_content) + '</strong></p>' +
           (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa nhận được tiền trước ' + new Date(o.payment_expires_at).toLocaleString('vi-VN') + '.</p>' : '');
+      } else if (o.payment && o.payment.checkout_url) {
+        html += '<p><a class="btn btn-primary" href="' + esc(o.payment.checkout_url) + '">Thanh toán ngay</a></p>' + (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa thanh toán trước ' + new Date(o.payment_expires_at).toLocaleString('vi-VN') + '.</p>' : '');
       } else if (o.payment_method === 'cod') html += '<p>Thanh toán khi nhận hàng (COD).</p>';
       html += '<h2>Sản phẩm</h2>' + o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
         '<div class="co-line"><span>Vận chuyển</span><span>' + (o.shipping_fee ? fmt(o.shipping_fee) : 'Miễn phí') + '</span></div>' +

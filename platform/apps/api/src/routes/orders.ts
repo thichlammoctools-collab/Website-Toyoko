@@ -5,6 +5,7 @@ import type { AppEnv } from '../env';
 import { cancelOrderByCustomer, createOrder, getOrderView, quoteCart } from '../data/orders';
 import { notFound } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
+import { payosConfig } from '../lib/payos';
 
 const NO_STORE = 'no-store';
 
@@ -24,7 +25,7 @@ export const orders = new Hono<AppEnv>()
         lines: q.lines.map(({ image_key, ...l }) => ({ ...l, image: image_key ? `/media/${image_key}` : null })),
         subtotal: q.quote.subtotal, discount: q.quote.discount, shippingFee: q.quote.shippingFee, total: q.quote.total,
         freeShippingThreshold: q.settings.shipping.freeThreshold, coupon: q.coupon,
-        paymentMethods: ['cod', ...(q.settings.bank ? ['bank_transfer'] : [])],
+        paymentMethods: ['cod', ...(q.settings.bank ? ['bank_transfer'] : []), ...(payosConfig(c.env) ? ['payos'] : [])],
       },
     });
   })
@@ -32,7 +33,7 @@ export const orders = new Hono<AppEnv>()
   .post('/orders', async (c) => {
     await rateLimit(c.env.DB, 'order', clientIp(c.req.raw), 10, 600);
     const input = checkoutSchema.parse(await c.req.json().catch(() => ({})));
-    const order = await createOrder(c.env.DB, input, 'web');
+    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: payosConfig(c.env), origin: new URL(c.req.url).origin });
     c.header('Cache-Control', NO_STORE);
     return c.json({ data: order }, 201);
   })

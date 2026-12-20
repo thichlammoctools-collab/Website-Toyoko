@@ -8,6 +8,7 @@ import { catalog } from './routes/catalog';
 import { content } from './routes/content';
 import { media } from './routes/media';
 import { orders } from './routes/orders';
+import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
 import { web, notFoundPage } from './web';
 import { staticAssets } from './web/static';
@@ -24,6 +25,7 @@ const v1 = new Hono<AppEnv>()
   .route('/health', health)
   .route('/catalog', catalog)
   .route('/content', content)
+  .route('/webhooks', webhooks)
   .route('/', orders);
 
 app.route('/api/v1', v1);

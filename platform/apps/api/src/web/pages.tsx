@@ -214,6 +214,7 @@ export function CheckoutPage({ provinces }: { provinces: { code: string; name: s
           </fieldset>
           <fieldset><legend>Phương thức thanh toán</legend>
             <label class="radio"><input type="radio" name="paymentMethod" value="cod" checked /> Thanh toán khi nhận hàng (COD)</label>
+            <label class="radio" data-pay-payos hidden><input type="radio" name="paymentMethod" value="payos" /> Thanh toán online (QR ngân hàng, thẻ, ví) qua PayOS</label>
             <label class="radio" data-pay-bank hidden><input type="radio" name="paymentMethod" value="bank_transfer" /> Chuyển khoản ngân hàng (quét mã QR)</label>
           </fieldset>
         </div>

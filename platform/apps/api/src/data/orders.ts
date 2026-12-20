@@ -3,6 +3,8 @@ import {
   shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
 } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
+import { createPayosLink, type PayosConfig } from '../lib/payos';
+import { ensureRefundRequest } from './payments';
 
 export interface BankInfo { bankId: string; accountNo: string; accountName: string }
 export interface ShopSettings { shipping: ShippingConfig; bank: BankInfo | null }
@@ -145,10 +147,12 @@ async function reserveStock(db: D1Database, orderId: string, lines: QuoteLineOut
 }
 
 // ───────────── Tạo đơn ─────────────
-export const SUPPORTED_PAYMENT_METHODS = ['cod', 'bank_transfer'] as const;
+export const SUPPORTED_PAYMENT_METHODS = ['cod', 'bank_transfer', 'payos'] as const;
+
+export interface Gateways { payos: PayosConfig | null; origin: string }
 const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
 
-export interface CreatedOrder { code: string; status: OrderStatus; total: number; paymentMethod: string; phone: string; expiresAt: number | null }
+export interface CreatedOrder { code: string; status: OrderStatus; total: number; paymentMethod: string; phone: string; expiresAt: number | null; checkoutUrl?: string }
 
 async function existingByKey(db: D1Database, key: string | undefined, phone: string): Promise<CreatedOrder | null> {
   if (!key) return null;
@@ -165,8 +169,8 @@ async function claimCoupon(db: D1Database, couponId: string): Promise<boolean> {
 }
 const unclaimCoupon = (db: D1Database, couponId: string) => db.prepare('UPDATE coupons SET used_count = MAX(used_count - 1, 0) WHERE id = ?').bind(couponId).run();
 
-export async function createOrder(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin' = 'web', now = Date.now()): Promise<CreatedOrder> {
-  if (!(SUPPORTED_PAYMENT_METHODS as readonly string[]).includes(input.paymentMethod)) {
+export async function createOrder(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin' = 'web', now = Date.now(), gw: Gateways = { payos: null, origin: '' }): Promise<CreatedOrder> {
+  if (!(SUPPORTED_PAYMENT_METHODS as readonly string[]).includes(input.paymentMethod) || (input.paymentMethod === 'payos' && !gw.payos)) {
     throw new ApiError(422, 'payment_method_unavailable', 'Hình thức thanh toán này chưa được hỗ trợ');
   }
   const key = input.idempotencyKey;
@@ -187,13 +191,35 @@ export async function createOrder(db: D1Database, input: CheckoutInput, channel:
       throw new ApiError(409, 'order_in_progress', 'Đơn hàng đang được xử lý, vui lòng đợi vài giây rồi kiểm tra lại');
     }
     try {
-      return await createOrderInner(db, input, channel, now);
+      return await withGateway(db, await createOrderInner(db, input, channel, now), input, gw, now);
     } catch (e) {
       await db.prepare('DELETE FROM idempotency_claims WHERE key = ?').bind(key).run();
       throw e;
     }
   }
-  return createOrderInner(db, input, channel, now);
+  return withGateway(db, await createOrderInner(db, input, channel, now), input, gw, now);
+}
+
+/** Với PayOS: tạo link thanh toán sau khi đơn đã giữ hàng; nếu cổng lỗi thì huỷ đơn để trả hàng giữ. */
+async function withGateway(db: D1Database, created: CreatedOrder, input: CheckoutInput, gw: Gateways, now: number): Promise<CreatedOrder> {
+  if (input.paymentMethod !== 'payos' || !gw.payos) return created;
+  const row = await db.prepare('SELECT o.id, o.status, p.id AS pid, p.checkout_url FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.code = ?').bind(created.code).first<{ id: string; status: OrderStatus; pid: string; checkout_url: string | null }>();
+  if (!row) return created;
+  if (row.checkout_url) return { ...created, checkoutUrl: row.checkout_url }; // yêu cầu gửi lại: dùng link cũ
+  const orderCode = now * 100 + Math.floor(Math.random() * 100);
+  const q = `code=${encodeURIComponent(created.code)}&phone=${encodeURIComponent(created.phone)}&new=1`;
+  try {
+    const link = await createPayosLink(gw.payos, {
+      orderCode, amount: created.total, description: created.code, expiredAt: created.expiresAt ?? now + PAYMENT_WINDOW_MS,
+      returnUrl: `${gw.origin}/tra-cuu-don?${q}`, cancelUrl: `${gw.origin}/tra-cuu-don?${q}`,
+      items: [{ name: `Đơn hàng ${created.code}`, quantity: 1, price: created.total }],
+    });
+    await db.prepare('UPDATE payments SET provider_ref = ?, checkout_url = ?, qr_code = ? WHERE id = ?').bind(String(orderCode), link.checkoutUrl, link.qrCode, row.pid).run();
+    return { ...created, checkoutUrl: link.checkoutUrl };
+  } catch (e) {
+    await transitionOrder(db, { id: row.id, status: row.status }, 'cancelled', { type: 'system' }, 'Không tạo được link thanh toán', now).catch(() => {});
+    throw e;
+  }
 }
 
 async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number): Promise<CreatedOrder> {
@@ -261,7 +287,7 @@ export interface OrderView {
   payment_expires_at: number | null; created_at: number; can_cancel: boolean;
   items: { sku: string; name: string; unit_price: number; quantity: number }[];
   events: { to_status: OrderStatus; label: string; reason: string | null; created_at: number }[];
-  payment: { method: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
+  payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
 }
 
 interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number }
@@ -283,6 +309,7 @@ export async function getOrderView(db: D1Database, code: string, phone: string):
     db.prepare('SELECT to_status, reason, created_at FROM order_events WHERE order_id = ? ORDER BY created_at, rowid').bind(o.id).all<{ to_status: OrderStatus; reason: string | null; created_at: number }>(),
     getShopSettings(db),
   ]);
+  const payosLink = o.payment_method === 'payos' ? (await db.prepare("SELECT checkout_url FROM payments WHERE order_id = ? AND status = 'pending'").bind(o.id).first<{ checkout_url: string | null }>())?.checkout_url ?? null : null;
   const showQr = o.payment_method === 'bank_transfer' && o.status === 'pending_payment' && settings.bank;
   return {
     code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status,
@@ -291,7 +318,7 @@ export async function getOrderView(db: D1Database, code: string, phone: string):
     payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',
     items: items.results,
     events: events.results.map((e) => ({ ...e, label: ORDER_STATUS_LABEL[e.to_status] })),
-    payment: showQr ? { method: 'bank_transfer', qr_url: bankQrUrl(settings.bank!, o.total, o.code), transfer_content: o.code, bank: settings.bank! } : { method: o.payment_method },
+    payment: o.payment_method === 'payos' && o.status === 'pending_payment' && payosLink ? { method: 'payos', checkout_url: payosLink } : showQr ? { method: 'bank_transfer', qr_url: bankQrUrl(settings.bank!, o.total, o.code), transfer_content: o.code, bank: settings.bank! } : { method: o.payment_method },
   };
 }
 
@@ -315,6 +342,7 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
   }
   await db.batch(stmts);
   if (effect === 'release') await releaseReservations(db, order.id, now);
+  if (to === 'cancelled') await ensureRefundRequest(db, order.id, 'Đơn đã huỷ sau khi nhận tiền', now);
 }
 
 export async function cancelOrderByCustomer(db: D1Database, code: string, phone: string): Promise<void> {
