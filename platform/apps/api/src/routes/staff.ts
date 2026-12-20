@@ -3,10 +3,11 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { can, login, revokeStaffToken, staffFromToken, type Staff } from '../admin/auth';
-import { addNote, getOrderDetail, listOrders, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
+import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listStock, receiveStock, setStock } from '../data/admin-catalog';
-import { createShipment, getShipments, markCompleted, markDelivered, markShipping } from '../data/shipments';
+import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
+import { completeRefund } from '../data/payments';
 import { ApiError } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
 
@@ -56,7 +57,14 @@ export const staffApi = new Hono<AppEnv>()
         case 'cancel': { const s = await need(c, 'orders.write'); return staffCancel(c.env.DB, code, s.id, String(body.reason ?? '')); }
         case 'note': { const s = await need(c, 'orders.write'); return addNote(c.env.DB, code, s.id, String(body.body ?? '')); }
         case 'pack': { const s = await need(c, 'shipments.write'); return staffStartPacking(c.env.DB, code, s.id); }
-        case 'handover': { const s = await need(c, 'shipments.write'); return createShipment(c.env.DB, ghnConfig(c.env), code, { carrier: 'store', trackingCode: String(body.trackingCode ?? '') }, actor(s)); }
+        case 'handover': {
+          const s = await need(c, 'shipments.write');
+          const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : undefined; };
+          const carrier = body.carrier === 'ghn' ? 'ghn' : 'store';
+          return createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(body.trackingCode ?? ''), weightG: n(body.weightG), ghnDistrictId: n(body.ghnDistrictId), ghnWardCode: String(body.ghnWardCode ?? '').trim() || undefined }, actor(s));
+        }
+        case 'returning': { const s = await need(c, 'shipments.write'); return markReturning(c.env.DB, code, actor(s)); }
+        case 'returned': { const s = await need(c, 'shipments.write'); return markReturned(c.env.DB, code, actor(s)); }
         case 'shipping': { const s = await need(c, 'shipments.write'); return markShipping(c.env.DB, code, actor(s)); }
         case 'delivered': { const s = await need(c, 'shipments.write'); return markDelivered(c.env.DB, code, actor(s)); }
         case 'completed': { const s = await need(c, 'shipments.write'); return markCompleted(c.env.DB, code, actor(s)); }
@@ -64,6 +72,17 @@ export const staffApi = new Hono<AppEnv>()
       }
     };
     await run();
+    return c.json({ data: { ok: true } });
+  })
+
+  .get('/staff/refunds', async (c) => {
+    await need(c, 'orders.read');
+    return c.json({ data: { pending: await listRefundRequests(c.env.DB, 'pending'), done: await listRefundRequests(c.env.DB, 'done') } });
+  })
+  .post('/staff/refunds/:id/done', async (c) => {
+    const s = await need(c, 'refunds.write');
+    const b = z.object({ method: z.enum(['bank_transfer', 'cash', 'payos']).default('bank_transfer'), note: z.string().max(300).optional() }).parse(await c.req.json().catch(() => ({})));
+    await completeRefund(c.env.DB, c.req.param('id'), { staffId: s.id, method: b.method, note: b.note });
     return c.json({ data: { ok: true } });
   })
 

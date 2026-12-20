@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, SafeAreaView, StatusBar, Text, View } from 'react-native';
 import { SessionProvider, useSession } from './src/session';
-import { Login, OrderScreen, Orders, Stock } from './src/screens';
+import { Login, OrderScreen, Orders, Refunds, Stock } from './src/screens';
 import { RED, s } from './src/ui';
 
-type Tab = 'orders' | 'stock';
+type Tab = 'orders' | 'refunds' | 'stock';
 
 function Shell() {
   const { staff, ready, signOut, can } = useSession();
@@ -20,9 +20,9 @@ function Shell() {
       </View>
       {!staff ? <Login /> : code ? <OrderScreen code={code} /> : (
         <>
-          <View style={{ flex: 1 }}>{tab === 'orders' ? <Orders open={setCode} /> : <Stock />}</View>
+          <View style={{ flex: 1 }}>{tab === 'orders' ? <Orders open={setCode} /> : tab === 'refunds' ? <Refunds /> : <Stock />}</View>
           <View style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: '#e5e5e5' }}>
-            {([['orders', 'Đơn hàng', 'orders.read'], ['stock', 'Tồn kho', 'inventory.read']] as const).filter(([, , p]) => can(p)).map(([k, label]) => (
+            {([['orders', 'Đơn hàng', 'orders.read'], ['refunds', 'Hoàn tiền', 'orders.read'], ['stock', 'Tồn kho', 'inventory.read']] as const).filter(([, , p]) => can(p)).map(([k, label]) => (
               <Pressable key={k} onPress={() => setTab(k)} style={{ flex: 1, padding: 14, alignItems: 'center' }}><Text style={{ color: tab === k ? RED : '#444', fontWeight: tab === k ? '700' : '400' }}>{label}</Text></Pressable>
             ))}
           </View>

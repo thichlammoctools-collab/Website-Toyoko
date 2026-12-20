@@ -28,6 +28,8 @@ export interface OrderDetail {
 }
 export interface StockRow { variant_id: string; sku: string; name: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
 
+export interface RefundRow { id: string; amount: number; reason: string; status: string; created_at: number; resolved_at: number | null; code: string; customer_name: string; customer_phone: string }
+
 export const STATUS_LABEL: Record<string, string> = {
   pending_payment: 'Chờ thanh toán', pending_confirm: 'Chờ xác nhận', confirmed: 'Đã xác nhận', packing: 'Đang đóng gói', handed_over: 'Đã giao cho hãng',
   shipping: 'Đang giao', delivered: 'Đã giao', completed: 'Hoàn tất', returning: 'Đang hoàn hàng', returned: 'Đã nhận hàng hoàn', cancelled: 'Đã huỷ',
@@ -43,6 +45,8 @@ export const api = {
   },
   order: async (code: string) => (await call<OrderDetail>(`/staff/orders/${encodeURIComponent(code)}`)).data,
   act: (code: string, action: string, body: unknown = {}) => post(`/staff/orders/${encodeURIComponent(code)}/${action}`, body),
+  refunds: async () => (await call<{ pending: RefundRow[]; done: RefundRow[] }>('/staff/refunds')).data,
+  refundDone: (id: string, method: string, note?: string) => post(`/staff/refunds/${encodeURIComponent(id)}/done`, { method, note }),
   stock: async (q: string, page: number) => { const r = await call<StockRow[], { total: number; pages: number }>(`/staff/stock?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ''}`); return { rows: r.data, ...r.meta }; },
   receive: (variantId: string, qty: number) => post(`/staff/stock/${variantId}/receive`, { qty }),
   count: (variantId: string, qty: number) => post(`/staff/stock/${variantId}/count`, { qty }),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { api, ApiFailure, STATUS_LABEL, vnd, type OrderDetail, type OrderRow, type StockRow } from './api';
+import { api, ApiFailure, STATUS_LABEL, vnd, type OrderDetail, type OrderRow, type RefundRow, type StockRow } from './api';
 import { useSession } from './session';
 import { Button, Field, RED, Row, s } from './ui';
 
@@ -72,11 +72,30 @@ function actionsFor(d: OrderDetail, can: (p: string) => boolean): { key: string;
   if (st === 'pending_confirm') out.push({ key: 'confirm', label: 'Xác nhận đơn', perm: 'orders.write' });
   if (d.order.payment_status === 'unpaid' && d.order.payment_method === 'bank_transfer' && ['pending_payment', 'pending_confirm', 'confirmed'].includes(st)) out.push({ key: 'paid', label: 'Đã nhận tiền chuyển khoản', perm: 'orders.write' });
   if (st === 'confirmed') out.push({ key: 'pack', label: 'Bắt đầu đóng gói', perm: 'shipments.write' });
-  if (st === 'packing') out.push({ key: 'handover', label: 'Bàn giao cho shipper / giao tại cửa hàng', perm: 'shipments.write' });
+  if (st === 'handed_over' || st === 'shipping') out.push({ key: 'returning', label: 'Giao thất bại, hàng đang hoàn về', perm: 'shipments.write', ask: 'Chuyển đơn sang hoàn hàng?' });
+  if (st === 'returning') out.push({ key: 'returned', label: 'Đã nhận lại hàng hoàn (cộng lại kho)', perm: 'shipments.write', ask: 'Xác nhận đã nhận lại hàng? Kho sẽ được cộng lại.' });
   if (st === 'handed_over') out.push({ key: 'shipping', label: 'Đang giao', perm: 'shipments.write' });
   if (st === 'handed_over' || st === 'shipping') out.push({ key: 'delivered', label: 'Giao thành công', perm: 'shipments.write' });
   if (st === 'delivered') out.push({ key: 'completed', label: 'Hoàn tất đơn', perm: 'shipments.write' });
   return out.filter((a) => can(a.perm));
+}
+
+function Handover({ busy, onSubmit }: { busy: boolean; onSubmit: (b: Record<string, unknown>) => void }) {
+  const [carrier, setCarrier] = useState<'store' | 'ghn'>('ghn');
+  const [tracking, setTracking] = useState('');
+  const [weight, setWeight] = useState('');
+  return (
+    <View style={s.card}>
+      <Text style={s.h2}>Bàn giao đơn</Text>
+      <Row>
+        {([['ghn', 'Giao Hàng Nhanh'], ['store', 'Tại cửa hàng / shipper khác']] as const).map(([k, label]) => (
+          <Pressable key={k} onPress={() => setCarrier(k)} style={[s.card, { flex: 1 }, carrier === k && { borderColor: RED }]}><Text>{label}</Text></Pressable>
+        ))}
+      </Row>
+      {carrier === 'ghn' ? <Field label="Cân nặng gram (để trống = tự tính)" value={weight} onChangeText={setWeight} keyboardType="number-pad" /> : <Field label="Mã vận đơn (nếu có)" value={tracking} onChangeText={setTracking} autoCapitalize="characters" />}
+      <Button title={carrier === 'ghn' ? 'Tạo vận đơn GHN' : 'Xác nhận bàn giao'} busy={busy} onPress={() => onSubmit(carrier === 'ghn' ? { carrier, weightG: Number(weight) || undefined } : { carrier, trackingCode: tracking.trim() })} />
+    </View>
+  );
 }
 
 export function OrderScreen({ code }: { code: string }) {
@@ -105,7 +124,8 @@ export function OrderScreen({ code }: { code: string }) {
         <Text style={s.price}>Tổng: {vnd(o.total)} · {o.payment_status === 'paid' ? 'đã thanh toán' : 'chưa thanh toán'} ({o.payment_method})</Text>
       </View>
       {err ? <Text style={s.err}>{err}</Text> : null}
-      {actionsFor(d, can).map((a) => <Button key={a.key} title={a.label} busy={busy === a.key} onPress={() => run(a.key)} />)}
+      {o.status === 'packing' && can('shipments.write') ? <Handover busy={busy === 'handover'} onSubmit={(b) => run('handover', b)} /> : null}
+      {actionsFor(d, can).map((a) => <Button key={a.key} title={a.label} busy={busy === a.key} onPress={() => a.ask ? Alert.alert(o.code, a.ask, [{ text: 'Không' }, { text: 'Đồng ý', onPress: () => void run(a.key) }]) : run(a.key)} />)}
       {canCancel ? <Button ghost title="Huỷ đơn" busy={busy === 'cancel'} onPress={() => Alert.alert('Huỷ đơn ' + o.code, 'Bạn chắc chắn muốn huỷ đơn này?', [{ text: 'Không' }, { text: 'Huỷ đơn', style: 'destructive', onPress: () => void run('cancel', { reason: 'Huỷ từ app quản lý' }) }])} /> : null}
       <View style={s.card}>
         <Text style={s.h2}>Lịch sử</Text>
@@ -150,5 +170,36 @@ export function Stock() {
           )} />
       )}
     </View>
+  );
+}
+
+const METHODS: [string, string][] = [['bank_transfer', 'Chuyển khoản'], ['cash', 'Tiền mặt'], ['payos', 'Qua PayOS']];
+
+export function Refunds() {
+  const { can } = useSession();
+  const [data, setData] = useState<{ pending: RefundRow[]; done: RefundRow[] } | null>(null);
+  const [method, setMethod] = useState('bank_transfer');
+  const [err, setErr] = useState('');
+  const load = useCallback(() => { setErr(''); api.refunds().then(setData).catch((e) => { setErr(msg(e)); setData({ pending: [], done: [] }); }); }, []);
+  useEffect(load, [load]);
+  const finish = (r: RefundRow) => Alert.alert('Hoàn tiền ' + r.code, `Xác nhận đã chuyển trả ${vnd(r.amount)} cho ${r.customer_name}?`, [{ text: 'Chưa' }, { text: 'Đã trả', onPress: async () => { try { await api.refundDone(r.id, method); load(); } catch (e) { setErr(msg(e)); } } }]);
+  if (!data) return <ActivityIndicator color={RED} style={{ margin: 24 }} />;
+  return (
+    <ScrollView contentContainerStyle={s.pad}>
+      {err ? <Text style={s.err}>{err}</Text> : null}
+      <Text style={s.h2}>Chờ hoàn tiền ({data.pending.length})</Text>
+      {can('refunds.write') ? <Row>{METHODS.map(([k, label]) => <Pressable key={k} onPress={() => setMethod(k)} style={[s.card, method === k && { borderColor: RED }]}><Text>{label}</Text></Pressable>)}</Row> : null}
+      {data.pending.length === 0 ? <Text style={s.muted}>Không có yêu cầu nào</Text> : null}
+      {data.pending.map((r) => (
+        <View key={r.id} style={s.card}>
+          <Text style={{ fontWeight: '700' }}>{r.code} · {vnd(r.amount)}</Text>
+          <Text>{r.customer_name} · {r.customer_phone}</Text>
+          <Text style={s.muted}>{r.reason} · {when(r.created_at)}</Text>
+          {can('refunds.write') ? <Button title="Đã chuyển trả tiền" onPress={() => finish(r)} /> : null}
+        </View>
+      ))}
+      <Text style={s.h2}>Đã hoàn gần đây</Text>
+      {data.done.slice(0, 20).map((r) => <Text key={r.id} style={s.muted}>{r.code} · {vnd(r.amount)} · {r.resolved_at ? when(r.resolved_at) : ''}</Text>)}
+    </ScrollView>
   );
 }
