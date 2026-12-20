@@ -132,3 +132,63 @@ describe('quản trị: hoàn tiền và phân quyền', () => {
     expect((await call('/quan-tri/don-hang', { headers: { cookie: c2 } })).status).toBe(302);
   });
 });
+
+describe('quản trị: nhân viên và phân quyền', () => {
+  const ownerId = () => env.DB.prepare("SELECT id FROM staff WHERE email = 'chu@toyoko.vn'").first<{ id: string }>().then((r) => r!.id);
+  const form = (fields: [string, string][]) => ({ method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+
+  it('nhân viên không phải chủ không vào được màn hình nhân sự', async () => {
+    expect((await call('/quan-tri/nhan-vien', { headers: { cookie: salesCookie } })).status).toBe(403);
+    expect((await call('/quan-tri/phan-quyen', { headers: { cookie: salesCookie } })).status).toBe(403);
+    const sc = await csrfOf(salesCookie);
+    expect((await post('/quan-tri/nhan-vien/s2/vai-tro', salesCookie, { _csrf: sc, roleId: 'role_owner' })).status).toBe(403);
+  });
+  it('chủ tạo vai trò mới với quyền chọn; quyền lạ và dấu * bị loại', async () => {
+    const r = await call('/quan-tri/phan-quyen', form([['_csrf', csrf], ['name', 'Giao hàng'], ['perm', 'orders.read'], ['perm', 'shipments.write'], ['perm', '*'], ['perm', 'hack.all']]));
+    expect(r.status).toBe(303);
+    const role = (await env.DB.prepare("SELECT id, permissions FROM roles WHERE name = 'Giao hàng'").first<{ id: string; permissions: string }>())!;
+    expect(JSON.parse(role.permissions)).toEqual(['orders.read', 'shipments.write']);
+    expect((await call('/quan-tri/phan-quyen', form([['_csrf', csrf], ['name', 'Giao hàng']]))).status).toBe(409);
+  });
+  it('sửa quyền vai trò; vai trò chủ cửa hàng không sửa/xoá được; vai trò đang dùng không xoá được', async () => {
+    const role = (await env.DB.prepare("SELECT id FROM roles WHERE name = 'Giao hàng'").first<{ id: string }>())!;
+    expect((await call(`/quan-tri/phan-quyen/${role.id}`, form([['_csrf', csrf], ['name', 'Giao hàng'], ['perm', 'orders.read']]))).status).toBe(303);
+    expect(JSON.parse((await env.DB.prepare('SELECT permissions FROM roles WHERE id = ?').bind(role.id).first<{ permissions: string }>())!.permissions)).toEqual(['orders.read']);
+    expect((await call('/quan-tri/phan-quyen/role_owner', form([['_csrf', csrf], ['name', 'X'], ['perm', 'orders.read']]))).status).toBe(409);
+    expect((await call('/quan-tri/phan-quyen/role_owner/xoa', form([['_csrf', csrf]]))).status).toBe(409);
+    expect((await call('/quan-tri/phan-quyen/role_sales/xoa', form([['_csrf', csrf]]))).status).toBe(409); // còn nhân viên dùng
+    expect((await call(`/quan-tri/phan-quyen/${role.id}/xoa`, form([['_csrf', csrf]]))).status).toBe(303);
+  });
+  it('tạo nhân viên: email trùng, mật khẩu yếu bị từ chối; tạo xong đăng nhập được', async () => {
+    const mkStaff = (email: string, password: string) => call('/quan-tri/nhan-vien', form([['_csrf', csrf], ['name', 'Kho Một'], ['email', email], ['password', password], ['roleId', 'role_warehouse']]));
+    expect((await mkStaff('kho@toyoko.vn', 'ngan')).status).toBe(422);
+    expect((await mkStaff('kho@toyoko.vn', 'mat-khau-kho-789')).status).toBe(303);
+    expect((await mkStaff('KHO@toyoko.vn', 'mat-khau-kho-789')).status).toBe(409);
+    expect(await session('kho@toyoko.vn', 'mat-khau-kho-789', '4.4.4.4')).not.toBe('');
+  });
+  it('đổi vai trò, khoá hoặc đặt lại mật khẩu thì phiên cũ bị thu hồi', async () => {
+    const id = (await env.DB.prepare("SELECT id FROM staff WHERE email = 'kho@toyoko.vn'").first<{ id: string }>())!.id;
+    const ck = await session('kho@toyoko.vn', 'mat-khau-kho-789', '4.4.4.5');
+    expect((await call('/quan-tri/don-hang', { headers: { cookie: ck } })).status).toBe(200);
+    expect((await call(`/quan-tri/nhan-vien/${id}/vai-tro`, form([['_csrf', csrf], ['roleId', 'role_sales']]))).status).toBe(303);
+    expect((await call('/quan-tri/don-hang', { headers: { cookie: ck } })).status).toBe(302);
+    const ck2 = await session('kho@toyoko.vn', 'mat-khau-kho-789', '4.4.4.6');
+    expect((await call(`/quan-tri/nhan-vien/${id}/khoa`, form([['_csrf', csrf]]))).status).toBe(303);
+    expect((await call('/quan-tri/don-hang', { headers: { cookie: ck2 } })).status).toBe(302);
+    expect(await session('kho@toyoko.vn', 'mat-khau-kho-789', '4.4.4.7')).toBe('');
+    expect((await call(`/quan-tri/nhan-vien/${id}/mo-khoa`, form([['_csrf', csrf]]))).status).toBe(303);
+    expect((await call(`/quan-tri/nhan-vien/${id}/mat-khau`, form([['_csrf', csrf], ['password', 'mat-khau-moi-1234']]))).status).toBe(303);
+    expect(await session('kho@toyoko.vn', 'mat-khau-kho-789', '4.4.4.8')).toBe('');
+    expect(await session('kho@toyoko.vn', 'mat-khau-moi-1234', '4.4.4.9')).not.toBe('');
+  });
+  it('không khoá hoặc hạ quyền chủ cửa hàng cuối cùng, không tự khoá mình', async () => {
+    const id = await ownerId();
+    expect((await call(`/quan-tri/nhan-vien/${id}/khoa`, form([['_csrf', csrf]]))).status).toBe(409);
+    expect((await call(`/quan-tri/nhan-vien/${id}/vai-tro`, form([['_csrf', csrf], ['roleId', 'role_sales']]))).status).toBe(409);
+    expect(await env.DB.prepare("SELECT role_id, is_active FROM staff WHERE id = ?").bind(id).first()).toEqual({ role_id: 'role_owner', is_active: 1 });
+  });
+  it('mọi thay đổi được ghi vào nhật ký', async () => {
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action LIKE 'staff.%' OR action LIKE 'role.%'").first<{ n: number }>())!.n;
+    expect(n).toBeGreaterThanOrEqual(8);
+  });
+});

@@ -67,7 +67,7 @@ export const requireStaff = (perm?: string): MiddlewareHandler<AppEnv> => async 
   if (c.req.method === 'POST') {
     const origin = c.req.header('origin');
     if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
-    const form = await c.req.parseBody();
+    const form = await c.req.parseBody({ all: true });
     if (form._csrf !== staff.csrf) throw new ApiError(403, 'bad_csrf', 'Phiên làm việc đã hết hạn, vui lòng tải lại trang');
   }
   c.set('staff', staff);

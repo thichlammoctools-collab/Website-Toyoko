@@ -1,0 +1,113 @@
+import { ApiError, notFound } from '../lib/errors';
+import { hashPassword } from '../lib/password';
+import { ALL_PERMISSIONS } from '../admin/permissions';
+
+export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number }
+export interface RoleRow { id: string; name: string; permissions: string[]; staff_count: number; is_owner: boolean }
+
+const isOwnerPerms = (p: string) => (JSON.parse(p) as string[]).includes('*');
+
+export async function listStaff(db: D1Database): Promise<StaffRow[]> {
+  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.created_at`).all<StaffRow & { permissions: string }>();
+  return results.map(({ permissions, ...s }) => ({ ...s, is_owner: isOwnerPerms(permissions) ? 1 : 0 }));
+}
+
+export async function listRoles(db: D1Database): Promise<RoleRow[]> {
+  const { results } = await db.prepare('SELECT r.id, r.name, r.permissions, (SELECT COUNT(*) FROM staff s WHERE s.role_id = r.id) AS staff_count FROM roles r ORDER BY (r.permissions LIKE \'%"*"%\') DESC, r.name').all<{ id: string; name: string; permissions: string; staff_count: number }>();
+  return results.map((r) => ({ id: r.id, name: r.name, permissions: JSON.parse(r.permissions), staff_count: r.staff_count, is_owner: isOwnerPerms(r.permissions) }));
+}
+
+async function audit(db: D1Database, actor: string, action: string, type: string, id: string, before: unknown, after: unknown, now: number) {
+  await db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), actor, action, type, id, before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after), now).run();
+}
+const revokeSessions = (db: D1Database, staffId: string, now: number) =>
+  db.prepare("UPDATE sessions SET revoked_at = ? WHERE subject_type = 'staff' AND subject_id = ? AND revoked_at IS NULL").bind(now, staffId).run();
+
+const activeOwners = async (db: D1Database) =>
+  (await db.prepare("SELECT COUNT(*) AS n FROM staff s JOIN roles r ON r.id = s.role_id WHERE s.is_active = 1 AND r.permissions LIKE '%\"*\"%'").first<{ n: number }>())?.n ?? 0;
+
+async function getStaff(db: D1Database, id: string) {
+  const s = await db.prepare('SELECT s.id, s.email, s.name, s.role_id, s.is_active, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id WHERE s.id = ?').bind(id).first<{ id: string; email: string; name: string; role_id: string; is_active: number; permissions: string }>();
+  if (!s) throw notFound('Không tìm thấy nhân viên');
+  return s;
+}
+const checkPassword = (p: string) => { if (p.length < 12) throw new ApiError(422, 'weak_password', 'Mật khẩu tối thiểu 12 ký tự'); };
+
+export async function createStaff(db: D1Database, actor: string, p: { email: string; name: string; password: string; roleId: string }, now = Date.now()) {
+  const email = p.email.trim().toLowerCase(); const name = p.name.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(422, 'bad_email', 'Email không hợp lệ');
+  if (name.length < 2 || name.length > 100) throw new ApiError(422, 'bad_name', 'Nhập họ tên nhân viên');
+  checkPassword(p.password);
+  if (!(await db.prepare('SELECT 1 AS x FROM roles WHERE id = ?').bind(p.roleId).first())) throw new ApiError(422, 'bad_role', 'Vai trò không tồn tại');
+  const id = crypto.randomUUID();
+  try {
+    await db.prepare('INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, email, name, await hashPassword(p.password), p.roleId, now, now).run();
+  } catch (e) {
+    if (String(e).includes('staff.email')) throw new ApiError(409, 'email_taken', 'Email này đã có tài khoản');
+    throw e;
+  }
+  await audit(db, actor, 'staff.create', 'staff', id, null, { email, name, roleId: p.roleId }, now);
+}
+
+export async function setStaffRole(db: D1Database, actor: string, staffId: string, roleId: string, now = Date.now()) {
+  const s = await getStaff(db, staffId);
+  const role = await db.prepare('SELECT id, permissions FROM roles WHERE id = ?').bind(roleId).first<{ id: string; permissions: string }>();
+  if (!role) throw new ApiError(422, 'bad_role', 'Vai trò không tồn tại');
+  if (s.role_id === roleId) return;
+  if (isOwnerPerms(s.permissions) && s.is_active && !isOwnerPerms(role.permissions) && (await activeOwners(db)) <= 1) throw new ApiError(409, 'last_owner', 'Phải còn ít nhất một chủ cửa hàng đang hoạt động');
+  await db.prepare('UPDATE staff SET role_id = ?, updated_at = ? WHERE id = ?').bind(roleId, now, staffId).run();
+  await revokeSessions(db, staffId, now); // buộc đăng nhập lại để nhận quyền mới
+  await audit(db, actor, 'staff.role', 'staff', staffId, { roleId: s.role_id }, { roleId }, now);
+}
+
+export async function setStaffActive(db: D1Database, actor: string, staffId: string, active: boolean, now = Date.now()) {
+  const s = await getStaff(db, staffId);
+  if (!active) {
+    if (staffId === actor) throw new ApiError(409, 'self', 'Không thể tự khoá tài khoản của mình');
+    if (isOwnerPerms(s.permissions) && s.is_active && (await activeOwners(db)) <= 1) throw new ApiError(409, 'last_owner', 'Phải còn ít nhất một chủ cửa hàng đang hoạt động');
+  }
+  await db.prepare('UPDATE staff SET is_active = ?, updated_at = ? WHERE id = ?').bind(active ? 1 : 0, now, staffId).run();
+  if (!active) await revokeSessions(db, staffId, now);
+  await audit(db, actor, active ? 'staff.enable' : 'staff.disable', 'staff', staffId, { is_active: s.is_active }, { is_active: active ? 1 : 0 }, now);
+}
+
+export async function resetStaffPassword(db: D1Database, actor: string, staffId: string, password: string, now = Date.now()) {
+  await getStaff(db, staffId);
+  checkPassword(password);
+  await db.prepare('UPDATE staff SET password_hash = ?, updated_at = ? WHERE id = ?').bind(await hashPassword(password), now, staffId).run();
+  await revokeSessions(db, staffId, now);
+  await audit(db, actor, 'staff.password', 'staff', staffId, null, null, now);
+}
+
+function cleanPerms(input: string[]): string[] {
+  const set = new Set(input.filter((k) => ALL_PERMISSIONS.includes(k)));
+  return ALL_PERMISSIONS.filter((k) => set.has(k));
+}
+const checkRoleName = (n: string) => { const v = n.trim(); if (v.length < 2 || v.length > 60) throw new ApiError(422, 'bad_name', 'Tên vai trò từ 2 đến 60 ký tự'); return v; };
+
+export async function createRole(db: D1Database, actor: string, name: string, perms: string[], now = Date.now()) {
+  const n = checkRoleName(name); const p = cleanPerms(perms); const id = 'role_' + crypto.randomUUID().slice(0, 8);
+  try { await db.prepare('INSERT INTO roles (id, name, permissions) VALUES (?, ?, ?)').bind(id, n, JSON.stringify(p)).run(); }
+  catch (e) { if (String(e).includes('roles.name')) throw new ApiError(409, 'name_taken', 'Tên vai trò đã tồn tại'); throw e; }
+  await audit(db, actor, 'role.create', 'role', id, null, { name: n, permissions: p }, now);
+}
+
+export async function updateRole(db: D1Database, actor: string, roleId: string, name: string, perms: string[], now = Date.now()) {
+  const r = await db.prepare('SELECT id, name, permissions FROM roles WHERE id = ?').bind(roleId).first<{ id: string; name: string; permissions: string }>();
+  if (!r) throw notFound('Không tìm thấy vai trò');
+  if (isOwnerPerms(r.permissions)) throw new ApiError(409, 'owner_locked', 'Vai trò chủ cửa hàng luôn có mọi quyền và không sửa được');
+  const n = checkRoleName(name); const p = cleanPerms(perms);
+  try { await db.prepare('UPDATE roles SET name = ?, permissions = ? WHERE id = ?').bind(n, JSON.stringify(p), roleId).run(); }
+  catch (e) { if (String(e).includes('roles.name')) throw new ApiError(409, 'name_taken', 'Tên vai trò đã tồn tại'); throw e; }
+  await audit(db, actor, 'role.update', 'role', roleId, { name: r.name, permissions: JSON.parse(r.permissions) }, { name: n, permissions: p }, now);
+}
+
+export async function deleteRole(db: D1Database, actor: string, roleId: string, now = Date.now()) {
+  const r = await db.prepare('SELECT id, name, permissions, (SELECT COUNT(*) FROM staff WHERE role_id = roles.id) AS n FROM roles WHERE id = ?').bind(roleId).first<{ id: string; name: string; permissions: string; n: number }>();
+  if (!r) throw notFound('Không tìm thấy vai trò');
+  if (isOwnerPerms(r.permissions)) throw new ApiError(409, 'owner_locked', 'Không xoá được vai trò chủ cửa hàng');
+  if (r.n > 0) throw new ApiError(409, 'role_in_use', `Còn ${r.n} nhân viên đang dùng vai trò này, hãy chuyển họ sang vai trò khác trước`);
+  await db.prepare('DELETE FROM roles WHERE id = ?').bind(roleId).run();
+  await audit(db, actor, 'role.delete', 'role', roleId, { name: r.name }, null, now);
+}

@@ -20,3 +20,7 @@ table{border-collapse:collapse;width:100%;min-width:640px}th,td{padding:9px 12px
 .st{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;background:#eee;white-space:nowrap}.st-pending_payment,.st-pending_confirm{background:#fff3cd}.st-confirmed,.st-packing{background:#dbeafe}.st-delivered,.st-completed{background:#dcfce7}.st-cancelled,.st-returned,.st-returning{background:#fee2e2}
 .pager{display:flex;gap:16px;justify-content:center;margin:16px 0}.actions{display:flex;gap:12px;flex-wrap:wrap}.sum{text-align:right}
 .timeline{margin:0;padding-left:18px}.timeline li{margin-bottom:8px}
+.stack label{max-width:420px}.off{opacity:.6}.perms{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:8px 0}
+fieldset.perm{border:1px solid #e3e5ea;border-radius:8px;padding:8px 12px;margin:0}fieldset.perm legend{font-weight:600;padding:0 6px}
+label.radio{display:flex;gap:8px;align-items:center;margin:4px 0;color:inherit}label.radio input{width:auto;margin:0;display:inline}
+td .inline{margin:2px 0}

@@ -3,12 +3,14 @@ import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from 
 import type { Staff } from './auth';
 import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
+import type { RoleRow, StaffRow } from '../data/admin-staff';
+import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -16,7 +18,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
         <title>{title} | Quản trị Toyoko</title>
-        <link rel="stylesheet" href="/assets/admin.css?v=1" />
+        <link rel="stylesheet" href="/assets/admin.css?v=2" />
       </head>
       <body>
         <header class="ad-top">
@@ -26,6 +28,8 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
               <nav>
                 <a href="/quan-tri/don-hang" class={nav === 'orders' ? 'on' : ''}>Đơn hàng</a>
                 <a href="/quan-tri/hoan-tien" class={nav === 'refunds' ? 'on' : ''}>Hoàn tiền</a>
+                {can(staff, '*') && <a href="/quan-tri/nhan-vien" class={nav === 'staff' ? 'on' : ''}>Nhân viên</a>}
+                {can(staff, '*') && <a href="/quan-tri/phan-quyen" class={nav === 'roles' ? 'on' : ''}>Phân quyền</a>}
               </nav>
               <form method="post" action="/quan-tri/dang-xuat" class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><span class="who">{staff.name}</span><button class="btn sm">Đăng xuất</button></form>
             </>
@@ -207,6 +211,91 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
         <thead><tr><th>Đơn</th><th>Khách</th><th class="num">Số tiền</th><th>Lúc hoàn</th></tr></thead>
         <tbody>{done.map((r) => <tr><td><a href={`/quan-tri/don-hang/${r.code}`}>{r.code}</a></td><td>{r.customer_name}</td><td class="num">{formatVnd(r.amount)}</td><td>{fmtTime(r.resolved_at)}</td></tr>)}</tbody>
       </table></div>
+    </AdminLayout>
+  );
+}
+
+type Flash = { ok?: string; err?: string };
+const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role="status">{f.ok}</p>}{f?.err && <p class="err" role="alert">{f.err}</p>}</>;
+
+export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  return (
+    <AdminLayout title="Nhân viên" staff={staff} nav="staff">
+      <h1>Nhân viên <small>({rows.length})</small></h1>
+      <FlashMsg f={flash} />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Đăng nhập gần nhất</th><th>Thao tác</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr class={r.is_active ? '' : 'off'}>
+            <td><strong>{r.name}</strong><br /><span class="muted">{r.email}</span>{!r.is_active && <><br /><span class="st st-cancelled">Đã khoá</span></>}</td>
+            <td>
+              <form method="post" action={`/quan-tri/nhan-vien/${r.id}/vai-tro`} class="inline">{csrf}
+                <select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id}>{ro.name}</option>)}</select>
+                <button class="btn sm">Lưu</button>
+              </form>
+            </td>
+            <td>{r.last_login_at ? fmtTime(r.last_login_at) : <span class="muted">Chưa đăng nhập</span>}</td>
+            <td>
+              <form method="post" action={`/quan-tri/nhan-vien/${r.id}/${r.is_active ? 'khoa' : 'mo-khoa'}`} class="inline">{csrf}<button class={r.is_active ? 'btn sm danger' : 'btn sm'}>{r.is_active ? 'Khoá' : 'Mở khoá'}</button></form>
+              <form method="post" action={`/quan-tri/nhan-vien/${r.id}/mat-khau`} class="inline">{csrf}<input name="password" type="password" minlength={12} placeholder="Mật khẩu mới" autocomplete="new-password" required /><button class="btn sm">Đặt lại</button></form>
+            </td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <section class="ad-card">
+        <h2>Thêm nhân viên</h2>
+        <form method="post" action="/quan-tri/nhan-vien" class="stack">{csrf}
+          <label>Họ tên<input name="name" required /></label>
+          <label>Email đăng nhập<input name="email" type="email" required /></label>
+          <label>Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
+          <label>Vai trò<select name="roleId">{roles.map((ro) => <option value={ro.id}>{ro.name}</option>)}</select></label>
+          <button class="btn primary">Tạo tài khoản</button>
+        </form>
+        <p class="muted">Mật khẩu do anh chị đặt và đưa trực tiếp cho nhân viên; đổi vai trò, khoá hoặc đặt lại mật khẩu đều buộc nhân viên đăng nhập lại.</p>
+      </section>
+    </AdminLayout>
+  );
+}
+
+export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const perms = (checked: string[], locked = false) => PERMISSION_GROUPS.map((g) => (
+    <fieldset class="perm"><legend>{g.title}</legend>
+      {g.items.map((i) => <label class="radio"><input type="checkbox" name="perm" value={i.key} checked={locked || checked.includes(i.key)} disabled={locked} /> {i.label}</label>)}
+    </fieldset>
+  ));
+  return (
+    <AdminLayout title="Phân quyền" staff={staff} nav="roles">
+      <h1>Phân quyền theo vai trò</h1>
+      <FlashMsg f={flash} />
+      <p class="muted">Mỗi nhân viên có một vai trò. Quyền của vai trò thay đổi có hiệu lực ngay cho mọi nhân viên thuộc vai trò đó.</p>
+      {roles.map((r) => (
+        <section class="ad-card">
+          {r.is_owner ? (
+            <>
+              <h2>{r.name} <span class="st">Mọi quyền, không sửa được</span></h2>
+              <p class="muted">{r.staff_count} nhân viên</p>
+            </>
+          ) : (
+            <form method="post" action={`/quan-tri/phan-quyen/${r.id}`}>{csrf}
+              <label>Tên vai trò<input name="name" value={r.name} required /></label>
+              <div class="perms">{perms(r.permissions)}</div>
+              <p class="muted">{r.staff_count} nhân viên đang dùng</p>
+              <button class="btn primary">Lưu vai trò</button>
+            </form>
+          )}
+          {!r.is_owner && <form method="post" action={`/quan-tri/phan-quyen/${r.id}/xoa`} class="inline">{csrf}<button class="btn sm danger">Xoá vai trò</button></form>}
+        </section>
+      ))}
+      <section class="ad-card">
+        <h2>Tạo vai trò mới</h2>
+        <form method="post" action="/quan-tri/phan-quyen">{csrf}
+          <label>Tên vai trò<input name="name" required /></label>
+          <div class="perms">{perms([])}</div>
+          <button class="btn primary">Tạo vai trò</button>
+        </form>
+      </section>
     </AdminLayout>
   );
 }

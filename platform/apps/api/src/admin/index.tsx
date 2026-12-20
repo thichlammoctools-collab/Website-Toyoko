@@ -8,7 +8,8 @@ import { safeEqual } from '../lib/payos';
 import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { completeRefund } from '../data/payments';
-import { LoginPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
+import { LoginPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -101,3 +102,32 @@ admin.post('/hoan-tien/:id/hoan-xong', requireStaff('refunds.write'), async (c) 
     throw e;
   }
 });
+
+// ── Nhân viên và phân quyền (chỉ chủ cửa hàng) ──
+const OWNER = '*';
+const flashOf = (c: Context<AppEnv>) => (c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined);
+const staffPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
+  c.html(<StaffPage staff={c.get('staff')} rows={await listStaff(c.env.DB)} roles={await listRoles(c.env.DB)} flash={flash} />, status);
+const rolesPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
+  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} flash={flash} />, status);
+
+const run = (base: string, render: typeof staffPage, path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, string | File | (string | File)[]>) => Promise<void>) =>
+  admin.post(path, requireStaff(OWNER), async (c) => {
+    const f = await c.req.parseBody({ all: true });
+    try { await fn(c, f); return c.redirect(`${base}?ok=${encodeURIComponent(ok)}`, 303); }
+    catch (e) { if (e instanceof ApiError) return render(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+  });
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : v ? [str(v)] : []);
+
+admin.get('/nhan-vien', requireStaff(OWNER), (c) => staffPage(c, flashOf(c)));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId) }));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/vai-tro', 'Đã đổi vai trò', (c, f) => setStaffRole(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.roleId)));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/khoa', 'Đã khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, false));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mo-khoa', 'Đã mở khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, true));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mat-khau', 'Đã đặt lại mật khẩu', (c, f) => resetStaffPassword(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.password)));
+
+admin.get('/phan-quyen', requireStaff(OWNER), (c) => rolesPage(c, flashOf(c)));
+run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen', 'Đã tạo vai trò', (c, f) => createRole(c.env.DB, c.get('staff').id, str(f.name), strs(f.perm)));
+run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen/:id', 'Đã lưu vai trò', (c, f) => updateRole(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.name), strs(f.perm)));
+run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen/:id/xoa', 'Đã xoá vai trò', (c) => deleteRole(c.env.DB, c.get('staff').id, c.req.param('id')!));
