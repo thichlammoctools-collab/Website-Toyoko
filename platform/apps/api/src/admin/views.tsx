@@ -5,6 +5,7 @@ import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
+import type { NotifRow } from '../data/notifications';
 import type { AuditRow, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
 
@@ -12,7 +13,7 @@ export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toL
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -34,6 +35,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
                 {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
                 {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
                 {can(staff, 'warranty.read') && <a href="/quan-tri/bao-hanh" class={nav === 'warranty' ? 'on' : ''}>Bảo hành</a>}
+                {can(staff, '*') && <a href="/quan-tri/thong-bao" class={nav === 'notify' ? 'on' : ''}>Thông báo</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhat-ky" class={nav === 'audit' ? 'on' : ''}>Nhật ký</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhan-vien" class={nav === 'staff' ? 'on' : ''}>Nhân viên</a>}
                 {can(staff, '*') && <a href="/quan-tri/phan-quyen" class={nav === 'roles' ? 'on' : ''}>Phân quyền</a>}
@@ -519,6 +521,32 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { st
           </form>
         </section>
       )}
+    </AdminLayout>
+  );
+}
+
+export function NotifyPage({ staff, emails, rows, channels, flash }: { staff: Staff; emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const ST: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };
+  return (
+    <AdminLayout title="Thông báo" staff={staff} nav="notify">
+      <h1>Thông báo đơn hàng</h1>
+      <FlashMsg f={flash} />
+      <p>Email gửi cho khách: {channels.email ? 'đang bật' : 'chưa bật (chưa cấu hình Cloudflare Email Sending)'}. Telegram cho admin: {channels.telegram ? 'đang bật' : 'chưa bật'}.</p>
+      <section class="ad-card">
+        <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
+        <form method="post" action="/quan-tri/thong-bao" class="stack">{csrf}
+          <label>Các email (cách nhau bằng dấu phẩy hoặc xuống dòng)<textarea name="emails" rows={3}>{emails.join(', ')}</textarea></label>
+          <button class="btn">Lưu</button>
+        </form>
+      </section>
+      <h2>30 thông báo gần nhất</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td>{ST[r.status]}{r.last_error ? ` (${r.last_error})` : ''}</td></tr>
+        ))}</tbody>
+      </table></div>
     </AdminLayout>
   );
 }

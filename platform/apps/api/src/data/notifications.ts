@@ -1,5 +1,6 @@
 import { formatVnd, ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
 import type { Env } from '../env';
+import { ApiError } from '../lib/errors';
 import { adminEmails, emailEnabled, sendOne, telegramEnabled } from '../lib/notify';
 
 const SHOP = 'Quang Phú Toyoko';
@@ -27,7 +28,7 @@ async function itemsText(db: D1Database, orderId: string) {
 
 /** Tạo thông báo cho các thay đổi đơn hàng trong 24 giờ qua chưa được xếp hàng. Chạy lại nhiều lần vẫn không trùng. */
 export async function enqueueFromEvents(db: D1Database, env: Env, now = Date.now()): Promise<number> {
-  const mail = emailEnabled(env); const tg = telegramEnabled(env); const admins = mail ? adminEmails(env) : [];
+  const mail = emailEnabled(env); const tg = telegramEnabled(env); const admins = mail ? [...new Set([...adminEmails(env), ...(await getNotifyEmails(db))])] : [];
   if (!mail && !tg) return 0;
   const { results } = await db.prepare(`SELECT e.id, e.order_id, e.from_status, e.to_status, e.actor_type, e.reason, e.created_at, o.code, o.total, o.payment_method, o.payment_status,
       o.customer_name, o.customer_phone, o.customer_email, o.shipping_address
@@ -86,4 +87,27 @@ export async function dispatchDue(db: D1Database, env: Env, now = Date.now(), f:
 export async function runNotifications(db: D1Database, env: Env) {
   await enqueueFromEvents(db, env);
   return dispatchDue(db, env);
+}
+
+// ───────────── Cài đặt người nhận (admin tự chỉnh) ─────────────
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export async function getNotifyEmails(db: D1Database): Promise<string[]> {
+  const r = await db.prepare("SELECT value FROM settings WHERE key = 'notify'").first<{ value: string }>();
+  try { const v = JSON.parse(r?.value ?? '{}') as { emails?: unknown }; return Array.isArray(v.emails) ? v.emails.filter((e): e is string => typeof e === 'string' && EMAIL_RE.test(e)) : []; } catch { return []; }
+}
+export async function setNotifyEmails(db: D1Database, actor: string, raw: string, now = Date.now()) {
+  const emails = [...new Set(raw.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  if (emails.length > 10) throw new ApiError(422, 'too_many', 'Tối đa 10 email nhận thông báo');
+  const bad = emails.find((e) => !EMAIL_RE.test(e));
+  if (bad) throw new ApiError(422, 'bad_email', `Email không hợp lệ: ${bad}`);
+  const before = await getNotifyEmails(db);
+  await db.batch([
+    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('notify', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify({ emails }), now),
+    db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), actor, 'settings.notify', 'settings', 'notify', JSON.stringify({ emails: before }), JSON.stringify({ emails }), now),
+  ]);
+}
+export interface NotifRow { id: string; audience: string; channel: string; recipient: string; subject: string; status: string; attempts: number; last_error: string | null; created_at: number }
+export async function recentNotifications(db: D1Database) {
+  const { results } = await db.prepare("SELECT id, audience, channel, recipient, subject, status, attempts, last_error, created_at FROM notifications WHERE recipient != 'marker' ORDER BY created_at DESC LIMIT 30").all<NotifRow>();
+  return results;
 }

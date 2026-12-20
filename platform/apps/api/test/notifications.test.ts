@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { createOrder, transitionOrder } from '../src/data/orders';
-import { dispatchDue, enqueueFromEvents } from '../src/data/notifications';
+import { dispatchDue, enqueueFromEvents, getNotifyEmails, setNotifyEmails } from '../src/data/notifications';
 import type { Env } from '../src/env';
 
 const now = Date.now();
-const cfg = { ...env, EMAIL: { send: async (m: any) => { calls.push({ url: 'cf-email', body: { ...m, to: [m.to] } }); return { messageId: 'x' }; } }, MAIL_FROM: 'shop@toyoko.vn', ADMIN_NOTIFY_EMAIL: 'chu@toyoko.vn', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' } as Env;
+const cfg = { ...env, EMAIL: { send: async (m: any) => { calls.push({ url: 'cf-email', body: { ...m, to: [m.to] } }); return { messageId: 'x' }; } }, MAIL_FROM: 'shop@toyoko.vn', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' } as Env;
 const address = { recipientName: 'A', phone: '0938895934', provinceCode: 'hcm' as const, ward: 'P10', street: '1 Bình Thới' };
 let n = 0;
 const mk = (email?: string) => createOrder(env.DB, { items: [{ variantId: 'vn1', quantity: 1 }], customer: { name: 'Khách', phone: '09388959' + (10 + ++n), email }, shippingAddress: address, shippingOption: { carrier: 'store' }, paymentMethod: 'cod' });
@@ -13,6 +13,7 @@ const calls: { url: string; body: any }[] = [];
 const fakeFetch = (fail = false) => (async (url: string, init: RequestInit) => { calls.push({ url, body: JSON.parse(String(init.body)) }); return new Response('{}', { status: fail ? 500 : 200 }); }) as unknown as typeof fetch;
 
 beforeAll(async () => {
+  await setNotifyEmails(env.DB, 'x', 'Chu@toyoko.vn; chu@toyoko.vn');
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO categories (id, slug, name, created_at, updated_at) VALUES ('cn','khoan-n','K',?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO warehouses (id, code, name, is_default, created_at) VALUES ('wn','KHON','Kho',1,?)").bind(now),
@@ -22,6 +23,11 @@ beforeAll(async () => {
 });
 
 describe('thông báo đơn hàng', () => {
+  it('admin đặt email nhận trong cài đặt: chuẩn hoá, bỏ trùng, từ chối email sai', async () => {
+    expect(await getNotifyEmails(env.DB)).toEqual(['chu@toyoko.vn']);
+    await expect(setNotifyEmails(env.DB, 'x', 'khong-phai-email')).rejects.toMatchObject({ code: 'bad_email' });
+    expect(await getNotifyEmails(env.DB)).toEqual(['chu@toyoko.vn']);
+  });
   it('không cấu hình thì không xếp hàng gì cả', async () => {
     await mk('a@x.vn');
     expect(await enqueueFromEvents(env.DB, env, Date.now())).toBe(0);

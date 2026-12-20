@@ -13,7 +13,9 @@ import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra';
-import { AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
+import { emailEnabled, telegramEnabled } from '../lib/notify';
+import { NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -213,4 +215,12 @@ admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
     const r = await activateWarranty(c.env.DB, c.get('staff').id, await c.req.parseBody());
     return c.redirect(`/quan-tri/bao-hanh?ok=${encodeURIComponent('Đã kích hoạt bảo hành, mã ' + r.code)}`, 303);
   } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+
+const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
+  c.html(<NotifyPage staff={c.get('staff')} emails={await getNotifyEmails(c.env.DB)} rows={await recentNotifications(c.env.DB)} channels={{ email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }} flash={flash} />, status);
+admin.get('/thong-bao', requireStaff(OWNER), (c) => notifyPage(c, flashOf(c)));
+admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
+  try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return notifyPage(c, { err: e.message }, 422); throw e; }
 });
