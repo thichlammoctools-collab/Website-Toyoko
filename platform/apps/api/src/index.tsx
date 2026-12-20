@@ -7,6 +7,8 @@ import { health } from './routes/health';
 import { catalog } from './routes/catalog';
 import { content } from './routes/content';
 import { media } from './routes/media';
+import { web, notFoundPage } from './web';
+import { staticAssets } from './web/static';
 
 const app = new Hono<AppEnv>();
 
@@ -23,8 +25,10 @@ const v1 = new Hono<AppEnv>()
 
 app.route('/api/v1', v1);
 app.route('/media', media);
+app.route('/assets', staticAssets);
+app.route('/', web);
 
-app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404));
+app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404) : notFoundPage(c)));
 app.onError(errorResponse);
 
 export type ApiType = typeof v1;

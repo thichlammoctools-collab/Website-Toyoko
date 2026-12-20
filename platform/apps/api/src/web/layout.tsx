@@ -1,0 +1,120 @@
+import type { Child } from 'hono/jsx';
+import { raw } from 'hono/html';
+import type { Category, SiteConfig } from '../data/catalog';
+import { DEFAULT_PHONE, SITE_NAME, telHref, zaloHref } from './format';
+
+export interface Seo {
+  title: string;
+  description?: string;
+  canonical: string;
+  image?: string;
+  noindex?: boolean;
+  jsonLd?: object[];
+}
+
+export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category[]; origin: string; q?: string; children: Child }) {
+  const { seo, site, categories, origin } = props;
+  const phone = site.footer?.phone || DEFAULT_PHONE;
+  const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
+  const org = {
+    '@context': 'https://schema.org', '@type': 'Organization', name: 'Công ty TNHH Quang Phú', brand: 'Toyoko',
+    url: origin, logo: origin + '/assets/logo.png', telephone: phone, email: site.footer?.email,
+    address: site.footer?.address ? { '@type': 'PostalAddress', streetAddress: site.footer.address, addressCountry: 'VN' } : undefined,
+  };
+  return (
+    <html lang="vi">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <title>{seo.title}</title>
+        {seo.description && <meta name="description" content={seo.description} />}
+        <link rel="canonical" href={origin + seo.canonical} />
+        {seo.noindex && <meta name="robots" content="noindex, follow" />}
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content={SITE_NAME} />
+        <meta property="og:title" content={seo.title} />
+        {seo.description && <meta property="og:description" content={seo.description} />}
+        <meta property="og:url" content={origin + seo.canonical} />
+        {seo.image && <meta property="og:image" content={abs(seo.image)} />}
+        <meta name="theme-color" content="#d70000" />
+        <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="stylesheet" href="/assets/app.css?v=3" />
+        {[org, ...(seo.jsonLd ?? [])].map((j) => (
+          <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
+        ))}
+      </head>
+      <body>
+        <a class="skip" href="#main">Bỏ qua tới nội dung</a>
+        <header class="hdr">
+          <div class="wrap hdr-row">
+            <a href="/" class="logo" aria-label="Trang chủ Toyoko Quang Phú">
+              <img src="/assets/logo.png" alt="Toyoko" width="44" height="44" />
+              <span>TOYOKO<small>Quang Phú</small></span>
+            </a>
+            <form class="search" action="/tim-kiem" method="get" role="search">
+              <input type="search" name="q" value={props.q ?? ''} placeholder="Tìm máy khoan, máy mài, mã SKU..." aria-label="Tìm sản phẩm" autocomplete="off" />
+              <button type="submit" aria-label="Tìm">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10 4a6 6 0 1 0 3.7 10.7l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z" /></svg>
+              </button>
+            </form>
+            <a href={telHref(phone)} class="hdr-call">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
+              <span>{phone}</span>
+            </a>
+            <a href="/gio-hang" class="cart-btn" aria-label="Giỏ hàng">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.9 2H21l-3.4 7.1c-.3.6-1 .9-1.6.9H8.1l-.9 1.6V16H19v2H7c-1.5 0-2.4-1.6-1.7-2.9L6.6 13 3 4H1V2h3.3l.9 2z" /></svg>
+              <span class="cart-count" data-cart-count hidden>0</span>
+            </a>
+          </div>
+          <nav class="cats" aria-label="Danh mục sản phẩm">
+            <div class="wrap cats-row">
+              <a href="/san-pham">Tất cả</a>
+              {categories.filter((c) => (c.product_count ?? 1) > 0).map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}
+            </div>
+          </nav>
+        </header>
+        <main id="main">{props.children}</main>
+        <footer class="ftr">
+          <div class="wrap ftr-grid">
+            <div>
+              <div class="logo logo-light"><img src="/assets/logo.png" alt="" width="40" height="40" /><span>TOYOKO<small>Quang Phú</small></span></div>
+              {/* Nội dung chân trang do admin nhập, cho phép HTML cơ bản (liên kết, xuống dòng) */}
+              <p>{raw(site.footer?.desc || 'Công ty TNHH Quang Phú – nhà sản xuất và phân phối thương hiệu Toyoko tại Việt Nam.')}</p>
+            </div>
+            <div>
+              <h2>Sản phẩm</h2>
+              <ul>{categories.slice(0, 6).map((c) => <li><a href={`/danh-muc/${c.slug}`}>{c.name}</a></li>)}</ul>
+            </div>
+            <div>
+              <h2>Hỗ trợ</h2>
+              <ul>
+                <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
+                <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
+                <li><a href="/chinh-sach/doi-tra">Chính sách đổi trả</a></li>
+                <li><a href="/chinh-sach/van-chuyen">Chính sách vận chuyển</a></li>
+              </ul>
+            </div>
+            <div>
+              <h2>Liên hệ</h2>
+              <ul class="contact">
+                <li><a href={telHref(phone)}>📞 {phone}</a></li>
+                {site.footer?.email && <li><a href={`mailto:${site.footer.email}`}>✉️ {site.footer.email}</a></li>}
+                {site.footer?.address && <li>📍 {raw(site.footer.address)}</li>}
+                {site.footer?.hours && <li>🕒 {site.footer.hours}</li>}
+              </ul>
+            </div>
+          </div>
+          <div class="wrap ftr-bottom">{site.footer?.copyright || `© ${new Date().getFullYear()} Công ty TNHH Quang Phú`}</div>
+        </footer>
+        <div class="fab">
+          <a href={zaloHref(phone)} target="_blank" rel="noopener" class="fab-zalo" aria-label="Chat Zalo">Zalo</a>
+          <a href={telHref(phone)} class="fab-call" aria-label={`Gọi ${phone}`}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
+          </a>
+        </div>
+        <script src="/assets/app.js?v=3" defer></script>
+      </body>
+    </html>
+  );
+}

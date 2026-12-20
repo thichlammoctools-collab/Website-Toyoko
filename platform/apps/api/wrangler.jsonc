@@ -2,10 +2,15 @@
 // Local/test dùng D1 giả lập; môi trường staging trỏ tới D1/R2 thật khi được tạo.
 {
   "name": "toyoko-api",
-  "main": "src/index.ts",
+  "main": "src/index.tsx",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Tệp tĩnh nhỏ (CSS, JS, logo) được đóng gói vào Worker, không cần upload assets riêng.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.css", "**/*.svg", "**/*.client.js"], "fallthrough": true },
+    { "type": "Data", "globs": ["**/*.png"], "fallthrough": true }
+  ],
   "vars": { "APP_ENV": "local", "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8081" },
   "d1_databases": [
     { "binding": "DB", "database_name": "toyoko-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }

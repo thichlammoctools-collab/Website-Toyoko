@@ -7,7 +7,7 @@ export const media = new Hono<AppEnv>().get('/:folder{(products|site|categories|
   const key = `${c.req.param('folder')}/${c.req.param('name')}`;
   const cache = caches.default;
   const cached = await cache.match(c.req.raw);
-  if (cached) return cached;
+  if (cached) return new Response(cached.body, cached);
 
   const obj = await c.env.MEDIA.get(key);
   if (!obj) throw notFound('Không tìm thấy ảnh');

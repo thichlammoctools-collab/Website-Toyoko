@@ -73,6 +73,9 @@ describe('nội dung và ảnh', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/webp');
     expect(res.headers.get('cache-control')).toContain('immutable');
+    await res.arrayBuffer();
+    const again = await (exports as { default: Fetcher }).default.fetch('https://test.local/media/products/a.webp');
+    expect(again.status).toBe(200); // lần 2 lấy từ cache, không lỗi header bất biến
     expect((await (exports as { default: Fetcher }).default.fetch('https://test.local/media/products/khong.webp')).status).toBe(404);
     expect((await (exports as { default: Fetcher }).default.fetch('https://test.local/media/secret/x.webp')).status).toBe(404);
   });
