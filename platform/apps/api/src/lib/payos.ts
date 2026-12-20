@@ -32,11 +32,6 @@ export function signString(obj: Record<string, unknown>): string {
   }).join('&');
 }
 
-export async function verifyPayosWebhook(cfg: PayosConfig, body: { data?: Record<string, unknown>; signature?: string }): Promise<boolean> {
-  if (!body.data || typeof body.signature !== 'string') return false;
-  return safeEqual(await hmacHex(cfg.checksumKey, signString(body.data)), body.signature.toLowerCase());
-}
-
 export interface PayosLink { checkoutUrl: string; qrCode: string | null; paymentLinkId: string | null }
 
 export async function createPayosLink(cfg: PayosConfig, p: { orderCode: number; amount: number; description: string; returnUrl: string; cancelUrl: string; expiredAt: number; items: { name: string; quantity: number; price: number }[] }): Promise<PayosLink> {

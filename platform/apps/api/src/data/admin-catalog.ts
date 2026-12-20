@@ -8,7 +8,8 @@ const PAGE = 30;
 const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
 
 // ───────────── Sản phẩm ─────────────
-export interface AdminProduct { id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; variants: AdminVariant[] }
+export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
+export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; variants: AdminVariant[] }
 export interface AdminVariant { id: string; sku: string; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
@@ -23,10 +24,73 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 }
 
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
-  const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants'>>();
+  const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
   const { results } = await db.prepare('SELECT id, sku, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
-  return { ...p, variants: results };
+  const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
+  return { ...p, variants: results, images: imgs.results };
+}
+
+// ───────────── Ảnh sản phẩm ─────────────
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGES = 12;
+
+/** Nhận dạng định dạng ảnh theo nội dung file (không tin tên file hay content-type do client gửi). */
+export function sniffImage(b: Uint8Array): { ext: string; type: string } | null {
+  const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0));
+  if (b.length > 12 && b[0] === 0x89 && at(1, 'PNG')) return { ext: 'png', type: 'image/png' };
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: 'jpg', type: 'image/jpeg' };
+  if (b.length > 12 && at(0, 'RIFF') && at(8, 'WEBP')) return { ext: 'webp', type: 'image/webp' };
+  return null;
+}
+
+/** Đổi sang WebP, cạnh dài tối đa 1600px. Lỗi hoặc không có dịch vụ thì giữ nguyên bản. */
+export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
+  if (!images || kind.ext === 'webp') return { bytes, ...kind };
+  try {
+    const out = await images.input(new Blob([bytes]).stream()).transform({ width: 1600, height: 1600, fit: 'scale-down' }).output({ format: 'image/webp', quality: 80 });
+    const res = new Uint8Array(await out.response().arrayBuffer());
+    return res.length > 0 && res.length < bytes.length ? { bytes: res, ext: 'webp', type: 'image/webp' } : { bytes, ...kind };
+  } catch { return { bytes, ...kind }; }
+}
+
+export async function addProductImage(db: D1Database, bucket: R2Bucket, actor: string, productId: string, file: unknown, alt: string, now = Date.now(), images?: ImagesBinding) {
+  if (!file || typeof file === 'string' || typeof (file as File).arrayBuffer !== 'function' || (file as File).size === 0) throw new ApiError(422, 'no_file', 'Chưa chọn ảnh');
+  const f = file as File;
+  if (f.size > MAX_IMAGE_BYTES) throw new ApiError(422, 'too_big', 'Ảnh tối đa 5 MB');
+  const prod = await db.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
+  if (!prod) throw notFound('Không tìm thấy sản phẩm');
+  const n = await db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(sort_order), -1) AS m FROM product_images WHERE product_id = ?').bind(productId).first<{ n: number; m: number }>();
+  if ((n?.n ?? 0) >= MAX_IMAGES) throw new ApiError(422, 'too_many', `Mỗi sản phẩm tối đa ${MAX_IMAGES} ảnh`);
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const sniffed = sniffImage(bytes);
+  if (!sniffed) throw new ApiError(422, 'bad_type', 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
+  const out = await toWebp(images, bytes, sniffed);
+  const id = crypto.randomUUID();
+  const key = `products/${id}.${out.ext}`;
+  await bucket.put(key, out.bytes, { httpMetadata: { contentType: out.type } });
+  try {
+    await db.prepare('INSERT INTO product_images (id, product_id, r2_key, alt, sort_order) VALUES (?, ?, ?, ?, ?)').bind(id, productId, key, alt.trim().slice(0, 200) || null, (n?.m ?? -1) + 1).run();
+  } catch (e) { await bucket.delete(key); throw e; }
+  await audit(db, actor, 'product.image_add', 'product', productId, null, { key }, now);
+}
+
+export async function deleteProductImage(db: D1Database, bucket: R2Bucket, actor: string, productId: string, imageId: string, now = Date.now()) {
+  const img = await db.prepare('SELECT r2_key FROM product_images WHERE id = ? AND product_id = ?').bind(imageId, productId).first<{ r2_key: string }>();
+  if (!img) throw notFound('Không tìm thấy ảnh');
+  await db.prepare('DELETE FROM product_images WHERE id = ?').bind(imageId).run();
+  const still = await db.prepare('SELECT 1 AS x FROM product_images WHERE r2_key = ? LIMIT 1').bind(img.r2_key).first();
+  if (!still) await bucket.delete(img.r2_key);
+  await audit(db, actor, 'product.image_delete', 'product', productId, { key: img.r2_key }, null, now);
+}
+
+/** Đưa ảnh lên đầu (ảnh đại diện): đánh lại thứ tự cả danh sách. */
+export async function makeFirstImage(db: D1Database, actor: string, productId: string, imageId: string, now = Date.now()) {
+  const { results } = await db.prepare('SELECT id FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(productId).all<{ id: string }>();
+  if (!results.some((r) => r.id === imageId)) throw notFound('Không tìm thấy ảnh');
+  const order = [imageId, ...results.map((r) => r.id).filter((x) => x !== imageId)];
+  await db.batch(order.map((id, i) => db.prepare('UPDATE product_images SET sort_order = ? WHERE id = ?').bind(i, id)));
+  await audit(db, actor, 'product.image_first', 'product', productId, null, { imageId }, now);
 }
 
 const intIn = (v: unknown, min: number, max: number, label: string, optional = false): number | null => {

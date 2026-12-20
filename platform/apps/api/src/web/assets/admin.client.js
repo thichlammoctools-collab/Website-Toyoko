@@ -1,0 +1,34 @@
+// Tự nén ảnh trước khi tải lên: đổi sang WebP, cạnh dài tối đa 1600px. Lỗi thì gửi nguyên bản (máy chủ vẫn kiểm tra).
+(function () {
+  var MAX = 1600, QUALITY = 0.8;
+  function toWebp(file) {
+    return new Promise(function (resolve) {
+      if (!/^image\/(png|jpeg)$/.test(file.type)) return resolve(file);
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) {
+          if (!b || b.type !== 'image/webp' || b.size >= file.size) return resolve(file);
+          resolve(new File([b], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' }));
+        }, 'image/webp', QUALITY);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.hasAttribute || !form.hasAttribute('data-webp') || form.__done) return;
+    var input = form.querySelector('input[type=file]');
+    if (!input || !input.files || !input.files[0] || !window.DataTransfer) return;
+    e.preventDefault();
+    toWebp(input.files[0]).then(function (f) {
+      var dt = new DataTransfer(); dt.items.add(f); input.files = dt.files;
+      form.__done = true; form.submit();
+    });
+  });
+})();

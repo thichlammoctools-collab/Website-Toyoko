@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
+  /** Cloudflare Images: tự nén ảnh sang WebP khi tải lên. Không có thì lưu nguyên bản. */
+  IMAGES?: ImagesBinding;
   APP_ENV: 'local' | 'staging' | 'production';
   /** Danh sách origin được gọi API từ trình duyệt, cách nhau bởi dấu phẩy. */
   ALLOWED_ORIGINS: string;

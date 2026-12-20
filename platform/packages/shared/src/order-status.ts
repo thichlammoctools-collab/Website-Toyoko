@@ -63,10 +63,6 @@ export const STOCK_RESERVED: ReadonlySet<OrderStatus> = new Set([
   'packing',
 ]);
 
-export function nextStatuses(from: OrderStatus): readonly OrderStatus[] {
-  return TRANSITIONS[from];
-}
-
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }

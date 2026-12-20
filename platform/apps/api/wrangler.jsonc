@@ -20,6 +20,7 @@
     "staging": {
       "name": "toyoko-api-staging",
       "send_email": [{ "name": "EMAIL" }],
+      "images": { "binding": "IMAGES" },
       "triggers": { "crons": ["* * * * *"] },
       "vars": { "APP_ENV": "staging", "ALLOWED_ORIGINS": "", "MAIL_FROM": "donhang@quangphugroup.com", "MAIL_FROM_NAME": "Quang Phú Toyoko" },
       "d1_databases": [
@@ -30,6 +31,7 @@
     "production": {
       "name": "toyoko-api",
       "send_email": [{ "name": "EMAIL" }],
+      "images": { "binding": "IMAGES" },
       "triggers": { "crons": ["* * * * *"] },
       "vars": { "APP_ENV": "production", "ALLOWED_ORIGINS": "", "MAIL_FROM": "donhang@quangphugroup.com", "MAIL_FROM_NAME": "Quang Phú Toyoko" },
       "d1_databases": [

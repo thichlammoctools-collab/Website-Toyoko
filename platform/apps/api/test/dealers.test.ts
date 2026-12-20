@@ -17,7 +17,7 @@ const tokenFor = async (accountId: string) => {
 };
 const addr = { recipientName: 'Người nhận A', phone: '0938895941', provinceCode: 'hcm' as const, ward: 'P10', street: '1 Bình Thới' };
 const body = (phone: string) => ({ items: [{ variantId: 'vd1', quantity: 2 }], customer: { name: 'Đại lý A', phone }, shippingAddress: { ...addr, phone }, shippingOption: { carrier: 'store' }, paymentMethod: 'cod' });
-let ownerId = ''; let retailTok = ''; let dealerTok = '';
+let retailTok = ''; let dealerTok = '';
 
 beforeAll(async () => {
   await env.DB.batch([
@@ -27,7 +27,7 @@ beforeAll(async () => {
     env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, price_dealer, allow_backorder, created_at, updated_at) VALUES ('vd1','pd1','D1',100000,70000,1,?,?)").bind(now, now),
     env.DB.prepare("INSERT INTO customer_accounts (id, email, name, created_at) VALUES ('ad1','daily@dealer.test','Đại lý A',?), ('ad2','le@retail.test','Khách lẻ',?)").bind(now, now, ),
   ]);
-  ownerId = (await createFirstOwner(env.DB, { email: 'chu-dl@toyoko.vn', name: 'Chủ', password: 'mat-khau-dai-123' })) as unknown as string;
+  await createFirstOwner(env.DB, { email: 'chu-dl@toyoko.vn', name: 'Chủ', password: 'mat-khau-dai-123' });
   retailTok = await tokenFor('ad2');
   dealerTok = await tokenFor('ad1');
 });

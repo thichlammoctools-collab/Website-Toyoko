@@ -31,8 +31,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=3" />
+        <link rel="stylesheet" href="/assets/admin.css?v=4" />
         <script src="/assets/pwa.js?v=1" defer></script>
+        <script src="/assets/admin.js?v=1" defer></script>
       </head>
       <body>
         <header class="ad-top">
@@ -412,6 +413,30 @@ export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminPro
         <p class="muted">Giá bằng 0 sẽ hiển thị "Liên hệ" và không đặt hàng được. Sản phẩm đã có tồn kho nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
         {canEdit && <button class="btn primary">Lưu thay đổi</button>}
       </form>
+      <div class="ad-card">
+        <h2>Ảnh sản phẩm <small>({p.images.length}/12)</small></h2>
+        {p.images.length === 0 && <p class="muted">Chưa có ảnh.</p>}
+        <div class="imgs">{p.images.map((im, i) => (
+          <div class="img-item">
+            <img src={`/media/${im.r2_key}`} alt={im.alt ?? ''} loading="lazy" width="120" height="120" />
+            {i === 0 && <span class="badge">Ảnh đại diện</span>}
+            {canEdit && (
+              <div class="inline">
+                {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm">Làm đại diện</button></form>}
+                <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm">Xoá</button></form>
+              </div>
+            )}
+          </div>
+        ))}</div>
+        {canEdit && (
+          <form method="post" action={`/quan-tri/san-pham/${p.id}/anh`} enctype="multipart/form-data" data-webp>
+            <input type="hidden" name="_csrf" value={staff.csrf} />
+            <label>Thêm ảnh (PNG, JPG, WebP; tự nén sang WebP)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required /></label>
+            <label>Mô tả ảnh (tuỳ chọn)<input name="alt" maxlength={200} /></label>
+            <button class="btn primary">Tải lên</button>
+          </form>
+        )}
+      </div>
     </AdminLayout>
   );
 }

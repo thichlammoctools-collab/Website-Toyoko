@@ -4,7 +4,7 @@ import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
 import { buildDashboard, vnMonthStart } from '../src/data/dashboard';
 
-const DAY = 86_400_000; const VN = 7 * 3_600_000;
+const DAY = 86_400_000;
 // 15:00 giờ VN ngày 20/12/2026 (08:00 UTC)
 const NOW = Date.parse('2026-12-20T08:00:00Z');
 const web = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
