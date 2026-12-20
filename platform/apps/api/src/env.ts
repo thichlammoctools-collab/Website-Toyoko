@@ -19,6 +19,8 @@ export interface Env {
   MAIL_FROM?: string;
   MAIL_FROM_NAME?: string;
   ADMIN_NOTIFY_EMAIL?: string;
+  /** Client ID Google (web, Android, iOS), cách nhau bởi dấu phẩy. Thiếu thì ẩn đăng nhập Google. Không phải bí mật. */
+  GOOGLE_CLIENT_IDS?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
 }

@@ -28,7 +28,22 @@ export interface Province { code: string; name: string }
 export interface OrderCreated { code: string; status: string; total: number; paymentMethod: string; phone: string }
 export interface OrderView { code: string; status: string; status_label: string; payment_method: string; payment_status: string; total: number; shipping_fee: number; items: { name: string; quantity: number; unit_price: number }[]; events: { label: string; created_at: number }[]; can_cancel: boolean; payment: { checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: { bankId: string; accountNo: string; accountName: string } } | null }
 
+export interface Account { id: string; email: string; name: string | null }
+export interface AuthOptions { otp: boolean; google: boolean; googleClientIds: string[] }
+export interface MyOrder { code: string; status: string; total: number; created_at: number }
+let authToken: string | null = null;
+export const setAuthToken = (t: string | null) => { authToken = t; };
+const authed = (): Record<string, string> => (authToken ? { authorization: `Bearer ${authToken}` } : {});
+
 export const api = {
+  authOptions: () => call<AuthOptions>('/auth/options'),
+  requestOtp: (email: string) => call<{ ok: boolean }>('/auth/otp/request', { method: 'POST', body: JSON.stringify({ email }) }),
+  verifyOtp: (email: string, code: string) => call<{ token: string; account: Account }>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),
+  google: (idToken: string) => call<{ token: string; account: Account }>('/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) }),
+  me: () => call<Account>('/me', { headers: authed() }),
+  myOrders: () => call<MyOrder[]>('/me/orders', { headers: authed() }),
+  myOrder: (code: string) => call<OrderView>(`/me/orders/${encodeURIComponent(code)}`, { headers: authed() }),
+  logout: () => call<{ ok: boolean }>('/auth/logout', { method: 'POST', headers: authed() }),
   products: (q: string, page = 1) => call<ProductCard[]>(`/products?limit=24&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
   product: (slug: string) => call<ProductDetail>(`/products/${encodeURIComponent(slug)}`),
   provinces: () => call<Province[]>('/shipping/provinces'),

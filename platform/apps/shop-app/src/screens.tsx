@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { api, ApiFailure, mediaUrl, vnd, type OrderView, type ProductCard, type ProductDetail, type Province, type Quote } from './api';
+import { useAuth } from './auth';
 import { useCart } from './cart';
 import { Button, Field, RED, Row, s } from './ui';
 
 export type Route =
   | { name: 'home' } | { name: 'detail'; slug: string } | { name: 'cart' } | { name: 'checkout' }
-  | { name: 'order'; code: string; phone: string } | { name: 'track' };
+  | { name: 'order'; code: string; phone: string } | { name: 'track' } | { name: 'account' } | { name: 'myorder'; code: string };
 export interface Nav { go: (r: Route) => void; back: () => void; reset: (r: Route) => void }
 const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : 'Có lỗi xảy ra, vui lòng thử lại');
 
@@ -96,8 +97,9 @@ const newKey = () => 'app' + Date.now().toString(36) + Math.random().toString(36
 
 export function Checkout({ nav }: { nav: Nav }) {
   const { items, clear } = useCart();
+  const { account } = useAuth();
   const [provinces, setProvinces] = useState<Province[]>([]);
-  const [f, setF] = useState({ name: '', phone: '', email: '', province: 'hcm', ward: '', street: '', coupon: '', note: '' });
+  const [f, setF] = useState({ name: '', phone: '', email: account?.email ?? '', province: 'hcm', ward: '', street: '', coupon: '', note: '' });
   const [pay, setPay] = useState('cod');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [err, setErr] = useState('');
@@ -190,6 +192,23 @@ export function Track({ nav }: { nav: Nav }) {
       <Field label="Mã đơn" value={code} onChangeText={setCode} autoCapitalize="characters" />
       <Field label="Số điện thoại đặt hàng" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
       <Button title="Tra cứu" disabled={!code.trim() || !phone.trim()} onPress={() => nav.go({ name: 'order', code: code.trim(), phone: phone.trim() })} />
+    </ScrollView>
+  );
+}
+
+export function MyOrder({ code }: { code: string }) {
+  const [o, setO] = useState<OrderView | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api.myOrder(code).then(setO).catch((e) => setErr(msg(e))); }, [code]);
+  if (err) return <View style={s.pad}><Text style={s.err}>{err}</Text></View>;
+  if (!o) return <ActivityIndicator style={{ margin: 24 }} color={RED} />;
+  return (
+    <ScrollView contentContainerStyle={s.pad}>
+      <Text style={s.h1}>Đơn {o.code}</Text>
+      <Text style={s.h2}>{o.status_label}</Text>
+      {o.items.map((i, k) => <Text key={k}>{i.name} x{i.quantity} - {vnd(i.unit_price * i.quantity)}</Text>)}
+      <Text style={s.price}>Tổng: {vnd(o.total)}</Text>
+      <View style={s.card}>{o.events.map((e, k) => <Text key={k}>{new Date(e.created_at).toLocaleString('vi-VN')} - {e.label}</Text>)}</View>
     </ScrollView>
   );
 }

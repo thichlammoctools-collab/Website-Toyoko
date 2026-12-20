@@ -9,6 +9,7 @@ import { catalog } from './routes/catalog';
 import { content } from './routes/content';
 import { media } from './routes/media';
 import { orders } from './routes/orders';
+import { auth } from './routes/auth';
 import { admin } from './admin';
 import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
@@ -28,7 +29,8 @@ const v1 = new Hono<AppEnv>()
   .route('/catalog', catalog)
   .route('/content', content)
   .route('/webhooks', webhooks)
-  .route('/', orders);
+  .route('/', orders)
+  .route('/', auth);
 
 app.route('/api/v1', v1);
 app.route('/media', media);
