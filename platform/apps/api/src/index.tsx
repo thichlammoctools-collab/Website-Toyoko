@@ -21,6 +21,20 @@ import { serviceWorker, staticAssets } from './web/static';
 const app = new Hono<AppEnv>();
 
 app.use('*', secureHeaders());
+/** Tách giao diện: tên miền quản trị chỉ phục vụ /quan-tri (+ tệp dùng chung), tên miền bán hàng chuyển /quan-tri sang tên miền quản trị. */
+app.use('*', async (c, next) => {
+  const adminHost = c.env.ADMIN_HOST;
+  if (!adminHost) return next();
+  const url = new URL(c.req.url);
+  const path = url.pathname;
+  if (url.hostname === adminHost) {
+    if (path === '/') return c.redirect('/quan-tri', 302);
+    if (['/quan-tri', '/assets/', '/media/', '/sw.js', '/api/v1/staff/', '/api/v1/health'].some((p) => path === p || path.startsWith(p.endsWith('/') ? p : p + '/'))) return next();
+    return c.text('Not found', 404);
+  }
+  if (path === '/quan-tri' || path.startsWith('/quan-tri/')) return c.redirect(`https://${adminHost}${path}${url.search}`, 302);
+  return next();
+});
 app.use('/api/*', async (c, next) => {
   const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
   return cors({ origin: (o) => (allowed.includes(o) ? o : null), credentials: true, maxAge: 600 })(c, next);
