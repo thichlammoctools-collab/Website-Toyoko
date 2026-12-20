@@ -150,10 +150,53 @@ const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
 
 export interface CreatedOrder { code: string; status: OrderStatus; total: number; paymentMethod: string; phone: string; expiresAt: number | null }
 
+async function existingByKey(db: D1Database, key: string | undefined, phone: string): Promise<CreatedOrder | null> {
+  if (!key) return null;
+  const o = await db.prepare('SELECT code, status, total, payment_method, customer_phone, payment_expires_at FROM orders WHERE idempotency_key = ?').bind(key).first<{ code: string; status: OrderStatus; total: number; payment_method: string; customer_phone: string; payment_expires_at: number | null }>();
+  if (!o) return null;
+  if (o.customer_phone !== phone) throw new ApiError(409, 'idempotency_conflict', 'Yêu cầu đặt hàng không hợp lệ, vui lòng tải lại trang');
+  return { code: o.code, status: o.status, total: o.total, paymentMethod: o.payment_method, phone: o.customer_phone, expiresAt: o.payment_expires_at };
+}
+
+/** Giữ chỗ lượt dùng mã giảm giá một cách nguyên tử (không vượt usage_limit dù nhiều người đặt cùng lúc). */
+async function claimCoupon(db: D1Database, couponId: string): Promise<boolean> {
+  const r = await db.prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ? AND is_active = 1 AND (usage_limit IS NULL OR used_count < usage_limit)').bind(couponId).run();
+  return r.meta.changes === 1;
+}
+const unclaimCoupon = (db: D1Database, couponId: string) => db.prepare('UPDATE coupons SET used_count = MAX(used_count - 1, 0) WHERE id = ?').bind(couponId).run();
+
 export async function createOrder(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin' = 'web', now = Date.now()): Promise<CreatedOrder> {
   if (!(SUPPORTED_PAYMENT_METHODS as readonly string[]).includes(input.paymentMethod)) {
     throw new ApiError(422, 'payment_method_unavailable', 'Hình thức thanh toán này chưa được hỗ trợ');
   }
+  const key = input.idempotencyKey;
+  const dup = await existingByKey(db, key, input.customer.phone);
+  if (dup) return dup;
+  if (key) {
+    // Chiếm khoá trước khi giữ hàng: yêu cầu trùng sẽ chờ kết quả của yêu cầu đầu thay vì giữ hàng lần nữa
+    await db.prepare('DELETE FROM idempotency_claims WHERE key = ? AND created_at < ?').bind(key, now - 120_000).run();
+    const claim = await db.prepare('INSERT OR IGNORE INTO idempotency_claims (key, created_at) VALUES (?, ?)').bind(key, now).run();
+    if (claim.meta.changes !== 1) {
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const won = await existingByKey(db, key, input.customer.phone);
+        if (won) return won;
+        const still = await db.prepare('SELECT 1 AS x FROM idempotency_claims WHERE key = ?').bind(key).first();
+        if (!still) break; // yêu cầu đầu thất bại và nhả khoá → để khách thử lại
+      }
+      throw new ApiError(409, 'order_in_progress', 'Đơn hàng đang được xử lý, vui lòng đợi vài giây rồi kiểm tra lại');
+    }
+    try {
+      return await createOrderInner(db, input, channel, now);
+    } catch (e) {
+      await db.prepare('DELETE FROM idempotency_claims WHERE key = ?').bind(key).run();
+      throw e;
+    }
+  }
+  return createOrderInner(db, input, channel, now);
+}
+
+async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number): Promise<CreatedOrder> {
   const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone });
   if (input.couponCode && !cart._coupon) throw new ApiError(422, 'coupon_invalid', cart.coupon?.message ?? 'Mã giảm giá không hợp lệ');
   if (input.paymentMethod === 'bank_transfer' && !cart.settings.bank) {
@@ -162,6 +205,10 @@ export async function createOrder(db: D1Database, input: CheckoutInput, channel:
 
   const orderId = crypto.randomUUID();
   const warehouseId = await reserveStock(db, orderId, cart.lines, cart._variants, now);
+  if (cart._coupon && !(await claimCoupon(db, cart._coupon.id))) {
+    await releaseReservations(db, orderId, now);
+    throw new ApiError(422, 'coupon_invalid', 'Mã giảm giá đã hết lượt sử dụng');
+  }
   const pending = input.paymentMethod !== 'cod';
   const status: OrderStatus = pending ? 'pending_payment' : 'pending_confirm';
   const expiresAt = pending ? now + PAYMENT_WINDOW_MS : null;
@@ -174,11 +221,11 @@ export async function createOrder(db: D1Database, input: CheckoutInput, channel:
       db.prepare("INSERT INTO customers (id, phone, name, email, type, created_at, updated_at) VALUES (?, ?, ?, ?, 'retail', ?, ?) ON CONFLICT(phone) DO UPDATE SET name = COALESCE(customers.name, excluded.name), email = COALESCE(customers.email, excluded.email), updated_at = excluded.updated_at")
         .bind(crypto.randomUUID(), input.customer.phone, input.customer.name, input.customer.email ?? null, now, now),
       db.prepare(`INSERT INTO orders (id, code, customer_id, channel, status, payment_method, payment_status, subtotal, discount, shipping_fee, total, coupon_code,
-          customer_name, customer_phone, customer_email, shipping_address, shipping_carrier, warehouse_id, invoice_info, customer_note, payment_expires_at, created_at, updated_at)
-        VALUES (?, ?, (SELECT id FROM customers WHERE phone = ?), ?, ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'store', ?, ?, ?, ?, ?, ?)`)
+          customer_name, customer_phone, customer_email, shipping_address, shipping_carrier, warehouse_id, invoice_info, customer_note, payment_expires_at, created_at, updated_at, idempotency_key)
+        VALUES (?, ?, (SELECT id FROM customers WHERE phone = ?), ?, ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'store', ?, ?, ?, ?, ?, ?, ?)`)
         .bind(orderId, code, input.customer.phone, channel, status, input.paymentMethod, cart.quote.subtotal, cart.quote.discount, cart.quote.shippingFee, cart.quote.total,
           cart._coupon?.code ?? null, input.customer.name, input.customer.phone, input.customer.email ?? null, addressJson, warehouseId,
-          input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now),
+          input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now, input.idempotencyKey ?? null),
       ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity)),
       db.prepare("INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, reason, created_at) VALUES (?, ?, NULL, ?, 'customer', 'Khách đặt hàng', ?)").bind(crypto.randomUUID(), orderId, status, now),
@@ -186,7 +233,6 @@ export async function createOrder(db: D1Database, input: CheckoutInput, channel:
     ];
     if (cart._coupon) {
       stmts.push(
-        db.prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ?').bind(cart._coupon.id),
         db.prepare('INSERT INTO coupon_redemptions (id, coupon_id, order_id, customer_phone, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), cart._coupon.id, orderId, input.customer.phone, cart.quote.discount, now),
       );
     }
@@ -196,6 +242,11 @@ export async function createOrder(db: D1Database, input: CheckoutInput, channel:
     } catch (e) {
       if (String(e).includes('orders.code') && attempt < 3) continue; // trùng mã đơn → thử mã khác
       await releaseReservations(db, orderId, now);
+      if (cart._coupon) await unclaimCoupon(db, cart._coupon.id);
+      if (String(e).includes('idempotency_key')) { // 2 yêu cầu cùng khoá chạy song song: trả về đơn của yêu cầu thắng
+        const won = await existingByKey(db, input.idempotencyKey, input.customer.phone);
+        if (won) return won;
+      }
       throw e;
     }
   }
@@ -255,7 +306,13 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
     .bind(to, now, to, now, to, reason ?? null, order.id, order.status).run();
   if (res.meta.changes !== 1) throw new ApiError(409, 'order_changed', 'Đơn hàng vừa được cập nhật, vui lòng tải lại');
   const stmts = [db.prepare('INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), order.id, order.status, to, actor.type, actor.id ?? null, reason ?? null, now)];
-  if (to === 'cancelled') stmts.push(db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id));
+  if (to === 'cancelled') {
+    stmts.push(
+      db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),
+      db.prepare('UPDATE coupons SET used_count = MAX(used_count - 1, 0) WHERE id IN (SELECT coupon_id FROM coupon_redemptions WHERE order_id = ?)').bind(order.id),
+      db.prepare('DELETE FROM coupon_redemptions WHERE order_id = ?').bind(order.id),
+    );
+  }
   await db.batch(stmts);
   if (effect === 'release') await releaseReservations(db, order.id, now);
 }
@@ -264,6 +321,7 @@ export async function cancelOrderByCustomer(db: D1Database, code: string, phone:
   const o = await findOrder(db, code, phone);
   if (!o) throw notFound('Không tìm thấy đơn hàng');
   if (o.status !== 'pending_payment' && o.status !== 'pending_confirm') throw new ApiError(409, 'cannot_cancel', 'Đơn đã được xử lý, vui lòng gọi hotline để được hỗ trợ huỷ đơn');
+  if (o.payment_status !== 'unpaid') throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');
   await transitionOrder(db, o, 'cancelled', { type: 'customer' }, 'Khách huỷ đơn');
 }
 
@@ -275,5 +333,6 @@ export async function expirePendingOrders(db: D1Database, now = Date.now()): Pro
     try { await transitionOrder(db, o, 'cancelled', { type: 'system' }, 'Quá hạn thanh toán', now); n++; } catch (e) { console.error('expire failed', o.id, e); }
   }
   await db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(now).run();
+  await db.prepare('DELETE FROM idempotency_claims WHERE created_at < ?').bind(now - 86_400_000).run();
   return n;
 }

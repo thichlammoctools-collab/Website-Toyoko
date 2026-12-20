@@ -40,6 +40,8 @@ export const checkoutSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS),
   couponCode: z.string().trim().toUpperCase().max(50).optional(),
   note: z.string().max(500).optional(),
+  /** Khoá chống đặt trùng: trình duyệt tạo 1 lần cho mỗi lần thanh toán, gửi lại cùng khoá thì trả về đúng đơn đã tạo. */
+  idempotencyKey: z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
   invoice: z
     .object({ companyName: z.string().max(255), taxCode: z.string().regex(/^\d{10}(-\d{3})?$/, 'Mã số thuế không hợp lệ'), address: z.string().max(255), email: z.email().optional() })
     .optional(),

@@ -81,6 +81,7 @@
   if (form) {
     var items = cart().map(function (i) { return { variantId: i.variantId, quantity: i.quantity }; });
     var errBox = $('[data-checkout-error]');
+    var idemKey = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, '');
     var coupon = '';
     var showErr = function (m) { errBox.textContent = m; errBox.hidden = !m; };
     if (!items.length) { form.hidden = true; $('[data-checkout-empty]').hidden = false; }
@@ -103,6 +104,7 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var btn = $('[data-checkout-submit]');
+        if (btn.disabled) return;
         var f = form.elements;
         var email = f.email.value.trim();
         var body = {
@@ -110,7 +112,7 @@
           customer: { name: f.recipientName.value.trim(), phone: f.phone.value.trim(), email: email || undefined },
           shippingAddress: { recipientName: f.recipientName.value.trim(), phone: f.phone.value.trim(), provinceCode: f.provinceCode.value, ward: f.ward.value.trim(), street: f.street.value.trim() },
           paymentMethod: form.querySelector('[name=paymentMethod]:checked').value,
-          couponCode: coupon || undefined, note: f.note.value.trim() || undefined
+          couponCode: coupon || undefined, note: f.note.value.trim() || undefined, idempotencyKey: idemKey
         };
         btn.disabled = true; btn.textContent = 'Đang gửi đơn...'; showErr('');
         postJson('/orders', body).then(function (o) {

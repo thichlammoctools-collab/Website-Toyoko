@@ -142,3 +142,56 @@ describe('tra cứu, huỷ, hết hạn', () => {
     expect(last).toBe(429);
   });
 });
+
+describe('đặt đồng thời và bấm nhiều lần', () => {
+  const setup = () => env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, created_at, updated_at) VALUES ('po4','khoan-d','Máy khoan D (còn 1)','co',?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, allow_backorder, created_at, updated_at) VALUES ('vo4','po4','D1',700000,0,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES ('vo4','wo',1,0,?)").bind(now),
+    env.DB.prepare("INSERT OR IGNORE INTO coupons (id, code, kind, value, usage_limit, created_at) VALUES ('cp2','CHI1LAN','amount',20000,1,?)").bind(now),
+  ]);
+  const status = (r: Response) => r.status;
+
+  it('2 khách cùng đặt món cuối cùng: chỉ 1 người được, không bán lố', async () => {
+    await setup();
+    const rs = await Promise.all([1, 2, 3].map((i) => post('/orders', order({ items: [{ variantId: 'vo4', quantity: 1 }], customer: { name: 'Khách ' + i, phone: '09388959' + (30 + i) } }))));
+    expect(rs.map(status).sort()).toEqual([201, 409, 409]);
+    expect(await env.DB.prepare("SELECT reserved FROM inventory WHERE variant_id = 'vo4'").first()).toEqual({ reserved: 1 });
+  });
+
+  it('bấm đặt hàng nhiều lần (cùng khoá): chỉ tạo 1 đơn, giữ hàng 1 lần', async () => {
+    await setup();
+    const key = 'abc12345-key-' + now;
+    const body = order({ items: [{ variantId: 'vo2', quantity: 1 }], idempotencyKey: key });
+    const rs = await Promise.all([post('/orders', body), post('/orders', body), post('/orders', body)]);
+    expect(rs.map(status)).toEqual([201, 201, 201]);
+    const codes = new Set((await Promise.all(rs.map((r) => r.json()))).map((j) => (j as { data: { code: string } }).data.code));
+    expect(codes.size).toBe(1);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM orders WHERE idempotency_key = ?').bind(key).first()).toEqual({ n: 1 });
+    expect((await env.DB.prepare("SELECT reserved FROM inventory WHERE variant_id = 'vo2'").first<{ reserved: number }>())!.reserved).toBe(1);
+  });
+
+  it('mã giảm giá giới hạn lượt: đặt song song chỉ 1 đơn dùng được; huỷ đơn thì trả lại lượt', async () => {
+    await setup();
+    const mk = (i: number) => post('/orders', order({ couponCode: 'CHI1LAN', customer: { name: 'Khách ' + i, phone: '09388959' + (50 + i) } }));
+    const rs = await Promise.all([mk(1), mk(2)]);
+    expect(rs.map(status).sort()).toEqual([201, 422]);
+    expect(await env.DB.prepare("SELECT used_count FROM coupons WHERE id = 'cp2'").first()).toEqual({ used_count: 1 });
+    const ok = rs.find((r) => r.status === 201)!;
+    const { data } = (await ok.json()) as { data: { code: string; phone: string } };
+    await cancelOrderByCustomer(env.DB, data.code, data.phone);
+    expect(await env.DB.prepare("SELECT used_count FROM coupons WHERE id = 'cp2'").first()).toEqual({ used_count: 0 });
+  });
+
+  it('huỷ đơn 2 lần/đồng thời: chỉ trả hàng giữ 1 lần; đơn đã thanh toán không tự huỷ được', async () => {
+    await setup();
+    const { data } = (await (await post('/orders', order({ items: [{ variantId: 'vo2', quantity: 1 }] }))).json()) as { data: { code: string } };
+    const before = (await env.DB.prepare("SELECT reserved FROM inventory WHERE variant_id = 'vo2'").first<{ reserved: number }>())!.reserved;
+    const rs = await Promise.allSettled([cancelOrderByCustomer(env.DB, data.code, '0938895934'), cancelOrderByCustomer(env.DB, data.code, '0938895934')]);
+    expect(rs.filter((r) => r.status === 'fulfilled').length).toBe(1);
+    expect((await env.DB.prepare("SELECT reserved FROM inventory WHERE variant_id = 'vo2'").first<{ reserved: number }>())!.reserved).toBe(before - 1);
+    const p = (await (await post('/orders', order({ items: [{ variantId: 'vo1', quantity: 1 }] }))).json()) as { data: { code: string } };
+    await env.DB.prepare("UPDATE orders SET payment_status = 'paid' WHERE code = ?").bind(p.data.code).run();
+    expect((await post(`/orders/${p.data.code}/cancel`, { phone: '0938895934' })).status).toBe(409);
+  });
+});
