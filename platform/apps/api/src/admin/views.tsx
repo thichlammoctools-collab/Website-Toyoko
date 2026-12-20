@@ -31,7 +31,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=5" />
+        <link rel="stylesheet" href="/assets/admin.css?v=6" />
         <script src="/assets/pwa.js?v=1" defer></script>
         <script src="/assets/admin.js?v=1" defer></script>
       </head>
