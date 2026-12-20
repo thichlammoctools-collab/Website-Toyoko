@@ -1,9 +1,11 @@
 import type { Env } from '../env';
 
 export interface Outgoing { channel: 'email' | 'telegram'; recipient: string; subject: string; body: string }
-type Cfg = Pick<Env, 'RESEND_API_KEY' | 'MAIL_FROM' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID' | 'ADMIN_NOTIFY_EMAIL'>;
+/** Cloudflare Email Sending (binding send_email). Tự khai báo phần cần dùng để không phụ thuộc phiên bản kiểu. */
+export interface EmailBinding { send(m: { from: string | { email: string; name: string }; to: string | string[]; subject: string; text?: string; html?: string }): Promise<{ messageId: string }> }
+type Cfg = Pick<Env, 'EMAIL' | 'MAIL_FROM' | 'MAIL_FROM_NAME' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID' | 'ADMIN_NOTIFY_EMAIL'>;
 
-export const emailEnabled = (e: Cfg) => !!(e.RESEND_API_KEY && e.MAIL_FROM);
+export const emailEnabled = (e: Cfg) => !!(e.EMAIL && e.MAIL_FROM);
 export const telegramEnabled = (e: Cfg) => !!(e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID);
 export const adminEmails = (e: Cfg) => (e.ADMIN_NOTIFY_EMAIL ?? '').split(',').map((s) => s.trim()).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
 
@@ -14,12 +16,7 @@ export async function sendOne(env: Cfg, n: Outgoing, f: typeof fetch = fetch): P
   if (n.channel === 'email') {
     if (!emailEnabled(env)) throw new Error('email_not_configured');
     const html = `<div style="font-family:sans-serif;white-space:pre-line">${esc(n.body)}</div>`;
-    const r = await f('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: env.MAIL_FROM, to: [n.recipient], subject: n.subject, text: n.body, html }),
-    });
-    if (!r.ok) throw new Error(`resend_${r.status}`);
+    await env.EMAIL!.send({ from: env.MAIL_FROM_NAME ? { email: env.MAIL_FROM!, name: env.MAIL_FROM_NAME } : env.MAIL_FROM!, to: n.recipient, subject: n.subject, text: n.body, html });
     return;
   }
   if (!telegramEnabled(env)) throw new Error('telegram_not_configured');

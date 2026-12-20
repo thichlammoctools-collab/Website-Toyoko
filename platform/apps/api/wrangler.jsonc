@@ -19,6 +19,7 @@
   "env": {
     "staging": {
       "name": "toyoko-api-staging",
+      "send_email": [{ "name": "EMAIL" }],
       "triggers": { "crons": ["* * * * *"] },
       "vars": { "APP_ENV": "staging", "ALLOWED_ORIGINS": "" },
       "d1_databases": [

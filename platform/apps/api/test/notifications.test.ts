@@ -5,7 +5,7 @@ import { dispatchDue, enqueueFromEvents } from '../src/data/notifications';
 import type { Env } from '../src/env';
 
 const now = Date.now();
-const cfg = { ...env, RESEND_API_KEY: 're_x', MAIL_FROM: 'shop@toyoko.vn', ADMIN_NOTIFY_EMAIL: 'chu@toyoko.vn', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' } as Env;
+const cfg = { ...env, EMAIL: { send: async (m: any) => { calls.push({ url: 'cf-email', body: { ...m, to: [m.to] } }); return { messageId: 'x' }; } }, MAIL_FROM: 'shop@toyoko.vn', ADMIN_NOTIFY_EMAIL: 'chu@toyoko.vn', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' } as Env;
 const address = { recipientName: 'A', phone: '0938895934', provinceCode: 'hcm' as const, ward: 'P10', street: '1 Bình Thới' };
 let n = 0;
 const mk = (email?: string) => createOrder(env.DB, { items: [{ variantId: 'vn1', quantity: 1 }], customer: { name: 'Khách', phone: '09388959' + (10 + ++n), email }, shippingAddress: address, shippingOption: { carrier: 'store' }, paymentMethod: 'cod' });
@@ -32,7 +32,7 @@ describe('thông báo đơn hàng', () => {
     calls.length = 0;
     const r = await dispatchDue(env.DB, cfg, Date.now(), fakeFetch());
     expect(r.failed).toBe(0);
-    const mails = calls.filter((c) => c.url.includes('resend')).map((c) => c.body);
+    const mails = calls.filter((c) => c.url === 'cf-email').map((c) => c.body);
     const toCustomer = mails.find((m) => m.to[0] === 'khach@x.vn');
     expect(toCustomer.subject).toContain(o.code);
     expect(toCustomer.text).toContain('Máy khoan N1');
@@ -57,7 +57,7 @@ describe('thông báo đơn hàng', () => {
     await enqueueFromEvents(env.DB, cfg);
     calls.length = 0;
     await dispatchDue(env.DB, cfg, Date.now(), fakeFetch());
-    expect(calls.some((c) => c.url.includes('resend') && c.body.to[0] === 'doi@x.vn' && c.body.subject.includes('Đã xác nhận'))).toBe(true);
+    expect(calls.some((c) => c.url === 'cf-email' && c.body.to[0] === 'doi@x.vn' && c.body.subject.includes('Đã xác nhận'))).toBe(true);
     expect(calls.some((c) => c.url.includes('telegram') && c.body.text.includes('Chờ xác nhận → Đã xác nhận'))).toBe(true);
   });
   it('gửi lỗi thì thử lại sau, quá 5 lần thì đánh dấu thất bại', async () => {
