@@ -127,3 +127,16 @@ describe('ảnh sản phẩm', () => {
     await expect(addProductImage(env.DB, env.MEDIA, 'owner', pid, 'not-a-file', '')).rejects.toThrow();
   });
 });
+
+describe('nén WebP khi tải ảnh', () => {
+  const big = new Uint8Array(2000).fill(7);
+  const kind = { ext: 'png', type: 'image/png' };
+  const fake = (out: Uint8Array | Error) => ({ input: () => ({ transform: () => ({ output: async () => { if (out instanceof Error) throw out; return { response: () => new Response(out) }; } }) }) }) as unknown as ImagesBinding;
+  it('dùng bản WebP nhỏ hơn, giữ nguyên bản khi lỗi / không nhỏ hơn / không có dịch vụ', async () => {
+    const { toWebp } = await import('../src/data/admin-catalog');
+    expect((await toWebp(fake(new Uint8Array(300)), big, kind)).ext).toBe('webp');
+    expect((await toWebp(fake(new Error('x')), big, kind)).ext).toBe('png');
+    expect((await toWebp(fake(new Uint8Array(3000)), big, kind)).ext).toBe('png');
+    expect((await toWebp(undefined, big, kind)).ext).toBe('png');
+  });
+});

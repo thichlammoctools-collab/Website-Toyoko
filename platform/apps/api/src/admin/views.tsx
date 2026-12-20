@@ -33,6 +33,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=4" />
         <script src="/assets/pwa.js?v=1" defer></script>
+        <script src="/assets/admin.js?v=1" defer></script>
       </head>
       <body>
         <header class="ad-top">
@@ -428,9 +429,9 @@ export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminPro
           </div>
         ))}</div>
         {canEdit && (
-          <form method="post" action={`/quan-tri/san-pham/${p.id}/anh`} enctype="multipart/form-data">
+          <form method="post" action={`/quan-tri/san-pham/${p.id}/anh`} enctype="multipart/form-data" data-webp>
             <input type="hidden" name="_csrf" value={staff.csrf} />
-            <label>Thêm ảnh (PNG, JPG, WebP, tối đa 5 MB)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required /></label>
+            <label>Thêm ảnh (PNG, JPG, WebP; tự nén sang WebP)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required /></label>
             <label>Mô tả ảnh (tuỳ chọn)<input name="alt" maxlength={200} /></label>
             <button class="btn primary">Tải lên</button>
           </form>

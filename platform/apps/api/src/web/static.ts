@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import appCss from './assets/app.css';
 import adminCss from './assets/admin.css';
 import appJs from './assets/app.client.js';
+import adminJs from './assets/admin.client.js';
 import pwaJs from './assets/pwa.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
@@ -13,6 +14,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'app.css': { body: appCss, type: 'text/css; charset=utf-8' },
   'admin.css': { body: adminCss, type: 'text/css; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
+  'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },

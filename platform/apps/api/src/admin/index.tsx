@@ -198,7 +198,7 @@ const imgRoute = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<s
     try { await fn(c, f); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent(ok)}`, 303); }
     catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, 422); throw e; }
   });
-imgRoute('/san-pham/:id/anh', 'Đã thêm ảnh', (c, f) => addProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, f.image, str(f.alt)));
+imgRoute('/san-pham/:id/anh', 'Đã thêm ảnh', (c, f) => addProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, f.image, str(f.alt), Date.now(), c.env.IMAGES));
 imgRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 imgRoute('/san-pham/:id/anh/:img/dau', 'Đã đặt làm ảnh đại diện', (c) => makeFirstImage(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 

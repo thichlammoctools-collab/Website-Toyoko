@@ -44,7 +44,7 @@ export function warrantyMonths(specs: { name: string; value: string }[], fallbac
   return /năm/i.test(m[2]!) ? Number(m[1]) * 12 : Number(m[1]);
 }
 
-const imageKey = (path: string) => 'products/' + path.split('/').pop();
+const imageKey = (path: string) => 'products/' + (path.split('/').pop() ?? '').replace(/\.[^.]+$/, '') + '.webp';
 
 /** Chọn bản giữ lại cho mỗi SKU: ưu tiên bản đang hiển thị, sau đó bản xuất hiện sau cùng. */
 export function dedupeBySku(products: LegacyProduct[]): { kept: LegacyProduct[]; replaced: { from: LegacyProduct; to: LegacyProduct }[] } {
