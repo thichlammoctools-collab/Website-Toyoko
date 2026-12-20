@@ -151,7 +151,7 @@ web.get('/san-pham/:slug', async (c) => {
   ];
   const sku = c.req.query('sku');
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
-  const inStock = p.variants.some((x) => x.available > 0 || x.allow_backorder === 1);
+  const inStock = v ? (v.available > 0 || v.allow_backorder === 1) : false;
   return render(c, {
     title: buildProductTitle(p),
     description: buildProductDescription(p),
