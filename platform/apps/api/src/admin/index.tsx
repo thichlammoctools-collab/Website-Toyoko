@@ -8,8 +8,14 @@ import { safeEqual } from '../lib/payos';
 import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { completeRefund } from '../data/payments';
+import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
+import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { LoginPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
+import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra';
+import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
+import { emailEnabled, telegramEnabled } from '../lib/notify';
+import { NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -66,12 +72,15 @@ admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
 });
 
 const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
-  c.html(<OrderDetailPage staff={c.get('staff')} d={await getOrderDetail(c.env.DB, c.req.param('code')!)} flash={flash} />, status);
+  {
+    const d = await getOrderDetail(c.env.DB, c.req.param('code')!);
+    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} />, status);
+  };
 
 admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
 
-const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<void>) =>
-  admin.post(`/don-hang/:code/${name}`, requireStaff('orders.write'), async (c) => {
+const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm = 'orders.write') =>
+  admin.post(`/don-hang/:code/${name}`, requireStaff(perm), async (c) => {
     const code = c.req.param('code');
     try {
       await fn(c, code, c.get('staff').id);
@@ -82,10 +91,23 @@ const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, st
     }
   });
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
-act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id));
+act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write');
 act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
 act('huy', 'Đã huỷ đơn', async (c, code, id) => staffCancel(c.env.DB, code, id, String((await c.req.parseBody()).reason ?? '')));
 act('ghi-chu', 'Đã thêm ghi chú', async (c, code, id) => addNote(c.env.DB, code, id, String((await c.req.parseBody()).body ?? '')));
+
+const ship = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>) => act(name, ok, fn, 'shipments.write');
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined; };
+ship('van-chuyen', 'Đã tạo vận đơn và chuyển đơn cho bên giao hàng', async (c, code, id) => {
+  const f = await c.req.parseBody();
+  const carrier = f.carrier === 'ghn' ? 'ghn' : 'store';
+  await createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined }, { type: 'staff', id });
+});
+ship('dang-giao', 'Đã chuyển sang đang giao', (c, code, id) => markShipping(c.env.DB, code, { type: 'staff', id }));
+ship('da-giao', 'Đã ghi nhận giao thành công', (c, code, id) => markDelivered(c.env.DB, code, { type: 'staff', id }));
+ship('hoan-hang', 'Đã chuyển sang hoàn hàng', (c, code, id) => markReturning(c.env.DB, code, { type: 'staff', id }));
+ship('da-nhan-hoan', 'Đã nhận lại hàng hoàn, kho được cộng lại', (c, code, id) => markReturned(c.env.DB, code, { type: 'staff', id }));
+ship('hoan-tat', 'Đơn đã hoàn tất', (c, code, id) => markCompleted(c.env.DB, code, { type: 'staff', id }));
 
 // ── Hoàn tiền ──
 const refunds = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
@@ -131,3 +153,74 @@ admin.get('/phan-quyen', requireStaff(OWNER), (c) => rolesPage(c, flashOf(c)));
 run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen', 'Đã tạo vai trò', (c, f) => createRole(c.env.DB, c.get('staff').id, str(f.name), strs(f.perm)));
 run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen/:id', 'Đã lưu vai trò', (c, f) => updateRole(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.name), strs(f.perm)));
 run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen/:id/xoa', 'Đã xoá vai trò', (c) => deleteRole(c.env.DB, c.get('staff').id, c.req.param('id')!));
+
+// ── Sản phẩm, tồn kho, mã giảm giá ──
+const pageNo = (c: Context<AppEnv>) => Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
+const qOf = (c: Context<AppEnv>) => (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
+type Flash = { ok?: string; err?: string };
+
+admin.get('/san-pham', requireStaff('products.read'), async (c) => {
+  const q = qOf(c); const page = pageNo(c);
+  return c.html(<ProductsPage staff={c.get('staff')} {...(await listProducts(c.env.DB, { q, page }))} page={page} q={q} />);
+});
+const productPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} flash={flash} />, status);
+admin.get('/san-pham/:id', requireStaff('products.read'), (c) => productPage(c, flashOf(c)));
+admin.post('/san-pham/:id', requireStaff('products.write'), async (c) => {
+  try { await updateProduct(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody()); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent('Đã lưu sản phẩm')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, 422); throw e; }
+});
+
+const stockPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const q = qOf(c); const page = pageNo(c);
+  return c.html(<StockPage staff={c.get('staff')} {...(await listStock(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+};
+admin.get('/ton-kho', requireStaff('inventory.read'), (c) => stockPage(c, flashOf(c)));
+admin.get('/ton-kho/:id', requireStaff('inventory.read'), async (c) => c.html(<StockHistoryPage staff={c.get('staff')} h={await stockHistory(c.env.DB, c.req.param('id')!)} />));
+const stockAct = (path: string, ok: string, fn: (c: Context<AppEnv>, qty: number) => Promise<void>) =>
+  admin.post(path, requireStaff('inventory.write'), async (c) => {
+    const qty = Number(String((await c.req.parseBody()).qty ?? '').trim());
+    try { await fn(c, qty); return c.redirect(`/quan-tri/ton-kho?ok=${encodeURIComponent(ok)}`, 303); }
+    catch (e) { if (e instanceof ApiError) return stockPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+  });
+stockAct('/ton-kho/:id/nhap', 'Đã nhập kho', (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
+stockAct('/ton-kho/:id/kiem-ke', 'Đã cập nhật tồn kho theo số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
+
+const couponsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<CouponsPage staff={c.get('staff')} rows={await listCoupons(c.env.DB)} flash={flash} />, status);
+admin.get('/ma-giam-gia', requireStaff('coupons.write'), (c) => couponsPage(c, flashOf(c)));
+admin.post('/ma-giam-gia', requireStaff('coupons.write'), async (c) => {
+  try { await createCoupon(c.env.DB, c.get('staff').id, await c.req.parseBody()); return c.redirect(`/quan-tri/ma-giam-gia?ok=${encodeURIComponent('Đã tạo mã giảm giá')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+for (const [name, active, ok] of [['tat', false, 'Đã tắt mã'], ['bat', true, 'Đã bật mã']] as const) {
+  admin.post(`/ma-giam-gia/:id/${name}`, requireStaff('coupons.write'), async (c) => {
+    try { await setCouponActive(c.env.DB, c.get('staff').id, c.req.param('id')!, active); return c.redirect(`/quan-tri/ma-giam-gia?ok=${encodeURIComponent(ok)}`, 303); }
+    catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, 422); throw e; }
+  });
+}
+
+// ── Nhật ký và bảo hành ──
+admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
+  const q = qOf(c); const page = pageNo(c);
+  return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, { q, page }))} page={page} q={q} />);
+});
+const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const q = qOf(c); const page = pageNo(c);
+  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+};
+admin.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
+admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
+  try {
+    const r = await activateWarranty(c.env.DB, c.get('staff').id, await c.req.parseBody());
+    return c.redirect(`/quan-tri/bao-hanh?ok=${encodeURIComponent('Đã kích hoạt bảo hành, mã ' + r.code)}`, 303);
+  } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+
+const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
+  c.html(<NotifyPage staff={c.get('staff')} emails={await getNotifyEmails(c.env.DB)} rows={await recentNotifications(c.env.DB)} channels={{ email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }} flash={flash} />, status);
+admin.get('/thong-bao', requireStaff(OWNER), (c) => notifyPage(c, flashOf(c)));
+admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
+  try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return notifyPage(c, { err: e.message }, 422); throw e; }
+});

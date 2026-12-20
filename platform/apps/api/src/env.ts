@@ -10,6 +10,17 @@ export interface Env {
   PAYOS_CHECKSUM_KEY?: string;
   /** Mã dùng một lần để tạo tài khoản chủ cửa hàng đầu tiên (chỉ có tác dụng khi chưa có nhân viên nào). */
   ADMIN_SETUP_TOKEN?: string;
+  /** GHN (Worker secrets). Thiếu một trong ba thì không dùng được hãng GHN. */
+  GHN_TOKEN?: string;
+  GHN_SHOP_ID?: string;
+  GHN_WEBHOOK_KEY?: string;
+  /** Thông báo đơn hàng: email qua Cloudflare Email Sending (khách + quản trị) và Telegram (quản trị). Thiếu thì không gửi. */
+  EMAIL?: import('./lib/notify').EmailBinding;
+  MAIL_FROM?: string;
+  MAIL_FROM_NAME?: string;
+  ADMIN_NOTIFY_EMAIL?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
 }
 
 export type AppEnv = { Bindings: Env };

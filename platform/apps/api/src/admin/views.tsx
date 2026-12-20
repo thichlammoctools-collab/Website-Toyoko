@@ -4,13 +4,16 @@ import type { Staff } from './auth';
 import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
+import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
+import type { NotifRow } from '../data/notifications';
+import type { AuditRow, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -28,6 +31,12 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
               <nav>
                 <a href="/quan-tri/don-hang" class={nav === 'orders' ? 'on' : ''}>Đơn hàng</a>
                 <a href="/quan-tri/hoan-tien" class={nav === 'refunds' ? 'on' : ''}>Hoàn tiền</a>
+                {can(staff, 'products.read') && <a href="/quan-tri/san-pham" class={nav === 'products' ? 'on' : ''}>Sản phẩm</a>}
+                {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
+                {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
+                {can(staff, 'warranty.read') && <a href="/quan-tri/bao-hanh" class={nav === 'warranty' ? 'on' : ''}>Bảo hành</a>}
+                {can(staff, '*') && <a href="/quan-tri/thong-bao" class={nav === 'notify' ? 'on' : ''}>Thông báo</a>}
+                {can(staff, '*') && <a href="/quan-tri/nhat-ky" class={nav === 'audit' ? 'on' : ''}>Nhật ký</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhan-vien" class={nav === 'staff' ? 'on' : ''}>Nhân viên</a>}
                 {can(staff, '*') && <a href="/quan-tri/phan-quyen" class={nav === 'roles' ? 'on' : ''}>Phân quyền</a>}
               </nav>
@@ -120,11 +129,15 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
 
 type Detail = Awaited<ReturnType<typeof import('../data/admin-orders').getOrderDetail>>;
 
-export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; flash?: { ok?: string; err?: string } }) {
+type Shipment = Awaited<ReturnType<typeof import('../data/shipments').getShipments>>;
+const CARRIER: Record<string, string> = { store: 'Tự giao / thủ công', ghn: 'GHN' };
+
+export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; flash?: { ok?: string; err?: string } }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const act = (name: string) => `/quan-tri/don-hang/${o.code}/${name}`;
   const w = can(staff, 'orders.write');
+  const sw = can(staff, 'shipments.write');
   return (
     <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav="orders">
       <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
@@ -159,7 +172,6 @@ export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; 
           <h2>Xử lý đơn</h2>
           <div class="actions">
             {status === 'pending_confirm' && <form method="post" action={act('xac-nhan')} class="inline">{csrf}<button class="btn primary">Xác nhận đơn</button></form>}
-            {status === 'confirmed' && <form method="post" action={act('dong-goi')} class="inline">{csrf}<button class="btn primary">Bắt đầu đóng gói</button></form>}
             {status === 'pending_payment' && o.payment_method === 'bank_transfer' && <form method="post" action={act('da-nhan-tien')} class="inline">{csrf}<button class="btn primary">Đã nhận tiền chuyển khoản</button></form>}
             {['pending_payment', 'pending_confirm', 'confirmed', 'packing'].includes(status) && (
               <form method="post" action={act('huy')} class="inline">{csrf}<input name="reason" placeholder="Lý do huỷ đơn" required minlength={3} /><button class="btn danger">Huỷ đơn</button></form>
@@ -167,6 +179,31 @@ export function OrderDetailPage({ staff, d, flash }: { staff: Staff; d: Detail; 
             {['handed_over', 'shipping', 'delivered', 'completed', 'returning', 'returned', 'cancelled'].includes(status) && <span class="muted">Không còn thao tác thủ công ở trạng thái này.</span>}
           </div>
           {o.payment_status === 'paid' && <p class="muted">Huỷ đơn đã thanh toán sẽ tự tạo yêu cầu hoàn tiền.</p>}
+        </section>
+      )}
+      {(shipments.length > 0 || (sw && ['confirmed', 'packing', 'handed_over', 'shipping', 'delivered', 'returning'].includes(status))) && (
+        <section class="ad-card">
+          <h2>Giao hàng</h2>
+          {shipments.map((s) => <p>{CARRIER[s.carrier] ?? s.carrier}{s.tracking_code ? ` · mã ${s.tracking_code}` : ''} · {s.status}{s.fee ? ` · phí ${formatVnd(s.fee)}` : ''}{s.cod_amount ? ` · thu hộ ${formatVnd(s.cod_amount)}` : ''}</p>)}
+          {sw && status === 'confirmed' && <form method="post" action={act('dong-goi')} class="inline">{csrf}<button class="btn primary">Bắt đầu đóng gói</button></form>}
+          {sw && status === 'packing' && (
+            <form method="post" action={act('van-chuyen')} class="stack">{csrf}
+              <label>Bên giao hàng<select name="carrier"><option value="store">Tự giao / nhập mã vận đơn tay</option>{ghnEnabled && <option value="ghn">GHN (tạo vận đơn tự động)</option>}</select></label>
+              <label>Mã vận đơn (nếu có, bỏ trống với GHN)<input name="trackingCode" maxlength={60} /></label>
+              <label>Khối lượng (gram)<input name="weightG" type="number" min="100" max="50000" value="1000" /></label>
+              {ghnEnabled && <><label>Mã quận/huyện GHN (chỉ cần khi hệ thống không tự nhận ra)<input name="ghnDistrictId" type="number" /></label><label>Mã phường/xã GHN (như trên)<input name="ghnWardCode" /></label></>}
+              <button class="btn primary">Giao cho hãng vận chuyển (trừ kho)</button>
+            </form>
+          )}
+          {sw && (
+            <div class="actions">
+              {status === 'handed_over' && <form method="post" action={act('dang-giao')} class="inline">{csrf}<button class="btn">Đang giao</button></form>}
+              {(status === 'handed_over' || status === 'shipping') && <form method="post" action={act('da-giao')} class="inline">{csrf}<button class="btn primary">Giao thành công</button></form>}
+              {(status === 'handed_over' || status === 'shipping') && <form method="post" action={act('hoan-hang')} class="inline">{csrf}<button class="btn danger">Giao thất bại / hoàn hàng</button></form>}
+              {status === 'returning' && <form method="post" action={act('da-nhan-hoan')} class="inline">{csrf}<button class="btn primary">Đã nhận lại hàng hoàn (nhập kho)</button></form>}
+              {status === 'delivered' && <form method="post" action={act('hoan-tat')} class="inline">{csrf}<button class="btn primary">Hoàn tất đơn</button></form>}
+            </div>
+          )}
         </section>
       )}
       <div class="grid2">
@@ -296,6 +333,220 @@ export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRo
           <button class="btn primary">Tạo vai trò</button>
         </form>
       </section>
+    </AdminLayout>
+  );
+}
+
+const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
+  <form class="ad-search" method="get" action={action}><input name="q" value={q ?? ''} placeholder={placeholder} /><button class="btn">Tìm</button></form>
+);
+const Pager = ({ base, q, page, pages }: { base: string; q?: string; page: number; pages: number }) => {
+  if (pages <= 1) return <></>;
+  const href = (p: number) => `${base}?${new URLSearchParams({ ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
+  return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
+};
+const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
+
+export function ProductsPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: { id: string; name: string; slug: string; status: string; price: number | null; skus: string | null }[]; total: number; page: number; pages: number; q?: string }) {
+  return (
+    <AdminLayout title="Sản phẩm" staff={staff} nav="products">
+      <h1>Sản phẩm <small>({total})</small></h1>
+      <Search action="/quan-tri/san-pham" q={q} placeholder="Tìm tên, mã SKU" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Sản phẩm</th><th>SKU</th><th class="num">Giá</th><th>Trạng thái</th></tr></thead>
+        <tbody>{rows.map((r) => <tr><td><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td class="muted">{r.skus}</td><td class="num">{r.price ? formatVnd(r.price) : 'Liên hệ'}</td><td>{STATUS_VI[r.status] ?? r.status}</td></tr>)}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/san-pham" q={q} page={page} pages={pages} />
+    </AdminLayout>
+  );
+}
+
+export function ProductEditPage({ staff, p, flash }: { staff: Staff; p: AdminProduct; flash?: Flash }) {
+  const canEdit = can(staff, 'products.write');
+  return (
+    <AdminLayout title={p.name} staff={staff} nav="products">
+      <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a> · <a href={`/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></p>
+      <FlashMsg f={flash} />
+      <form method="post" action={`/quan-tri/san-pham/${p.id}`} class="ad-card">
+        <input type="hidden" name="_csrf" value={staff.csrf} />
+        <h1>Sửa sản phẩm</h1>
+        <label>Tên sản phẩm<input name="name" value={p.name} required minlength={3} maxlength={200} disabled={!canEdit} /></label>
+        <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500} disabled={!canEdit}>{p.short_description ?? ''}</textarea></label>
+        <label>Trạng thái<select name="status" disabled={!canEdit}>{Object.entries(STATUS_VI).map(([k, v]) => <option value={k} selected={k === p.status}>{v}</option>)}</select></label>
+        <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={p.warranty_months} disabled={!canEdit} /></label>
+        <label class="radio"><input type="checkbox" name="is_featured" checked={!!p.is_featured} disabled={!canEdit} /> Sản phẩm nổi bật</label>
+        <h2>Phiên bản và giá</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>SKU</th><th>Giá bán (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
+          <tbody>{p.variants.map((v) => (
+            <tr>
+              <td>{v.sku}</td>
+              <td><input name={`price_${v.id}`} inputmode="numeric" value={String(v.price_retail)} required disabled={!canEdit} /></td>
+              <td><input name={`compare_${v.id}`} inputmode="numeric" value={v.price_compare == null ? '' : String(v.price_compare)} disabled={!canEdit} /></td>
+              <td><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} disabled={!canEdit} /></td>
+              <td><input type="checkbox" name={`active_${v.id}`} checked={!!v.is_active} disabled={!canEdit} /></td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+        <p class="muted">Giá bằng 0 sẽ hiển thị "Liên hệ" và không đặt hàng được. Sản phẩm đã có tồn kho nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
+        {canEdit && <button class="btn primary">Lưu thay đổi</button>}
+      </form>
+    </AdminLayout>
+  );
+}
+
+export function StockPage({ staff, rows, warehouse, total, page, pages, q, flash }: { staff: Staff; rows: StockRow[]; warehouse: { name: string } | null | undefined; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+  const w = can(staff, 'inventory.write');
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  return (
+    <AdminLayout title="Tồn kho" staff={staff} nav="stock">
+      <h1>Tồn kho <small>({total} phiên bản · {warehouse?.name ?? 'chưa có kho'})</small></h1>
+      <FlashMsg f={flash} />
+      <p class="muted">"Chưa theo dõi" nghĩa là chưa nhập tồn: hệ thống không chặn bán và không trừ kho. Nhập số lượng để bắt đầu theo dõi.</p>
+      <Search action="/quan-tri/ton-kho" q={q} placeholder="Tìm tên, mã SKU" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Sản phẩm</th><th class="num">Tồn</th><th class="num">Đang giữ</th><th class="num">Có thể bán</th>{w && <th>Nhập thêm</th>}{w && <th>Kiểm kê</th>}<th></th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr>
+            <td>{r.name}<br /><span class="muted">{r.sku}{r.on_hand != null && r.allow_backorder ? ' · đang cho đặt khi hết hàng' : ''}</span></td>
+            <td class="num">{r.on_hand ?? <span class="muted">Chưa theo dõi</span>}</td>
+            <td class="num">{r.reserved ?? ''}</td>
+            <td class="num">{r.on_hand == null ? '' : r.on_hand - (r.reserved ?? 0)}</td>
+            {w && <td><form method="post" action={`/quan-tri/ton-kho/${r.variant_id}/nhap`} class="inline">{csrf}<input name="qty" type="number" min="1" max="100000" style="width:80px" required /><button class="btn sm">Nhập</button></form></td>}
+            {w && <td><form method="post" action={`/quan-tri/ton-kho/${r.variant_id}/kiem-ke`} class="inline">{csrf}<input name="qty" type="number" min="0" style="width:80px" required /><button class="btn sm">Đặt</button></form></td>}
+            <td><a href={`/quan-tri/ton-kho/${r.variant_id}`}>Lịch sử</a></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/ton-kho" q={q} page={page} pages={pages} />
+    </AdminLayout>
+  );
+}
+
+const REASON_VI: Record<string, string> = { receipt: 'Nhập kho', stocktake: 'Kiểm kê', order_reserve: 'Giữ hàng cho đơn', order_release: 'Trả hàng giữ', order_deduct: 'Xuất bán', order_restock: 'Nhận hàng hoàn', adjustment: 'Điều chỉnh', issue: 'Xuất kho' };
+export function StockHistoryPage({ staff, h }: { staff: Staff; h: { variant: { sku: string; name: string }; rows: { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null }[] } }) {
+  return (
+    <AdminLayout title="Lịch sử tồn kho" staff={staff} nav="stock">
+      <p><a href="/quan-tri/ton-kho">← Tồn kho</a></p>
+      <h1>{h.variant.name} <small>({h.variant.sku})</small></h1>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Nội dung</th><th class="num">Thay đổi tồn</th><th class="num">Thay đổi giữ</th><th>Người làm</th></tr></thead>
+        <tbody>{h.rows.map((r) => <tr><td>{fmtTime(r.created_at)}</td><td>{REASON_VI[r.reason] ?? r.reason}</td><td class="num">{r.delta_on_hand || ''}</td><td class="num">{r.delta_reserved || ''}</td><td>{r.staff_name ?? 'Hệ thống'}</td></tr>)}</tbody>
+      </table></div>
+    </AdminLayout>
+  );
+}
+
+const KIND_VI: Record<string, string> = { percent: 'Giảm %', amount: 'Giảm tiền', free_shipping: 'Miễn phí ship' };
+export function CouponsPage({ staff, rows, flash }: { staff: Staff; rows: CouponRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const day = (ms: number | null) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 10) : '');
+  return (
+    <AdminLayout title="Mã giảm giá" staff={staff} nav="coupons">
+      <h1>Mã giảm giá</h1>
+      <FlashMsg f={flash} />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã</th><th>Loại</th><th>Điều kiện</th><th>Đã dùng</th><th>Hiệu lực</th><th></th></tr></thead>
+        <tbody>{rows.map((c) => (
+          <tr class={c.is_active ? '' : 'off'}>
+            <td><strong>{c.code}</strong></td>
+            <td>{KIND_VI[c.kind]}{c.kind === 'percent' ? ` ${c.value}%${c.max_discount ? ` (tối đa ${formatVnd(c.max_discount)})` : ''}` : c.kind === 'amount' ? ` ${formatVnd(c.value)}` : ''}</td>
+            <td>{c.min_subtotal ? `Đơn từ ${formatVnd(c.min_subtotal)}` : 'Không tối thiểu'}{c.per_customer_limit ? ` · ${c.per_customer_limit} lần/khách` : ''}</td>
+            <td>{c.used_count}{c.usage_limit ? `/${c.usage_limit}` : ''}</td>
+            <td>{day(c.starts_at) || '…'} → {day(c.ends_at) || '…'}</td>
+            <td><form method="post" action={`/quan-tri/ma-giam-gia/${c.id}/${c.is_active ? 'tat' : 'bat'}`} class="inline">{csrf}<button class={c.is_active ? 'btn sm danger' : 'btn sm'}>{c.is_active ? 'Tắt' : 'Bật'}</button></form></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <section class="ad-card">
+        <h2>Tạo mã mới</h2>
+        <form method="post" action="/quan-tri/ma-giam-gia" class="stack">{csrf}
+          <label>Mã (chữ, số, gạch)<input name="code" required pattern="[A-Za-z0-9_\-]{3,30}" /></label>
+          <label>Loại<select name="kind"><option value="percent">Giảm theo %</option><option value="amount">Giảm số tiền</option><option value="free_shipping">Miễn phí vận chuyển</option></select></label>
+          <label>Giá trị (% hoặc số tiền; bỏ trống nếu miễn phí ship)<input name="value" inputmode="numeric" /></label>
+          <label>Giảm tối đa (chỉ với giảm %)<input name="max_discount" inputmode="numeric" /></label>
+          <label>Đơn tối thiểu (đ)<input name="min_subtotal" inputmode="numeric" /></label>
+          <label>Tổng số lượt dùng (bỏ trống nếu không giới hạn)<input name="usage_limit" inputmode="numeric" /></label>
+          <label>Số lần mỗi khách được dùng<input name="per_customer_limit" inputmode="numeric" /></label>
+          <label>Từ ngày<input name="starts" type="date" /></label>
+          <label>Đến hết ngày<input name="ends" type="date" /></label>
+          <button class="btn primary">Tạo mã</button>
+        </form>
+      </section>
+    </AdminLayout>
+  );
+}
+
+export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: AuditRow[]; total: number; page: number; pages: number; q?: string }) {
+  return (
+    <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
+      <h1>Nhật ký thao tác <small>({total})</small></h1>
+      <Search action="/quan-tri/nhat-ky" q={q} placeholder="Tìm theo thao tác, người làm, mã..." />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr><td>{fmtTime(r.created_at)}</td><td>{r.staff_name ?? '—'}</td><td>{r.action}</td><td>{r.entity_type} {r.entity_id ? String(r.entity_id).slice(0, 12) : ''}</td>
+            <td><details><summary>Xem</summary><pre style="white-space:pre-wrap;max-width:360px;font-size:12px">{(r.before_json ? 'Trước: ' + r.before_json + '\n' : '') + (r.after_json ? 'Sau: ' + r.after_json : '')}</pre></details></td></tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/nhat-ky" page={page} pages={pages} q={q} />
+    </AdminLayout>
+  );
+}
+
+export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const now = Date.now();
+  return (
+    <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
+      <h1>Bảo hành điện tử <small>({total})</small></h1>
+      <FlashMsg f={flash} />
+      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
+        <tbody>{rows.map((w) => (
+          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
+      {can(staff, 'warranty.write') && (
+        <section class="ad-card">
+          <h2>Kích hoạt bảo hành</h2>
+          <form method="post" action="/quan-tri/bao-hanh" class="stack">{csrf}
+            <label>Số serial<input name="serial" required /></label>
+            <label>Mã SKU sản phẩm<input name="sku" required /></label>
+            <label>Số điện thoại khách<input name="phone" inputmode="tel" required /></label>
+            <label>Nguồn<select name="source"><option value="store">Mua tại cửa hàng</option><option value="dealer">Đại lý</option><option value="online">Online</option></select></label>
+            <button class="btn">Kích hoạt</button>
+          </form>
+        </section>
+      )}
+    </AdminLayout>
+  );
+}
+
+export function NotifyPage({ staff, emails, rows, channels, flash }: { staff: Staff; emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const ST: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };
+  return (
+    <AdminLayout title="Thông báo" staff={staff} nav="notify">
+      <h1>Thông báo đơn hàng</h1>
+      <FlashMsg f={flash} />
+      <p>Email gửi cho khách: {channels.email ? 'đang bật' : 'chưa bật (chưa cấu hình Cloudflare Email Sending)'}. Telegram cho admin: {channels.telegram ? 'đang bật' : 'chưa bật'}.</p>
+      <section class="ad-card">
+        <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
+        <form method="post" action="/quan-tri/thong-bao" class="stack">{csrf}
+          <label>Các email (cách nhau bằng dấu phẩy hoặc xuống dòng)<textarea name="emails" rows={3}>{emails.join(', ')}</textarea></label>
+          <button class="btn">Lưu</button>
+        </form>
+      </section>
+      <h2>30 thông báo gần nhất</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td>{ST[r.status]}{r.last_error ? ` (${r.last_error})` : ''}</td></tr>
+        ))}</tbody>
+      </table></div>
     </AdminLayout>
   );
 }

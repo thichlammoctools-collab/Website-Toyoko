@@ -1,0 +1,75 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { env, exports } from 'cloudflare:workers';
+import { createFirstOwner, login } from '../src/admin/auth';
+import { hashPassword } from '../src/lib/password';
+import { activateWarranty } from '../src/data/admin-extra';
+
+const now = Date.now();
+const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
+let ownerCk = ''; let salesCk = ''; let whCk = '';
+const sess = async (e: string, p: string, ip: string) => `qp_admin=${await login(env.DB, e, p, ip, 't')}`;
+async function post(path: string, ck: string, fields: Record<string, string>) {
+  const html = await (await call('/quan-tri/don-hang', { headers: { cookie: ck } })).text();
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(html)![1]!;
+  return call(path, { method: 'POST', headers: { cookie: ck, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf, ...fields }).toString() });
+}
+
+beforeAll(async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO categories (id, slug, name, created_at, updated_at) VALUES ('cd','khoan-d','Khoan',?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pd1','khoan-d1','Máy khoan D1','cd',12,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pd2','khoan-d2','Phụ kiện D2','cd',0,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, created_at, updated_at) VALUES ('vd1','pd1','D1',100000,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, created_at, updated_at) VALUES ('vd2','pd2','D2',100000,?,?)").bind(now, now),
+  ]);
+  await createFirstOwner(env.DB, { email: 'chu@toyoko.vn', name: 'Chủ', password: 'mat-khau-dai-123' });
+  const h = await hashPassword('mat-khau-kho-456');
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES ('x1','ban@toyoko.vn','Bán',?,'role_sales',?,?)").bind(h, now, now),
+    env.DB.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES ('x2','kho@toyoko.vn','Kho',?,'role_warehouse',?,?)").bind(h, now, now),
+  ]);
+  ownerCk = await sess('chu@toyoko.vn', 'mat-khau-dai-123', '6.6.6.1');
+  salesCk = await sess('ban@toyoko.vn', 'mat-khau-kho-456', '6.6.6.2');
+  whCk = await sess('kho@toyoko.vn', 'mat-khau-kho-456', '6.6.6.3');
+});
+
+describe('bảo hành điện tử', () => {
+  it('kích hoạt đặt hạn đúng theo tháng bảo hành và tra được bằng số điện thoại', async () => {
+    const r = await activateWarranty(env.DB, 'x1', { serial: 'sn-0001', sku: 'D1', phone: '0938 895 934', source: 'store' }, now);
+    expect(r.code).toMatch(/^BH[A-Z0-9]{6}$/);
+    expect(r.expires - now).toBeGreaterThan(364 * 86_400_000);
+    expect(r.expires - now).toBeLessThan(367 * 86_400_000);
+    const html = await (await call('/quan-tri/bao-hanh?q=0938895934', { headers: { cookie: salesCk } })).text();
+    expect(html).toContain(r.code);
+    expect(html).toContain('SN-0001');
+  });
+  it('từ chối serial trùng, sản phẩm không bảo hành, SKU lạ, số điện thoại sai', async () => {
+    await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-0001', sku: 'D1', phone: '0938895934' })).rejects.toMatchObject({ code: 'serial_taken' });
+    await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-0002', sku: 'D2', phone: '0938895934' })).rejects.toMatchObject({ code: 'no_warranty' });
+    await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-0003', sku: 'ZZ', phone: '0938895934' })).rejects.toMatchObject({ code: 'bad_sku' });
+    await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-0004', sku: 'D1', phone: '12345' })).rejects.toMatchObject({ code: 'bad_phone' });
+  });
+  it('qua web: bán hàng kích hoạt được, thủ kho thì không', async () => {
+    expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-0010', sku: 'D1', phone: '0912345678' })).status).toBe(303);
+    expect((await post('/quan-tri/bao-hanh', whCk, { serial: 'SN-0011', sku: 'D1', phone: '0912345678' })).status).toBe(403);
+    expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-0010', sku: 'D1', phone: '0912345678' })).status).toBe(409);
+  });
+});
+
+describe('nhật ký thao tác', () => {
+  it('chỉ chủ xem được và có ghi việc kích hoạt bảo hành', async () => {
+    expect((await call('/quan-tri/nhat-ky', { headers: { cookie: salesCk } })).status).toBe(403);
+    const html = await (await call('/quan-tri/nhat-ky?q=warranty', { headers: { cookie: ownerCk } })).text();
+    expect(html).toContain('warranty.activate');
+  });
+});
+
+describe('cài đặt thông báo', () => {
+  it('chỉ chủ lưu được email nhận; email sai bị từ chối', async () => {
+    expect((await post('/quan-tri/thong-bao', salesCk, { emails: 'a@x.vn' })).status).toBe(403);
+    expect((await post('/quan-tri/thong-bao', ownerCk, { emails: 'sai' })).status).toBe(422);
+    expect((await post('/quan-tri/thong-bao', ownerCk, { emails: 'a@x.vn, b@x.vn' })).status).toBe(303);
+    const html = await (await call('/quan-tri/thong-bao', { headers: { cookie: ownerCk } })).text();
+    expect(html).toContain('a@x.vn, b@x.vn');
+  });
+});

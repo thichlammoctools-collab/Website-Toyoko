@@ -1,0 +1,160 @@
+import { ApiError, notFound } from '../lib/errors';
+
+async function audit(db: D1Database, actor: string, action: string, type: string, id: string, before: unknown, after: unknown, now: number) {
+  await db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), actor, action, type, id, before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after), now).run();
+}
+const PAGE = 30;
+const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
+
+// ───────────── Sản phẩm ─────────────
+export interface AdminProduct { id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; variants: AdminVariant[] }
+export interface AdminVariant { id: string; sku: string; price_retail: number; price_compare: number | null; allow_backorder: number; is_active: number }
+
+export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
+  const like = likeOf(f.q);
+  const where = like ? 'WHERE p.name LIKE ?1 OR p.slug LIKE ?1 OR EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.sku LIKE ?1)' : '';
+  const args = like ? [like] : [];
+  const [rows, total] = await Promise.all([
+    db.prepare(`SELECT p.id, p.name, p.slug, p.status, (SELECT MIN(price_retail) FROM product_variants v WHERE v.product_id = p.id) AS price, (SELECT GROUP_CONCAT(sku, ', ') FROM product_variants v WHERE v.product_id = p.id) AS skus FROM products p ${where} ORDER BY p.updated_at DESC LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<{ id: string; name: string; slug: string; status: string; price: number | null; skus: string | null }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM products p ${where}`).bind(...args).first<{ n: number }>(),
+  ]);
+  return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+}
+
+export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
+  const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants'>>();
+  if (!p) throw notFound('Không tìm thấy sản phẩm');
+  const { results } = await db.prepare('SELECT id, sku, price_retail, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
+  return { ...p, variants: results };
+}
+
+const intIn = (v: unknown, min: number, max: number, label: string, optional = false): number | null => {
+  const s = String(v ?? '').trim().replace(/[.,\s]/g, '');
+  if (s === '' && optional) return null;
+  const n = Number(s);
+  if (!Number.isInteger(n) || n < min || n > max) throw new ApiError(422, 'bad_number', `${label} không hợp lệ`);
+  return n;
+};
+
+export async function updateProduct(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
+  const before = await getProductForEdit(db, id);
+  const name = String(f.name ?? '').trim();
+  if (name.length < 3 || name.length > 200) throw new ApiError(422, 'bad_name', 'Tên sản phẩm từ 3 đến 200 ký tự');
+  const status = String(f.status);
+  if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
+  const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành')!;
+  const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
+  const stmts: D1PreparedStatement[] = [
+    db.prepare('UPDATE products SET name = ?, status = ?, is_featured = ?, warranty_months = ?, short_description = ?, updated_at = ? WHERE id = ?').bind(name, status, f.is_featured ? 1 : 0, warranty, short, now, id),
+  ];
+  for (const v of before.variants) {
+    const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
+    const compare = intIn(f[`compare_${v.id}`], 0, 1_000_000_000, `Giá gạch của ${v.sku}`, true);
+    stmts.push(db.prepare('UPDATE product_variants SET price_retail = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(price, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
+  }
+  await db.batch(stmts);
+  const after = await getProductForEdit(db, id);
+  await audit(db, actor, 'product.update', 'product', id, before, after, now);
+}
+
+// ───────────── Tồn kho ─────────────
+export interface StockRow { variant_id: string; sku: string; name: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
+
+export async function listStock(db: D1Database, f: { q?: string; page: number }) {
+  const like = likeOf(f.q);
+  const where = like ? 'WHERE p.name LIKE ?1 OR v.sku LIKE ?1' : '';
+  const args = like ? [like] : [];
+  const wh = await defaultWarehouse(db);
+  const [rows, total] = await Promise.all([
+    db.prepare(`SELECT v.id AS variant_id, v.sku, p.name, i.on_hand, i.reserved, v.allow_backorder FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id AND i.warehouse_id = '${wh?.id ?? ''}' ${where} ORDER BY p.name, v.sku LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<StockRow>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM product_variants v JOIN products p ON p.id = v.product_id ${where}`).bind(...args).first<{ n: number }>(),
+  ]);
+  return { rows: rows.results, warehouse: wh, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+}
+
+export async function defaultWarehouse(db: D1Database) {
+  return db.prepare('SELECT id, name FROM warehouses WHERE is_active = 1 ORDER BY is_default DESC, created_at LIMIT 1').first<{ id: string; name: string }>();
+}
+
+const mv = (db: D1Database, variantId: string, wh: string, delta: number, reason: string, staffId: string, now: number) =>
+  db.prepare('INSERT INTO stock_movements (id, variant_id, warehouse_id, delta_on_hand, delta_reserved, reason, ref_type, staff_id, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)').bind(crypto.randomUUID(), variantId, wh, delta, reason, 'manual', staffId, now);
+
+/** Nhập thêm hàng vào kho (cộng dồn). Tạo dòng tồn kho nếu chưa có. */
+export async function receiveStock(db: D1Database, staffId: string, variantId: string, qty: number, now = Date.now()) {
+  if (!Number.isInteger(qty) || qty < 1 || qty > 100000) throw new ApiError(422, 'bad_qty', 'Số lượng nhập từ 1 đến 100.000');
+  const wh = await defaultWarehouse(db);
+  if (!wh) throw new ApiError(422, 'no_warehouse', 'Chưa có kho nào đang hoạt động');
+  if (!(await db.prepare('SELECT 1 AS x FROM product_variants WHERE id = ?').bind(variantId).first())) throw notFound('Không tìm thấy sản phẩm');
+  await db.batch([
+    db.prepare('INSERT INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES (?, ?, ?, 0, ?) ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET on_hand = on_hand + excluded.on_hand, updated_at = excluded.updated_at').bind(variantId, wh.id, qty, now),
+    mv(db, variantId, wh.id, qty, 'receipt', staffId, now),
+  ]);
+}
+
+/** Kiểm kê: đặt tồn thực bằng số đếm được. Chỉ ghi nếu tồn chưa bị ai đổi trong lúc đó. */
+export async function setStock(db: D1Database, staffId: string, variantId: string, counted: number, now = Date.now()) {
+  if (!Number.isInteger(counted) || counted < 0 || counted > 1_000_000) throw new ApiError(422, 'bad_qty', 'Số lượng kiểm kê không hợp lệ');
+  const wh = await defaultWarehouse(db);
+  if (!wh) throw new ApiError(422, 'no_warehouse', 'Chưa có kho nào đang hoạt động');
+  const cur = await db.prepare('SELECT on_hand FROM inventory WHERE variant_id = ? AND warehouse_id = ?').bind(variantId, wh.id).first<{ on_hand: number }>();
+  if (!cur) {
+    if (!(await db.prepare('SELECT 1 AS x FROM product_variants WHERE id = ?').bind(variantId).first())) throw notFound('Không tìm thấy sản phẩm');
+    await db.batch([
+      db.prepare('INSERT INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES (?, ?, ?, 0, ?)').bind(variantId, wh.id, counted, now),
+      mv(db, variantId, wh.id, counted, 'stocktake', staffId, now),
+    ]);
+    return;
+  }
+  const delta = counted - cur.on_hand;
+  if (delta === 0) return;
+  const r = await db.prepare('UPDATE inventory SET on_hand = ?, updated_at = ? WHERE variant_id = ? AND warehouse_id = ? AND on_hand = ?').bind(counted, now, variantId, wh.id, cur.on_hand).run();
+  if (r.meta.changes !== 1) throw new ApiError(409, 'stock_changed', 'Tồn kho vừa thay đổi (có đơn mới), vui lòng tải lại và kiểm kê lại');
+  await mv(db, variantId, wh.id, delta, 'stocktake', staffId, now).run();
+}
+
+export async function stockHistory(db: D1Database, variantId: string) {
+  const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<{ delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null }>();
+  const v = await db.prepare('SELECT v.sku, p.name FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?').bind(variantId).first<{ sku: string; name: string }>();
+  if (!v) throw notFound('Không tìm thấy sản phẩm');
+  return { variant: v, rows: results };
+}
+
+// ───────────── Mã giảm giá ─────────────
+export interface CouponRow { id: string; code: string; kind: string; value: number; max_discount: number | null; min_subtotal: number; usage_limit: number | null; per_customer_limit: number | null; used_count: number; starts_at: number | null; ends_at: number | null; is_active: number }
+
+export async function listCoupons(db: D1Database) {
+  const { results } = await db.prepare('SELECT id, code, kind, value, max_discount, min_subtotal, usage_limit, per_customer_limit, used_count, starts_at, ends_at, is_active FROM coupons ORDER BY created_at DESC LIMIT 200').all<CouponRow>();
+  return results;
+}
+
+const VN_OFFSET = 7 * 3600_000;
+const dayStart = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!) - VN_OFFSET : null; };
+
+export async function createCoupon(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now()) {
+  const code = String(f.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) throw new ApiError(422, 'bad_code', 'Mã gồm 3 đến 30 ký tự chữ, số, gạch');
+  const kind = String(f.kind);
+  if (!['percent', 'amount', 'free_shipping'].includes(kind)) throw new ApiError(422, 'bad_kind', 'Loại mã không hợp lệ');
+  const value = kind === 'free_shipping' ? 0 : intIn(f.value, 1, kind === 'percent' ? 100 : 100_000_000, 'Giá trị giảm')!;
+  const max = kind === 'percent' ? intIn(f.max_discount, 1, 100_000_000, 'Giảm tối đa', true) : null;
+  const min = intIn(f.min_subtotal, 0, 1_000_000_000, 'Đơn tối thiểu', true) ?? 0;
+  const limit = intIn(f.usage_limit, 1, 10_000_000, 'Số lượt dùng', true);
+  const per = intIn(f.per_customer_limit, 1, 1000, 'Lượt mỗi khách', true);
+  const start = f.starts ? dayStart(String(f.starts)) : null;
+  const endDay = f.ends ? dayStart(String(f.ends)) : null;
+  if ((f.starts && start == null) || (f.ends && endDay == null)) throw new ApiError(422, 'bad_date', 'Ngày không hợp lệ');
+  const ends = endDay == null ? null : endDay + 86_400_000 - 1; // hết ngày cuối cùng
+  if (start != null && ends != null && ends < start) throw new ApiError(422, 'bad_date', 'Ngày kết thúc phải sau ngày bắt đầu');
+  const id = crypto.randomUUID();
+  try {
+    await db.prepare('INSERT INTO coupons (id, code, kind, value, max_discount, min_subtotal, usage_limit, per_customer_limit, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, code, kind, value, max, min, limit, per, start, ends, now).run();
+  } catch (e) { if (String(e).includes('coupons.code')) throw new ApiError(409, 'code_taken', 'Mã này đã tồn tại'); throw e; }
+  await audit(db, actor, 'coupon.create', 'coupon', id, null, { code, kind, value, max, min, limit, per, start, ends }, now);
+}
+
+export async function setCouponActive(db: D1Database, actor: string, id: string, active: boolean, now = Date.now()) {
+  const r = await db.prepare('UPDATE coupons SET is_active = ? WHERE id = ?').bind(active ? 1 : 0, id).run();
+  if (r.meta.changes !== 1) throw notFound('Không tìm thấy mã giảm giá');
+  await audit(db, actor, active ? 'coupon.enable' : 'coupon.disable', 'coupon', id, null, { is_active: active ? 1 : 0 }, now);
+}

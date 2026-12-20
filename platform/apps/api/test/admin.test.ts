@@ -192,3 +192,21 @@ describe('quản trị: nhân viên và phân quyền', () => {
     expect(n).toBeGreaterThanOrEqual(8);
   });
 });
+
+describe('quản trị: giao hàng', () => {
+  it('đóng gói → giao cho hãng → giao thành công; nhân viên bán hàng không được thao tác kho/giao', async () => {
+    const o = await mk(20);
+    const base = `/quan-tri/don-hang/${o.code}`;
+    expect((await post(`${base}/xac-nhan`, cookie, { _csrf: csrf })).status).toBe(303);
+    const sc = await csrfOf(salesCookie);
+    expect((await post(`${base}/dong-goi`, salesCookie, { _csrf: sc })).status).toBe(403);
+    expect((await post(`${base}/dong-goi`, cookie, { _csrf: csrf })).status).toBe(303);
+    expect((await post(`${base}/van-chuyen`, salesCookie, { _csrf: sc, carrier: 'store' })).status).toBe(403);
+    expect((await post(`${base}/van-chuyen`, cookie, { _csrf: csrf, carrier: 'store', trackingCode: 'TAY123' })).status).toBe(303);
+    expect((await post(`${base}/van-chuyen`, cookie, { _csrf: csrf, carrier: 'store' })).status).toBe(409);
+    expect((await post(`${base}/da-giao`, cookie, { _csrf: csrf })).status).toBe(303);
+    const html = await (await call(base, { headers: { cookie } })).text();
+    expect(html).toContain('TAY123');
+    expect(html).toContain('Hoàn tất đơn');
+  });
+});
