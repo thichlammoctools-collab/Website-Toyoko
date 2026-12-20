@@ -164,7 +164,7 @@ export function sanitizeDescriptionHtml(raw: string): string {
     .replace(/<(script|style|iframe|object|embed|svg|math)\b[\s\S]*$/gi, '');
   let out = '';
   let last = 0;
-  const tagRe = /<[^>]*>/g;
+  const tagRe = /<\/?[a-zA-Z][^>]*>|<!--[\s\S]*?-->/g;
   for (const m of withoutDangerous.matchAll(tagRe)) {
     const idx = m.index!;
     out += withoutDangerous.slice(last, idx).replace(/</g, '&lt;');

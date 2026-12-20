@@ -129,14 +129,14 @@ describe('quản trị: sản phẩm', () => {
       name: 'Máy mài góc Đĩa 100mm',
       status: 'active',
       warranty_months: '12',
-      description_html: '<p onclick="evil()">Mô tả <b>an toàn</b></p><script>alert(1)</script><img src=x onerror=alert(2)>',
+      description_html: '<p onclick="evil()">Công suất < 1000W, áp lực > 5 bar <b>an toàn</b></p><script>alert(1)</script><img src=x onerror=alert(2)>',
       [`price_${v1!.id}`]: '890000',
       [`active_${v1!.id}`]: '1',
     })).status).toBe(303);
     const v2After = await env.DB.prepare('SELECT price_retail, is_active FROM product_variants WHERE id = ?').bind(v2!.id).first<{ price_retail: number; is_active: number }>();
     expect(v2After).toEqual({ price_retail: 1250000, is_active: 1 });
     const descAfter = await env.DB.prepare('SELECT description_html FROM products WHERE id = ?').bind(pid).first<{ description_html: string }>();
-    expect(descAfter!.description_html).toBe('<p>Mô tả <b>an toàn</b></p>');
+    expect(descAfter!.description_html).toBe('<p>Công suất &lt; 1000W, áp lực > 5 bar <b>an toàn</b></p>');
 
     expect((await post(`/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa`, ownerCk, {})).status).toBe(303);
 
