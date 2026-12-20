@@ -1,4 +1,6 @@
 import { ApiError } from '../lib/errors';
+import { normEmail } from './accounts';
+import { dayRange } from './groups';
 
 export interface AccountRow { id: string; email: string; name: string | null; type: 'retail' | 'dealer'; company_name: string | null; tax_code: string | null; created_at: number; last_login_at: number | null; orders: number; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }
 const PAGE = 30;
@@ -16,6 +18,52 @@ export async function listAccounts(db: D1Database, f: { q?: string; type?: strin
     db.prepare(`SELECT COUNT(*) AS n FROM customer_accounts a ${w}`).bind(...args).first<{ n: number }>(),
   ]);
   return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+}
+
+/** Tạo tài khoản khách lẻ hoặc đại lý từ trang quản trị. Khi khách đăng nhập bằng email/Google trùng email này sẽ giữ nguyên loại và nhóm. */
+export async function createAccount(
+  db: D1Database,
+  actor: string,
+  f: { email?: unknown; name?: unknown; type?: unknown; company_name?: unknown; tax_code?: unknown; group_id?: unknown; starts_on?: unknown; ends_on?: unknown },
+  now = Date.now(),
+): Promise<{ id: string; email: string; type: 'retail' | 'dealer' }> {
+  const email = normEmail(String(f.email ?? ''));
+  const rawType = String(f.type ?? 'retail').trim() || 'retail';
+  if (rawType !== 'retail' && rawType !== 'dealer') throw new ApiError(422, 'bad_type', 'Loại khách không hợp lệ');
+  const name = String(f.name ?? '').trim().slice(0, 120) || null;
+  const company = String(f.company_name ?? '').trim().slice(0, 200) || null;
+  const tax = String(f.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
+  if (tax && !/^[0-9-]{10,14}$/.test(tax)) throw new ApiError(422, 'bad_tax', 'Mã số thuế gồm 10 hoặc 13 chữ số');
+
+  const gid = String(f.group_id ?? '').trim() || null;
+  let starts: number | null = null;
+  let ends: number | null = null;
+  let type: 'retail' | 'dealer' = rawType;
+  if (gid) {
+    if (!(await db.prepare('SELECT 1 AS x FROM customer_groups WHERE id = ?').bind(gid).first())) {
+      throw new ApiError(422, 'bad_group', 'Nhóm không tồn tại');
+    }
+    const s = String(f.starts_on ?? '').trim();
+    const e = String(f.ends_on ?? '').trim();
+    if (s) { const r = dayRange(s); if (!r) throw new ApiError(422, 'bad_date', 'Ngày bắt đầu không hợp lệ'); starts = r.start; }
+    if (e) { const r = dayRange(e); if (!r) throw new ApiError(422, 'bad_date', 'Ngày kết thúc không hợp lệ'); ends = r.end; }
+    if (starts != null && ends != null && ends < starts) throw new ApiError(422, 'bad_range', 'Ngày kết thúc phải sau hoặc cùng ngày bắt đầu');
+    type = 'dealer';
+  }
+
+  const id = crypto.randomUUID();
+  try {
+    await db.batch([
+      db.prepare('INSERT INTO customer_accounts (id, email, name, type, company_name, tax_code, group_id, group_starts_at, group_ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, email, name, type, company, tax, gid, starts, ends, now),
+      db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), actor, 'account.create', 'customer_account', id, null, JSON.stringify({ email, name, type, company_name: company, tax_code: tax, group_id: gid, starts, ends }), now),
+    ]);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) throw new ApiError(409, 'duplicate_email', 'Email này đã tồn tại');
+    throw e;
+  }
+  return { id, email, type };
 }
 
 /** Đánh dấu hoặc bỏ đánh dấu đại lý. Thu hồi phiên cũ không cần: loại khách được đọc lại ở mỗi lần đặt hàng. */
