@@ -1,0 +1,27 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
+import type { AppEnv } from './env';
+import { errorResponse } from './lib/errors';
+import { health } from './routes/health';
+import { catalog } from './routes/catalog';
+
+const app = new Hono<AppEnv>();
+
+app.use('*', secureHeaders());
+app.use('/api/*', async (c, next) => {
+  const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return cors({ origin: (o) => (allowed.includes(o) ? o : null), credentials: true, maxAge: 600 })(c, next);
+});
+
+const v1 = new Hono<AppEnv>()
+  .route('/health', health)
+  .route('/catalog', catalog);
+
+app.route('/api/v1', v1);
+
+app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404));
+app.onError(errorResponse);
+
+export type ApiType = typeof v1;
+export default app;

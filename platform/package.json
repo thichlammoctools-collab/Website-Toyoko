@@ -1,0 +1,13 @@
+{
+  "name": "toyoko-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Hệ thống bán hàng Toyoko Quang Phú: API, web khách, admin, app",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "dev:api": "pnpm --filter @toyoko/api dev"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=20" }
+}

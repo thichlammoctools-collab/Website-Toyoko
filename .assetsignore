@@ -22,3 +22,5 @@ output.txt
 # Tài liệu nội bộ (bảng giá đại lý...)
 *.pdf
 admin/config.yml
+# Hệ thống mới (không phục vụ như file tĩnh)
+platform/
