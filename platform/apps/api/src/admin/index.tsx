@@ -16,7 +16,7 @@ import { completeRefund } from '../data/payments';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
+import { addProductImage, deleteProductImage, makeFirstImage, createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { emailEnabled, telegramEnabled } from '../lib/notify';
@@ -191,6 +191,16 @@ admin.post('/san-pham/:id', requireStaff('products.write'), async (c) => {
   try { await updateProduct(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody()); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent('Đã lưu sản phẩm')}`, 303); }
   catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, 422); throw e; }
 });
+
+const imgRoute = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<void>) =>
+  admin.post(path, requireStaff('products.write'), async (c) => {
+    const f = await c.req.parseBody();
+    try { await fn(c, f); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent(ok)}`, 303); }
+    catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, 422); throw e; }
+  });
+imgRoute('/san-pham/:id/anh', 'Đã thêm ảnh', (c, f) => addProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, f.image, str(f.alt)));
+imgRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
+imgRoute('/san-pham/:id/anh/:img/dau', 'Đã đặt làm ảnh đại diện', (c) => makeFirstImage(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 
 const stockPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
   const q = qOf(c); const page = pageNo(c);

@@ -106,3 +106,24 @@ describe('quản trị: mã giảm giá', () => {
     expect((await call('/quan-tri/ma-giam-gia', { headers: { cookie: ownerCk } })).status).toBe(200);
   });
 });
+
+describe('ảnh sản phẩm', () => {
+  const png = () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3]);
+  it('thêm, đặt đại diện, xoá và từ chối file không phải ảnh', async () => {
+    const { addProductImage, deleteProductImage, makeFirstImage, getProductForEdit } = await import('../src/data/admin-catalog');
+    const pid = 'pc1';
+    await addProductImage(env.DB, env.MEDIA, 'owner', pid, new File([png()], 'a.png', { type: 'image/png' }), 'Ảnh A');
+    await addProductImage(env.DB, env.MEDIA, 'owner', pid, new File([png()], 'b.png'), '');
+    let p = await getProductForEdit(env.DB, pid);
+    expect(p.images.length).toBe(2);
+    const [a, b] = p.images;
+    expect(await env.MEDIA.head(a!.r2_key)).not.toBeNull();
+    await makeFirstImage(env.DB, 'owner', pid, b!.id);
+    p = await getProductForEdit(env.DB, pid);
+    expect(p.images[0]!.id).toBe(b!.id);
+    await deleteProductImage(env.DB, env.MEDIA, 'owner', pid, a!.id);
+    expect(await env.MEDIA.head(a!.r2_key)).toBeNull();
+    await expect(addProductImage(env.DB, env.MEDIA, 'owner', pid, new File(['<script>'], 'x.png', { type: 'image/png' }), '')).rejects.toThrow();
+    await expect(addProductImage(env.DB, env.MEDIA, 'owner', pid, 'not-a-file', '')).rejects.toThrow();
+  });
+});
