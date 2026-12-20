@@ -1,14 +1,26 @@
+# Chỉ phục vụ file web công khai. Mọi thứ dưới đây KHÔNG được tải về từ website.
 node_modules/
 .git/
+.github/
+.agents/
+.wrangler/
 *.log
 *.map
 .env
 .env.*
-deploy.js
-rewrite_worker.js
-extract_sku.js
-update_phone.js
-update_address.js
-update_widgets.js
-final_polish.js
-redo_footer.js
+.dev.vars*
+# Mã máy chủ và cấu hình
+worker.js
+wrangler.jsonc
+wrangler.toml
+package.json
+package-lock.json
+# Script nội bộ chạy một lần
+/*.js
+/*.py
+output.txt
+# Tài liệu nội bộ (bảng giá đại lý...)
+*.pdf
+admin/config.yml
+# Hệ thống mới (không phục vụ như file tĩnh)
+platform/

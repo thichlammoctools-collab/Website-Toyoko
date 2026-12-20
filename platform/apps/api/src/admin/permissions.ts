@@ -1,0 +1,28 @@
+/** Danh mục quyền. Vai trò chủ cửa hàng có dấu '*' (mọi quyền) và không sửa được. */
+export const PERMISSION_GROUPS: { title: string; items: { key: string; label: string }[] }[] = [
+  { title: 'Đơn hàng', items: [
+    { key: 'orders.read', label: 'Xem đơn hàng' },
+    { key: 'orders.write', label: 'Xác nhận, đóng gói, huỷ đơn, ghi chú' },
+    { key: 'refunds.write', label: 'Duyệt hoàn tiền' },
+    { key: 'payments.read', label: 'Xem thanh toán' },
+  ] },
+  { title: 'Khách hàng, sản phẩm', items: [
+    { key: 'customers.read', label: 'Xem khách hàng' },
+    { key: 'products.read', label: 'Xem sản phẩm' },
+    { key: 'products.write', label: 'Sửa sản phẩm, giá' },
+  ] },
+  { title: 'Kho, vận chuyển', items: [
+    { key: 'inventory.read', label: 'Xem tồn kho' },
+    { key: 'inventory.write', label: 'Nhập, xuất, kiểm kho' },
+    { key: 'shipments.write', label: 'Tạo và quản lý vận đơn' },
+  ] },
+  { title: 'Bảo hành', items: [
+    { key: 'warranty.read', label: 'Xem bảo hành' },
+    { key: 'warranty.write', label: 'Kích hoạt, xử lý bảo hành' },
+  ] },
+  { title: 'Báo cáo, kế toán', items: [
+    { key: 'reports.read', label: 'Xem báo cáo' },
+    { key: 'exports.write', label: 'Xuất file cho MISA' },
+  ] },
+];
+export const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));

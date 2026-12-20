@@ -1,0 +1,372 @@
+import {
+  assertTransition, calculateQuote, DEFAULT_SHIPPING, generateOrderCode, normalizeVnPhone, ORDER_STATUS_LABEL, provinceName,
+  shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
+} from '@toyoko/shared';
+import { ApiError, notFound } from '../lib/errors';
+import { createPayosLink, type PayosConfig } from '../lib/payos';
+import { ensureRefundRequest } from './payments';
+
+export interface BankInfo { bankId: string; accountNo: string; accountName: string }
+export interface ShopSettings { shipping: ShippingConfig; bank: BankInfo | null }
+
+export async function getShopSettings(db: D1Database): Promise<ShopSettings> {
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('shipping','bank')").all<{ key: string; value: string }>();
+  const map = Object.fromEntries(results.map((r) => [r.key, JSON.parse(r.value)]));
+  return { shipping: { ...DEFAULT_SHIPPING, ...(map.shipping ?? {}) }, bank: map.bank ?? null };
+}
+
+// ───────────── Báo giá ─────────────
+interface VariantRow {
+  id: string; sku: string; price_retail: number; allow_backorder: number; is_active: number; name: string; status: string;
+  slug: string; image_key: string | null; available: number; has_inventory: number;
+}
+
+export interface QuoteLineOut {
+  variantId: string; sku: string; name: string; slug: string; image_key: string | null; unitPrice: number; quantity: number; lineTotal: number;
+}
+export interface CouponResolved { id: string; code: string; coupon: Coupon }
+
+async function loadVariants(db: D1Database, ids: string[]): Promise<Map<string, VariantRow>> {
+  const sql = `SELECT v.id, v.sku, v.price_retail, v.allow_backorder, v.is_active, p.name, p.status, p.slug,
+      (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key,
+      COALESCE((SELECT SUM(on_hand - reserved) FROM inventory WHERE variant_id = v.id), 0) AS available,
+      (SELECT COUNT(*) FROM inventory WHERE variant_id = v.id) AS has_inventory
+    FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id IN (${ids.map(() => '?').join(',')})`;
+  const { results } = await db.prepare(sql).bind(...ids).all<VariantRow>();
+  return new Map(results.map((r) => [r.id, r]));
+}
+
+function mergeItems(items: { variantId: string; quantity: number }[]) {
+  const m = new Map<string, number>();
+  for (const i of items) m.set(i.variantId, (m.get(i.variantId) ?? 0) + i.quantity);
+  return [...m].map(([variantId, quantity]) => ({ variantId, quantity }));
+}
+
+export async function resolveCoupon(db: D1Database, code: string, subtotal: number, phone?: string, now = Date.now()): Promise<{ ok: true; value: CouponResolved } | { ok: false; message: string }> {
+  const c = await db.prepare('SELECT * FROM coupons WHERE code = ? AND is_active = 1').bind(code).first<Record<string, number | string | null>>();
+  if (!c) return { ok: false, message: 'Mã giảm giá không tồn tại hoặc đã hết hiệu lực' };
+  if (c.starts_at && now < (c.starts_at as number)) return { ok: false, message: 'Mã giảm giá chưa đến thời gian áp dụng' };
+  if (c.ends_at && now > (c.ends_at as number)) return { ok: false, message: 'Mã giảm giá đã hết hạn' };
+  if (c.usage_limit != null && (c.used_count as number) >= (c.usage_limit as number)) return { ok: false, message: 'Mã giảm giá đã hết lượt sử dụng' };
+  if (subtotal < (c.min_subtotal as number)) return { ok: false, message: `Đơn tối thiểu ${new Intl.NumberFormat('vi-VN').format(c.min_subtotal as number)}đ để dùng mã này` };
+  if (c.per_customer_limit != null && phone) {
+    const used = await db.prepare('SELECT COUNT(*) AS n FROM coupon_redemptions WHERE coupon_id = ? AND customer_phone = ?').bind(c.id, phone).first<{ n: number }>();
+    if ((used?.n ?? 0) >= (c.per_customer_limit as number)) return { ok: false, message: 'Bạn đã dùng hết lượt của mã này' };
+  }
+  const minSubtotal = c.min_subtotal as number;
+  const kind = c.kind as string;
+  const coupon: Coupon =
+    kind === 'percent' ? { kind, value: c.value as number, maxDiscount: (c.max_discount as number | null) ?? undefined, minSubtotal }
+    : kind === 'amount' ? { kind, value: c.value as number, minSubtotal }
+    : { kind: 'free_shipping', minSubtotal };
+  return { ok: true, value: { id: c.id as string, code: c.code as string, coupon } };
+}
+
+export interface CartQuote {
+  lines: QuoteLineOut[];
+  quote: Quote;
+  coupon: { code: string; applied: boolean; message?: string } | null;
+  shippingFeeBase: number;
+  settings: ShopSettings;
+  _variants: Map<string, VariantRow>;
+  _coupon: CouponResolved | null;
+}
+
+/** Tính lại toàn bộ giá từ cơ sở dữ liệu. Không bao giờ tin số tiền từ trình duyệt/app. */
+export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string }): Promise<CartQuote> {
+  const items = mergeItems(input.items);
+  const variants = await loadVariants(db, items.map((i) => i.variantId));
+  const lines: QuoteLineOut[] = [];
+  for (const it of items) {
+    const v = variants.get(it.variantId);
+    if (!v || !v.is_active || v.status !== 'active') throw new ApiError(422, 'variant_unavailable', 'Có sản phẩm trong giỏ không còn bán. Vui lòng xoá khỏi giỏ và thử lại.', { variantId: it.variantId });
+    if (v.price_retail <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
+    if (!v.allow_backorder && v.available < it.quantity) {
+      throw new ApiError(409, 'out_of_stock', `"${v.name}" chỉ còn ${Math.max(v.available, 0)} sản phẩm`, { variantId: v.id, available: Math.max(v.available, 0) });
+    }
+    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: v.price_retail, quantity: it.quantity, lineTotal: v.price_retail * it.quantity });
+  }
+  const settings = await getShopSettings(db);
+  const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
+  const phone = input.phone ? normalizeVnPhone(input.phone) ?? undefined : undefined;
+
+  let resolved: CouponResolved | null = null;
+  let couponOut: CartQuote['coupon'] = null;
+  if (input.couponCode) {
+    const r = await resolveCoupon(db, input.couponCode, subtotal, phone);
+    if (r.ok) { resolved = r.value; couponOut = { code: r.value.code, applied: true }; }
+    else couponOut = { code: input.couponCode, applied: false, message: r.message };
+  }
+  const shippingFeeBase = shippingFeeFor(input.provinceCode, settings.shipping);
+  const quote = calculateQuote({
+    lines: lines.map((l) => ({ variantId: l.variantId, unitPrice: l.unitPrice, quantity: l.quantity })),
+    shippingFee: shippingFeeBase, coupon: resolved?.coupon ?? null, freeShippingThreshold: settings.shipping.freeThreshold,
+  });
+  return { lines, quote, coupon: couponOut, shippingFeeBase, settings, _variants: variants, _coupon: resolved };
+}
+
+// ───────────── Kho: giữ hàng / trả hàng giữ ─────────────
+async function defaultWarehouseId(db: D1Database): Promise<string | null> {
+  const w = await db.prepare('SELECT id FROM warehouses WHERE is_active = 1 ORDER BY is_default DESC, created_at LIMIT 1').first<{ id: string }>();
+  return w?.id ?? null;
+}
+
+const movement = (db: D1Database, variantId: string, warehouseId: string, deltaReserved: number, reason: string, orderId: string, now: number) =>
+  db.prepare('INSERT INTO stock_movements (id, variant_id, warehouse_id, delta_on_hand, delta_reserved, reason, ref_type, ref_id, created_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), variantId, warehouseId, deltaReserved, reason, 'order', orderId, now);
+
+export async function releaseReservations(db: D1Database, orderId: string, now = Date.now()): Promise<void> {
+  const { results } = await db
+    .prepare("SELECT variant_id, warehouse_id, SUM(delta_reserved) AS qty FROM stock_movements WHERE ref_type = 'order' AND ref_id = ? AND reason IN ('order_reserve','order_release') GROUP BY variant_id, warehouse_id HAVING qty > 0")
+    .bind(orderId).all<{ variant_id: string; warehouse_id: string; qty: number }>();
+  if (!results.length) return;
+  await db.batch(results.flatMap((r) => [
+    db.prepare('UPDATE inventory SET reserved = MAX(reserved - ?, 0), updated_at = ? WHERE variant_id = ? AND warehouse_id = ?').bind(r.qty, now, r.variant_id, r.warehouse_id),
+    movement(db, r.variant_id, r.warehouse_id, -r.qty, 'order_release', orderId, now),
+  ]));
+}
+
+async function reserveStock(db: D1Database, orderId: string, lines: QuoteLineOut[], variants: Map<string, VariantRow>, now: number): Promise<string | null> {
+  const warehouseId = await defaultWarehouseId(db);
+  for (const l of lines) {
+    const v = variants.get(l.variantId)!;
+    if (!v.has_inventory || !warehouseId) {
+      if (!v.allow_backorder) throw new ApiError(409, 'out_of_stock', `"${v.name}" tạm hết hàng`);
+      continue;
+    }
+    const guard = v.allow_backorder ? '' : ' AND on_hand - reserved >= ?';
+    const params = v.allow_backorder ? [l.quantity, now, l.variantId, warehouseId] : [l.quantity, now, l.variantId, warehouseId, l.quantity];
+    const res = await db.prepare(`UPDATE inventory SET reserved = reserved + ?, updated_at = ? WHERE variant_id = ? AND warehouse_id = ?${guard}`).bind(...params).run();
+    if (res.meta.changes === 1) await movement(db, l.variantId, warehouseId, l.quantity, 'order_reserve', orderId, now).run();
+    else if (!v.allow_backorder) {
+      await releaseReservations(db, orderId, now);
+      throw new ApiError(409, 'out_of_stock', `"${v.name}" vừa hết hàng, vui lòng kiểm tra lại giỏ`);
+    }
+  }
+  return warehouseId;
+}
+
+// ───────────── Tạo đơn ─────────────
+export const SUPPORTED_PAYMENT_METHODS = ['cod', 'bank_transfer', 'payos'] as const;
+
+export interface Gateways { payos: PayosConfig | null; origin: string }
+const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
+
+export interface CreatedOrder { code: string; status: OrderStatus; total: number; paymentMethod: string; phone: string; expiresAt: number | null; checkoutUrl?: string }
+
+async function existingByKey(db: D1Database, key: string | undefined, phone: string): Promise<CreatedOrder | null> {
+  if (!key) return null;
+  const o = await db.prepare('SELECT code, status, total, payment_method, customer_phone, payment_expires_at FROM orders WHERE idempotency_key = ?').bind(key).first<{ code: string; status: OrderStatus; total: number; payment_method: string; customer_phone: string; payment_expires_at: number | null }>();
+  if (!o) return null;
+  if (o.customer_phone !== phone) throw new ApiError(409, 'idempotency_conflict', 'Yêu cầu đặt hàng không hợp lệ, vui lòng tải lại trang');
+  return { code: o.code, status: o.status, total: o.total, paymentMethod: o.payment_method, phone: o.customer_phone, expiresAt: o.payment_expires_at };
+}
+
+/** Giữ chỗ lượt dùng mã giảm giá một cách nguyên tử (không vượt usage_limit dù nhiều người đặt cùng lúc). */
+async function claimCoupon(db: D1Database, couponId: string): Promise<boolean> {
+  const r = await db.prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ? AND is_active = 1 AND (usage_limit IS NULL OR used_count < usage_limit)').bind(couponId).run();
+  return r.meta.changes === 1;
+}
+const unclaimCoupon = (db: D1Database, couponId: string) => db.prepare('UPDATE coupons SET used_count = MAX(used_count - 1, 0) WHERE id = ?').bind(couponId).run();
+
+export async function createOrder(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin' = 'web', now = Date.now(), gw: Gateways = { payos: null, origin: '' }): Promise<CreatedOrder> {
+  if (!(SUPPORTED_PAYMENT_METHODS as readonly string[]).includes(input.paymentMethod) || (input.paymentMethod === 'payos' && !gw.payos)) {
+    throw new ApiError(422, 'payment_method_unavailable', 'Hình thức thanh toán này chưa được hỗ trợ');
+  }
+  const key = input.idempotencyKey;
+  const dup = await existingByKey(db, key, input.customer.phone);
+  if (dup) return dup;
+  if (key) {
+    // Chiếm khoá trước khi giữ hàng: yêu cầu trùng sẽ chờ kết quả của yêu cầu đầu thay vì giữ hàng lần nữa
+    await db.prepare('DELETE FROM idempotency_claims WHERE key = ? AND created_at < ?').bind(key, now - 120_000).run();
+    const claim = await db.prepare('INSERT OR IGNORE INTO idempotency_claims (key, created_at) VALUES (?, ?)').bind(key, now).run();
+    if (claim.meta.changes !== 1) {
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const won = await existingByKey(db, key, input.customer.phone);
+        if (won) return won;
+        const still = await db.prepare('SELECT 1 AS x FROM idempotency_claims WHERE key = ?').bind(key).first();
+        if (!still) break; // yêu cầu đầu thất bại và nhả khoá → để khách thử lại
+      }
+      throw new ApiError(409, 'order_in_progress', 'Đơn hàng đang được xử lý, vui lòng đợi vài giây rồi kiểm tra lại');
+    }
+    try {
+      return await withGateway(db, await createOrderInner(db, input, channel, now), input, gw, now);
+    } catch (e) {
+      await db.prepare('DELETE FROM idempotency_claims WHERE key = ?').bind(key).run();
+      throw e;
+    }
+  }
+  return withGateway(db, await createOrderInner(db, input, channel, now), input, gw, now);
+}
+
+/** Với PayOS: tạo link thanh toán sau khi đơn đã giữ hàng; nếu cổng lỗi thì huỷ đơn để trả hàng giữ. */
+async function withGateway(db: D1Database, created: CreatedOrder, input: CheckoutInput, gw: Gateways, now: number): Promise<CreatedOrder> {
+  if (input.paymentMethod !== 'payos' || !gw.payos) return created;
+  const row = await db.prepare('SELECT o.id, o.status, p.id AS pid, p.checkout_url FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.code = ?').bind(created.code).first<{ id: string; status: OrderStatus; pid: string; checkout_url: string | null }>();
+  if (!row) return created;
+  if (row.checkout_url) return { ...created, checkoutUrl: row.checkout_url }; // yêu cầu gửi lại: dùng link cũ
+  const q = `code=${encodeURIComponent(created.code)}&phone=${encodeURIComponent(created.phone)}&new=1`;
+  try {
+    let orderCode = 0;
+    // Mã giao dịch PayOS phải là số duy nhất: thử lại nếu trùng (hiếm khi 2 đơn cùng mili giây)
+    for (let attempt = 0; ; attempt++) {
+      orderCode = Date.now() * 100 + Math.floor(Math.random() * 100);
+      try { await db.prepare('UPDATE payments SET provider_ref = ? WHERE id = ?').bind(String(orderCode), row.pid).run(); break; }
+      catch (e) { if (attempt >= 5 || !String(e).includes('provider_ref')) throw e; }
+    }
+    const link = await createPayosLink(gw.payos, {
+      orderCode, amount: created.total, description: created.code, expiredAt: created.expiresAt ?? now + PAYMENT_WINDOW_MS,
+      returnUrl: `${gw.origin}/tra-cuu-don?${q}`, cancelUrl: `${gw.origin}/tra-cuu-don?${q}`,
+      items: [{ name: `Đơn hàng ${created.code}`, quantity: 1, price: created.total }],
+    });
+    await db.prepare('UPDATE payments SET checkout_url = ?, qr_code = ? WHERE id = ?').bind(link.checkoutUrl, link.qrCode, row.pid).run();
+    return { ...created, checkoutUrl: link.checkoutUrl };
+  } catch (e) {
+    await transitionOrder(db, { id: row.id, status: row.status }, 'cancelled', { type: 'system' }, 'Không tạo được link thanh toán', now).catch(() => {});
+    throw e;
+  }
+}
+
+async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number): Promise<CreatedOrder> {
+  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone });
+  if (input.couponCode && !cart._coupon) throw new ApiError(422, 'coupon_invalid', cart.coupon?.message ?? 'Mã giảm giá không hợp lệ');
+  if (input.paymentMethod === 'bank_transfer' && !cart.settings.bank) {
+    throw new ApiError(422, 'payment_method_unavailable', 'Cửa hàng chưa cấu hình tài khoản nhận chuyển khoản');
+  }
+
+  const orderId = crypto.randomUUID();
+  const warehouseId = await reserveStock(db, orderId, cart.lines, cart._variants, now);
+  if (cart._coupon && !(await claimCoupon(db, cart._coupon.id))) {
+    await releaseReservations(db, orderId, now);
+    throw new ApiError(422, 'coupon_invalid', 'Mã giảm giá đã hết lượt sử dụng');
+  }
+  const pending = input.paymentMethod !== 'cod';
+  const status: OrderStatus = pending ? 'pending_payment' : 'pending_confirm';
+  const expiresAt = pending ? now + PAYMENT_WINDOW_MS : null;
+  const addr = input.shippingAddress;
+  const addressJson = JSON.stringify({ ...addr, provinceName: provinceName(addr.provinceCode) });
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const code = generateOrderCode(new Date(now));
+    const stmts: D1PreparedStatement[] = [
+      db.prepare("INSERT INTO customers (id, phone, name, email, type, created_at, updated_at) VALUES (?, ?, ?, ?, 'retail', ?, ?) ON CONFLICT(phone) DO UPDATE SET name = COALESCE(customers.name, excluded.name), email = COALESCE(customers.email, excluded.email), updated_at = excluded.updated_at")
+        .bind(crypto.randomUUID(), input.customer.phone, input.customer.name, input.customer.email ?? null, now, now),
+      db.prepare(`INSERT INTO orders (id, code, customer_id, channel, status, payment_method, payment_status, subtotal, discount, shipping_fee, total, coupon_code,
+          customer_name, customer_phone, customer_email, shipping_address, shipping_carrier, warehouse_id, invoice_info, customer_note, payment_expires_at, created_at, updated_at, idempotency_key)
+        VALUES (?, ?, (SELECT id FROM customers WHERE phone = ?), ?, ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'store', ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(orderId, code, input.customer.phone, channel, status, input.paymentMethod, cart.quote.subtotal, cart.quote.discount, cart.quote.shippingFee, cart.quote.total,
+          cart._coupon?.code ?? null, input.customer.name, input.customer.phone, input.customer.email ?? null, addressJson, warehouseId,
+          input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now, input.idempotencyKey ?? null),
+      ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity)),
+      db.prepare("INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, reason, created_at) VALUES (?, ?, NULL, ?, 'customer', 'Khách đặt hàng', ?)").bind(crypto.randomUUID(), orderId, status, now),
+      db.prepare("INSERT INTO payments (id, order_id, provider, amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)").bind(crypto.randomUUID(), orderId, input.paymentMethod, cart.quote.total, now),
+    ];
+    if (cart._coupon) {
+      stmts.push(
+        db.prepare('INSERT INTO coupon_redemptions (id, coupon_id, order_id, customer_phone, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), cart._coupon.id, orderId, input.customer.phone, cart.quote.discount, now),
+      );
+    }
+    try {
+      await db.batch(stmts);
+      return { code, status, total: cart.quote.total, paymentMethod: input.paymentMethod, phone: input.customer.phone, expiresAt };
+    } catch (e) {
+      if (String(e).includes('orders.code') && attempt < 3) continue; // trùng mã đơn → thử mã khác
+      await releaseReservations(db, orderId, now);
+      if (cart._coupon) await unclaimCoupon(db, cart._coupon.id);
+      if (String(e).includes('idempotency_key')) { // 2 yêu cầu cùng khoá chạy song song: trả về đơn của yêu cầu thắng
+        const won = await existingByKey(db, input.idempotencyKey, input.customer.phone);
+        if (won) return won;
+      }
+      throw e;
+    }
+  }
+  throw new ApiError(500, 'order_code_collision', 'Không tạo được mã đơn, vui lòng thử lại');
+}
+
+// ───────────── Xem, huỷ, chuyển trạng thái ─────────────
+export interface OrderView {
+  code: string; status: OrderStatus; status_label: string; payment_method: string; payment_status: string;
+  subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null;
+  customer_name: string; customer_phone: string; shipping_address: Record<string, string>; customer_note: string | null;
+  payment_expires_at: number | null; created_at: number; can_cancel: boolean;
+  items: { sku: string; name: string; unit_price: number; quantity: number }[];
+  events: { to_status: OrderStatus; label: string; reason: string | null; created_at: number }[];
+  payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
+}
+
+interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number }
+
+export const bankQrUrl = (bank: BankInfo, amount: number, content: string) =>
+  `https://img.vietqr.io/image/${encodeURIComponent(bank.bankId)}-${encodeURIComponent(bank.accountNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(content)}&accountName=${encodeURIComponent(bank.accountName)}`;
+
+async function findOrder(db: D1Database, code: string, phone: string): Promise<OrderRow | null> {
+  const p = normalizeVnPhone(phone);
+  if (!p) return null;
+  return db.prepare('SELECT * FROM orders WHERE code = ? AND customer_phone = ?').bind(code.trim().toUpperCase(), p).first<OrderRow>();
+}
+
+export async function getOrderView(db: D1Database, code: string, phone: string): Promise<OrderView | null> {
+  const o = await findOrder(db, code, phone);
+  if (!o) return null;
+  const [items, events, settings] = await Promise.all([
+    db.prepare('SELECT sku, name, unit_price, quantity FROM order_items WHERE order_id = ?').bind(o.id).all<OrderView['items'][number]>(),
+    db.prepare('SELECT to_status, reason, created_at FROM order_events WHERE order_id = ? ORDER BY created_at, rowid').bind(o.id).all<{ to_status: OrderStatus; reason: string | null; created_at: number }>(),
+    getShopSettings(db),
+  ]);
+  const payosLink = o.payment_method === 'payos' ? (await db.prepare("SELECT checkout_url FROM payments WHERE order_id = ? AND status = 'pending'").bind(o.id).first<{ checkout_url: string | null }>())?.checkout_url ?? null : null;
+  const showQr = o.payment_method === 'bank_transfer' && o.status === 'pending_payment' && settings.bank;
+  return {
+    code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status,
+    subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shipping_fee, total: o.total, coupon_code: o.coupon_code,
+    customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: JSON.parse(o.shipping_address), customer_note: o.customer_note,
+    payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',
+    items: items.results,
+    events: events.results.map((e) => ({ ...e, label: ORDER_STATUS_LABEL[e.to_status] })),
+    payment: o.payment_method === 'payos' && o.status === 'pending_payment' && payosLink ? { method: 'payos', checkout_url: payosLink } : showQr ? { method: 'bank_transfer', qr_url: bankQrUrl(settings.bank!, o.total, o.code), transfer_content: o.code, bank: settings.bank! } : { method: o.payment_method },
+  };
+}
+
+export interface Actor { type: 'customer' | 'staff' | 'system' | 'webhook'; id?: string }
+
+/** Cửa duy nhất để đổi trạng thái đơn: kiểm tra bước hợp lệ, ghi lịch sử, xử lý kho. */
+export async function transitionOrder(db: D1Database, order: { id: string; status: OrderStatus }, to: OrderStatus, actor: Actor, reason?: string, now = Date.now()): Promise<void> {
+  assertTransition(order.status, to);
+  const effect = stockEffect(order.status, to);
+  if (effect === 'deduct' || effect === 'restock') throw new ApiError(500, 'not_implemented', 'Trừ/nhập kho khi giao hàng sẽ có ở bước quản lý kho');
+  const res = await db.prepare(`UPDATE orders SET status = ?, updated_at = ?, cancelled_at = CASE WHEN ? = 'cancelled' THEN ? ELSE cancelled_at END, cancel_reason = CASE WHEN ? = 'cancelled' THEN ? ELSE cancel_reason END WHERE id = ? AND status = ?`)
+    .bind(to, now, to, now, to, reason ?? null, order.id, order.status).run();
+  if (res.meta.changes !== 1) throw new ApiError(409, 'order_changed', 'Đơn hàng vừa được cập nhật, vui lòng tải lại');
+  const stmts = [db.prepare('INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), order.id, order.status, to, actor.type, actor.id ?? null, reason ?? null, now)];
+  if (to === 'cancelled') {
+    stmts.push(
+      db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),
+      db.prepare('UPDATE coupons SET used_count = MAX(used_count - 1, 0) WHERE id IN (SELECT coupon_id FROM coupon_redemptions WHERE order_id = ?)').bind(order.id),
+      db.prepare('DELETE FROM coupon_redemptions WHERE order_id = ?').bind(order.id),
+    );
+  }
+  await db.batch(stmts);
+  if (effect === 'release') await releaseReservations(db, order.id, now);
+  if (to === 'cancelled') await ensureRefundRequest(db, order.id, 'Đơn đã huỷ sau khi nhận tiền', now);
+}
+
+export async function cancelOrderByCustomer(db: D1Database, code: string, phone: string): Promise<void> {
+  const o = await findOrder(db, code, phone);
+  if (!o) throw notFound('Không tìm thấy đơn hàng');
+  if (o.status !== 'pending_payment' && o.status !== 'pending_confirm') throw new ApiError(409, 'cannot_cancel', 'Đơn đã được xử lý, vui lòng gọi hotline để được hỗ trợ huỷ đơn');
+  if (o.payment_status !== 'unpaid') throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');
+  await transitionOrder(db, o, 'cancelled', { type: 'customer' }, 'Khách huỷ đơn');
+}
+
+/** Cron: huỷ đơn chờ thanh toán quá hạn, trả hàng giữ, dọn bảng giới hạn tốc độ. */
+export async function expirePendingOrders(db: D1Database, now = Date.now()): Promise<number> {
+  const { results } = await db.prepare("SELECT id, status FROM orders WHERE status = 'pending_payment' AND payment_expires_at < ? LIMIT 200").bind(now).all<{ id: string; status: OrderStatus }>();
+  let n = 0;
+  for (const o of results) {
+    try { await transitionOrder(db, o, 'cancelled', { type: 'system' }, 'Quá hạn thanh toán', now); n++; } catch (e) { console.error('expire failed', o.id, e); }
+  }
+  await db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(now).run();
+  await db.prepare('DELETE FROM idempotency_claims WHERE created_at < ?').bind(now - 86_400_000).run();
+  return n;
+}

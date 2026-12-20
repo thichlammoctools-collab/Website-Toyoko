@@ -106,7 +106,19 @@ async function ghList(path, env) {
 const TOKEN_TTL = 8 * 60 * 60 * 1000;
 
 function getSecret(env) {
-  return env.ADMIN_JWT_SECRET || '964b052419c18f6c085a51ce6a7b272c162746602d3d17878c9c76a43b62dd44';
+  // Bắt buộc cấu hình secret ADMIN_JWT_SECRET trên Cloudflare (không dùng giá trị mặc định).
+  const s = (env.ADMIN_JWT_SECRET || '').trim();
+  if (s.length < 32) throw new Error('ADMIN_JWT_SECRET chưa được cấu hình');
+  return s;
+}
+
+// So sánh chuỗi thời gian hằng (tránh dò mật khẩu theo thời gian phản hồi)
+function safeEqual(a, b) {
+  const x = new TextEncoder().encode(String(a));
+  const y = new TextEncoder().encode(String(b));
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
 }
 
 function b64url(str) { return str.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); }
@@ -299,15 +311,31 @@ export default {
 
       // ── Login (NO auth required) ──
       if (pathname === '/api/admin/auth' && request.method === 'POST') {
-        const { username, password } = await request.json();
-        if (username === (env.ADMIN_USERNAME || 'quangphu') && password === (env.ADMIN_PASSWORD || '0938895934@')) {
+        const NO_STORE = { 'Cache-Control': 'no-store' };
+        const adminUser = (env.ADMIN_USERNAME || '').trim();
+        const adminPass = env.ADMIN_PASSWORD || '';
+        if (!adminUser || adminPass.length < 10 || (env.ADMIN_JWT_SECRET || '').trim().length < 32) {
+          return json({ ok: false, error: 'Trang quản trị chưa được cấu hình bảo mật. Liên hệ kỹ thuật.' }, 503, NO_STORE);
+        }
+        const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+        const failKey = `rl:login-fail:${ip}`;
+        const fails = parseInt(await env.quangphu.get(failKey) || '0', 10);
+        if (fails >= 10) {
+          return json({ ok: false, error: 'Bạn đã nhập sai quá nhiều lần. Thử lại sau 15 phút.' }, 429, NO_STORE);
+        }
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const { username, password } = body;
+        if (safeEqual(username || '', adminUser) && safeEqual(password || '', adminPass)) {
+          await env.quangphu.delete(failKey);
           const token = await jwtSign({ sub: username, exp: Date.now() + TOKEN_TTL, iat: Date.now() }, env);
-          return json({ ok: true, token }, 200, { 
-            'Set-Cookie': `admin_token=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800`,
-            'Cache-Control': 'no-store'
+          return json({ ok: true, token }, 200, {
+            'Set-Cookie': `admin_token=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`,
+            ...NO_STORE
           });
         }
-        return json({ ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu' }, 401, { 'Cache-Control': 'no-store' });
+        await env.quangphu.put(failKey, String(fails + 1), { expirationTtl: 900 });
+        return json({ ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu' }, 401, NO_STORE);
       }
 
       // All other admin routes require auth

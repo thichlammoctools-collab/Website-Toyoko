@@ -1,0 +1,41 @@
+/** 34 tỉnh, thành phố sau đợt sắp xếp đơn vị hành chính 2025. Mã dùng slug để dễ đọc; mã của từng hãng vận chuyển ánh xạ sau. */
+export const PROVINCES = [
+  { code: 'ha-noi', name: 'Hà Nội' },
+  { code: 'hcm', name: 'TP. Hồ Chí Minh' },
+  { code: 'hai-phong', name: 'Hải Phòng' },
+  { code: 'da-nang', name: 'Đà Nẵng' },
+  { code: 'can-tho', name: 'Cần Thơ' },
+  { code: 'hue', name: 'Huế' },
+  { code: 'tuyen-quang', name: 'Tuyên Quang' },
+  { code: 'lao-cai', name: 'Lào Cai' },
+  { code: 'thai-nguyen', name: 'Thái Nguyên' },
+  { code: 'phu-tho', name: 'Phú Thọ' },
+  { code: 'bac-ninh', name: 'Bắc Ninh' },
+  { code: 'hung-yen', name: 'Hưng Yên' },
+  { code: 'ninh-binh', name: 'Ninh Bình' },
+  { code: 'quang-tri', name: 'Quảng Trị' },
+  { code: 'quang-ngai', name: 'Quảng Ngãi' },
+  { code: 'gia-lai', name: 'Gia Lai' },
+  { code: 'khanh-hoa', name: 'Khánh Hòa' },
+  { code: 'lam-dong', name: 'Lâm Đồng' },
+  { code: 'dak-lak', name: 'Đắk Lắk' },
+  { code: 'dong-nai', name: 'Đồng Nai' },
+  { code: 'tay-ninh', name: 'Tây Ninh' },
+  { code: 'vinh-long', name: 'Vĩnh Long' },
+  { code: 'dong-thap', name: 'Đồng Tháp' },
+  { code: 'ca-mau', name: 'Cà Mau' },
+  { code: 'an-giang', name: 'An Giang' },
+  { code: 'lai-chau', name: 'Lai Châu' },
+  { code: 'dien-bien', name: 'Điện Biên' },
+  { code: 'son-la', name: 'Sơn La' },
+  { code: 'lang-son', name: 'Lạng Sơn' },
+  { code: 'quang-ninh', name: 'Quảng Ninh' },
+  { code: 'thanh-hoa', name: 'Thanh Hóa' },
+  { code: 'nghe-an', name: 'Nghệ An' },
+  { code: 'ha-tinh', name: 'Hà Tĩnh' },
+  { code: 'cao-bang', name: 'Cao Bằng' },
+] as const;
+
+export type ProvinceCode = (typeof PROVINCES)[number]['code'];
+export const PROVINCE_CODES = PROVINCES.map((p) => p.code) as [ProvinceCode, ...ProvinceCode[]];
+export const provinceName = (code: string): string => PROVINCES.find((p) => p.code === code)?.name ?? code;

@@ -1,0 +1,88 @@
+import type { OrderStatus } from '@toyoko/shared';
+import { ApiError, notFound } from '../lib/errors';
+import { ensureRefundRequest } from './payments';
+import { transitionOrder } from './orders';
+
+export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; created_at: number }
+const PAGE = 25;
+
+export async function listOrders(db: D1Database, f: { status?: string; q?: string; page: number }) {
+  const where: string[] = []; const args: unknown[] = [];
+  if (f.status) { where.push('status = ?'); args.push(f.status); }
+  if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ?)'); args.push(like, like, like); }
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const [rows, total, counts, refunds] = await Promise.all([
+    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, created_at FROM orders ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM orders ${w}`).bind(...args).first<{ n: number }>(),
+    db.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all<{ status: string; n: number }>(),
+    db.prepare("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").first<{ n: number }>(),
+  ]);
+  return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)), counts: Object.fromEntries(counts.results.map((c) => [c.status, c.n])) as Record<string, number>, pendingRefunds: refunds?.n ?? 0 };
+}
+
+export async function getOrderDetail(db: D1Database, code: string) {
+  const o = await db.prepare('SELECT * FROM orders WHERE code = ?').bind(code.toUpperCase()).first<Record<string, any>>();
+  if (!o) throw notFound('Không tìm thấy đơn hàng');
+  const [items, events, notes, payments, refundReqs] = await Promise.all([
+    db.prepare('SELECT sku, name, unit_price, quantity FROM order_items WHERE order_id = ?').bind(o.id).all<{ sku: string; name: string; unit_price: number; quantity: number }>(),
+    db.prepare('SELECT e.to_status, e.actor_type, e.reason, e.created_at, s.name AS staff_name FROM order_events e LEFT JOIN staff s ON s.id = e.actor_id WHERE e.order_id = ? ORDER BY e.created_at, e.rowid').bind(o.id).all<{ to_status: OrderStatus; actor_type: string; reason: string | null; created_at: number; staff_name: string | null }>(),
+    db.prepare('SELECT n.body, n.created_at, s.name AS staff_name FROM order_notes n LEFT JOIN staff s ON s.id = n.staff_id WHERE n.order_id = ? ORDER BY n.created_at').bind(o.id).all<{ body: string; created_at: number; staff_name: string | null }>(),
+    db.prepare('SELECT provider, amount, status, paid_at, provider_ref FROM payments WHERE order_id = ? ORDER BY created_at').bind(o.id).all<{ provider: string; amount: number; status: string; paid_at: number | null; provider_ref: string | null }>(),
+    db.prepare('SELECT id, amount, reason, status, created_at FROM refund_requests WHERE order_id = ? ORDER BY created_at').bind(o.id).all<{ id: string; amount: number; reason: string; status: string; created_at: number }>(),
+  ]);
+  return { order: o, items: items.results, events: events.results, notes: notes.results, payments: payments.results, refundRequests: refundReqs.results, address: JSON.parse(o.shipping_address) as Record<string, string> };
+}
+
+export async function addNote(db: D1Database, code: string, staffId: string, body: string, now = Date.now()) {
+  const text = body.trim();
+  if (text.length < 1 || text.length > 1000) throw new ApiError(422, 'bad_note', 'Ghi chú từ 1 đến 1000 ký tự');
+  const r = await db.prepare('INSERT INTO order_notes (id, order_id, staff_id, body, created_at) SELECT ?, id, ?, ?, ? FROM orders WHERE code = ?').bind(crypto.randomUUID(), staffId, text, now, code).run();
+  if (r.meta.changes !== 1) throw notFound('Không tìm thấy đơn hàng');
+}
+
+async function load(db: D1Database, code: string) {
+  const o = await db.prepare('SELECT id, status, payment_method, payment_status, total FROM orders WHERE code = ?').bind(code).first<{ id: string; status: OrderStatus; payment_method: string; payment_status: string; total: number }>();
+  if (!o) throw notFound('Không tìm thấy đơn hàng');
+  return o;
+}
+
+export async function staffConfirm(db: D1Database, code: string, staffId: string) {
+  const o = await load(db, code);
+  if (o.status !== 'pending_confirm') throw new ApiError(409, 'bad_state', 'Đơn không ở trạng thái chờ xác nhận');
+  await transitionOrder(db, o, 'confirmed', { type: 'staff', id: staffId }, 'Nhân viên xác nhận đơn');
+}
+
+export async function staffStartPacking(db: D1Database, code: string, staffId: string) {
+  const o = await load(db, code);
+  if (o.status !== 'confirmed') throw new ApiError(409, 'bad_state', 'Đơn chưa được xác nhận');
+  await transitionOrder(db, o, 'packing', { type: 'staff', id: staffId }, 'Bắt đầu đóng gói');
+}
+
+export async function staffCancel(db: D1Database, code: string, staffId: string, reason: string) {
+  const why = reason.trim();
+  if (why.length < 3) throw new ApiError(422, 'reason_required', 'Nhập lý do huỷ đơn');
+  const o = await load(db, code);
+  await transitionOrder(db, o, 'cancelled', { type: 'staff', id: staffId }, why.slice(0, 300));
+}
+
+/** Đơn chuyển khoản thủ công: nhân viên đối chiếu sao kê rồi xác nhận đã nhận tiền. */
+export async function staffMarkPaid(db: D1Database, code: string, staffId: string, now = Date.now()) {
+  const o = await load(db, code);
+  if (o.payment_method !== 'bank_transfer' || o.payment_status !== 'unpaid') throw new ApiError(409, 'bad_state', 'Chỉ áp dụng cho đơn chuyển khoản chưa ghi nhận tiền');
+  const claim = await db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ? WHERE order_id = ? AND provider = 'bank_transfer' AND status IN ('pending','cancelled','expired')").bind(now, o.id).run();
+  if (claim.meta.changes < 1) throw new ApiError(409, 'bad_state', 'Không tìm thấy khoản thanh toán chờ xử lý');
+  await db.prepare("UPDATE orders SET payment_status = 'paid', updated_at = ? WHERE id = ?").bind(now, o.id).run();
+  if (o.status === 'pending_payment') {
+    try { await transitionOrder(db, o, 'pending_confirm', { type: 'staff', id: staffId }, 'Nhân viên xác nhận đã nhận tiền chuyển khoản', now); return; } catch (e) { console.error('mark paid transition failed', e); }
+  }
+  if (o.status === 'cancelled' || o.status === 'pending_payment') {
+    await ensureRefundRequest(db, o.id, 'Tiền chuyển khoản về sau khi đơn đã huỷ', now);
+    throw new ApiError(409, 'order_cancelled', 'Đơn đã bị huỷ trước đó, hệ thống đã tạo yêu cầu hoàn tiền');
+  }
+}
+
+export async function listRefundRequests(db: D1Database, status: 'pending' | 'done') {
+  const { results } = await db.prepare(`SELECT r.id, r.amount, r.reason, r.status, r.created_at, r.resolved_at, o.code, o.customer_name, o.customer_phone
+    FROM refund_requests r JOIN orders o ON o.id = r.order_id WHERE r.status = ? ORDER BY r.created_at DESC LIMIT 100`).bind(status).all<{ id: string; amount: number; reason: string; status: string; created_at: number; resolved_at: number | null; code: string; customer_name: string; customer_phone: string }>();
+  return results;
+}

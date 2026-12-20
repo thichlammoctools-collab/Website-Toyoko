@@ -1,0 +1,86 @@
+import type { Context, MiddlewareHandler } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { AppEnv } from '../env';
+import { ApiError } from '../lib/errors';
+import { DUMMY_HASH, hashPassword, verifyPassword } from '../lib/password';
+import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
+
+export const COOKIE = 'qp_admin';
+const SESSION_MS = 12 * 3600 * 1000;
+
+export interface Staff { id: string; email: string; name: string; permissions: string[]; sessionId: string; csrf: string }
+
+async function sha256Hex(s: string): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!);
+
+export const can = (s: Staff, perm: string) => s.permissions.includes('*') || s.permissions.includes(perm);
+
+export async function login(db: D1Database, email: string, password: string, ip: string, ua: string, now = Date.now()): Promise<string | null> {
+  const mail = email.trim().toLowerCase();
+  // Khoá theo cặp (email, IP) và chỉ đếm lần sai: kẻ gian không khoá được chủ tài khoản từ địa chỉ khác.
+  const failKey = `${mail.slice(0, 100)}|${ip}`;
+  await rateLimitCheck(db, 'admin-login-fail', failKey, 8, 900, now);
+  await rateLimit(db, 'admin-login-ip', ip, 60, 900, now);
+  const s = await db.prepare('SELECT id, password_hash, is_active FROM staff WHERE email = ?').bind(mail).first<{ id: string; password_hash: string; is_active: number }>();
+  const ok = await verifyPassword(password, s?.password_hash ?? DUMMY_HASH);
+  if (!s || !s.is_active || !ok) {
+    await rateLimit(db, 'admin-login-fail', failKey, 1000, 900, now);
+    return null;
+  }
+  const token = newToken();
+  await db.batch([
+    db.prepare("INSERT INTO sessions (id, subject_type, subject_id, device, ip, expires_at, created_at) VALUES (?, 'staff', ?, ?, ?, ?, ?)").bind(await sha256Hex(token), s.id, ua.slice(0, 200), ip, now + SESSION_MS, now),
+    db.prepare('UPDATE staff SET last_login_at = ? WHERE id = ?').bind(now, s.id),
+  ]);
+  return token;
+}
+
+export function setSessionCookie(c: Context<AppEnv>, token: string) {
+  setCookie(c, COOKIE, token, { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Strict', path: '/quan-tri', maxAge: SESSION_MS / 1000 });
+}
+
+export async function logout(c: Context<AppEnv>) {
+  const token = getCookie(c, COOKIE);
+  if (token) await c.env.DB.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?').bind(Date.now(), await sha256Hex(token)).run();
+  deleteCookie(c, COOKIE, { path: '/quan-tri' });
+}
+
+export async function loadStaff(c: Context<AppEnv>, now = Date.now()): Promise<Staff | null> {
+  const token = getCookie(c, COOKIE);
+  if (!token) return null;
+  const sid = await sha256Hex(token);
+  const r = await c.env.DB.prepare(`SELECT st.id, st.email, st.name, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
+    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; permissions: string }>();
+  if (!r) return null;
+  return { id: r.id, email: r.email, name: r.name, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
+}
+
+declare module 'hono' { interface ContextVariableMap { staff: Staff } }
+
+/** Bắt buộc đăng nhập (và đúng quyền nếu có). POST phải đúng nguồn gốc và có mã CSRF. */
+export const requireStaff = (perm?: string): MiddlewareHandler<AppEnv> => async (c, next) => {
+  const staff = await loadStaff(c);
+  if (!staff) return c.redirect('/quan-tri/dang-nhap', 302);
+  if (perm && !can(staff, perm)) return c.html('<p>Bạn không có quyền thực hiện thao tác này.</p>', 403);
+  if (c.req.method === 'POST') {
+    const origin = c.req.header('origin');
+    if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
+    const form = await c.req.parseBody({ all: true });
+    if (form._csrf !== staff.csrf) throw new ApiError(403, 'bad_csrf', 'Phiên làm việc đã hết hạn, vui lòng tải lại trang');
+  }
+  c.set('staff', staff);
+  c.header('Cache-Control', 'no-store');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+  await next();
+};
+
+/** Tạo tài khoản chủ cửa hàng đầu tiên. Chỉ khi chưa có nhân viên nào và có mã thiết lập trong secret. */
+export async function createFirstOwner(db: D1Database, p: { email: string; name: string; password: string }, now = Date.now()): Promise<void> {
+  if (p.password.length < 12) throw new ApiError(422, 'weak_password', 'Mật khẩu tối thiểu 12 ký tự');
+  const hash = await hashPassword(p.password);
+  const r = await db.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) SELECT ?, ?, ?, ?, 'role_owner', ?, ? WHERE NOT EXISTS (SELECT 1 FROM staff)")
+    .bind(crypto.randomUUID(), p.email.trim().toLowerCase(), p.name.trim(), hash, now, now).run();
+  if (r.meta.changes !== 1) throw new ApiError(409, 'already_setup', 'Hệ thống đã có tài khoản quản trị');
+}

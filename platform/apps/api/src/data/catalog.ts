@@ -1,0 +1,107 @@
+import type { ProductListQuery } from '@toyoko/shared';
+
+export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; image_key: string | null; product_count?: number }
+export interface ProductCard {
+  id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
+  short_description: string | null; price_min: number; price_compare: number | null; image_key: string | null;
+  available: number; in_stock: boolean; created_at: number;
+}
+export interface Variant { id: string; sku: string; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number }
+export interface ProductDetail extends Record<string, unknown> {
+  id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
+  short_description: string | null; description_html: string | null; warranty_months: number;
+  meta_title: string | null; meta_description: string | null; updated_at: number;
+  variants: Variant[]; specs: { name: string; value: string }[]; images: { r2_key: string; alt: string | null }[]; faqs: { question: string; answer: string }[];
+}
+
+export async function listCategories(db: D1Database): Promise<Category[]> {
+  const { results } = await db.prepare(
+    `SELECT c.id, c.slug, c.name, c.parent_id, c.sort_order, c.image_key,
+            (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status = 'active') AS product_count
+     FROM categories c WHERE c.is_visible = 1 ORDER BY c.sort_order, c.name`,
+  ).all<Category>();
+  return results;
+}
+
+export async function listProducts(db: D1Database, q: ProductListQuery): Promise<{ data: ProductCard[]; total: number }> {
+  const where: string[] = ["p.status = 'active'"];
+  const params: unknown[] = [];
+  if (q.category) { where.push('cat.slug = ?'); params.push(q.category); }
+  if (q.brand) { where.push('p.brand = ?'); params.push(q.brand); }
+  if (q.q) {
+    where.push('(p.name LIKE ? OR EXISTS (SELECT 1 FROM product_variants sv WHERE sv.product_id = p.id AND sv.sku LIKE ?))');
+    params.push(`%${q.q}%`, `%${q.q}%`);
+  }
+  const having: string[] = [];
+  if (q.minPrice != null) { having.push('price_min >= ?'); params.push(q.minPrice); }
+  if (q.maxPrice != null) { having.push('price_min <= ?'); params.push(q.maxPrice); }
+  const order = { newest: 'p.created_at DESC', price_asc: 'price_min ASC', price_desc: 'price_min DESC', name: 'p.name ASC' }[q.sort];
+  const base = `
+    FROM products p
+    LEFT JOIN categories cat ON cat.id = p.category_id
+    JOIN product_variants v ON v.product_id = p.id AND v.is_active = 1
+    LEFT JOIN inventory i ON i.variant_id = v.id
+    WHERE ${where.join(' AND ')}
+    GROUP BY p.id
+    ${having.length ? 'HAVING ' + having.join(' AND ') : ''}`;
+  const sql = `
+    SELECT p.id, p.slug, p.name, p.brand, cat.slug AS category_slug, cat.name AS category_name, p.short_description, p.created_at,
+           MIN(v.price_retail) AS price_min, MAX(v.price_compare) AS price_compare,
+           COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, MAX(v.allow_backorder) AS allow_backorder,
+           (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key
+    ${base} ORDER BY ${order} LIMIT ? OFFSET ?`;
+  const countSql = `SELECT COUNT(*) AS n FROM (SELECT p.id, MIN(v.price_retail) AS price_min ${base})`;
+  const [list, count] = await db.batch([
+    db.prepare(sql).bind(...params, q.limit, (q.page - 1) * q.limit),
+    db.prepare(countSql).bind(...params),
+  ]);
+  const rows = (list?.results ?? []) as (Omit<ProductCard, 'in_stock'> & { allow_backorder: number })[];
+  return {
+    data: rows.map(({ allow_backorder, ...r }) => ({ ...r, in_stock: r.available > 0 || allow_backorder === 1 })),
+    total: (count?.results[0] as { n: number } | undefined)?.n ?? 0,
+  };
+}
+
+export async function getProduct(db: D1Database, slug: string): Promise<ProductDetail | null> {
+  const product = await db.prepare(
+    `SELECT p.*, cat.slug AS category_slug, cat.name AS category_name
+     FROM products p LEFT JOIN categories cat ON cat.id = p.category_id
+     WHERE p.slug = ? AND p.status = 'active'`,
+  ).bind(slug).first<ProductDetail>();
+  if (!product) return null;
+  const [variants, specs, images, faqs] = await db.batch([
+    db.prepare(
+      `SELECT v.id, v.sku, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
+              COALESCE(SUM(i.on_hand - i.reserved), 0) AS available
+       FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
+       WHERE v.product_id = ? AND v.is_active = 1 GROUP BY v.id ORDER BY v.is_default DESC, v.sort_order`,
+    ).bind(product.id),
+    db.prepare('SELECT name, value FROM product_specs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
+    db.prepare('SELECT r2_key, alt FROM product_images WHERE product_id = ? ORDER BY sort_order').bind(product.id),
+    db.prepare('SELECT question, answer FROM product_faqs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
+  ]);
+  delete (product as Record<string, unknown>).legacy_id;
+  return {
+    ...product,
+    variants: (variants?.results ?? []) as Variant[],
+    specs: (specs?.results ?? []) as ProductDetail['specs'],
+    images: (images?.results ?? []) as ProductDetail['images'],
+    faqs: (faqs?.results ?? []) as ProductDetail['faqs'],
+  };
+}
+
+export async function getSite(db: D1Database): Promise<SiteConfig> {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'site'").first<{ value: string }>();
+  return row ? (JSON.parse(row.value) as SiteConfig) : {};
+}
+
+export async function findRedirect(db: D1Database, path: string) {
+  return db.prepare('SELECT to_path, status_code FROM redirects WHERE from_path = ?').bind(path).first<{ to_path: string; status_code: 301 | 302 }>();
+}
+
+export interface SiteConfig {
+  hero?: { badge?: string; titlePrefix?: string; titleRest?: string; description?: string; image?: string; imageAlt?: string };
+  about?: { title?: string; description1?: string; description2?: string; image?: string };
+  why?: { title?: string; cards?: { icon: string; title: string; description: string }[] };
+  footer?: { desc?: string; phone?: string; email?: string; address?: string; hours?: string; copyright?: string };
+}

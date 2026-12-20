@@ -1,0 +1,48 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
+import type { AppEnv, Env } from './env';
+import { errorResponse } from './lib/errors';
+import { health } from './routes/health';
+import { catalog } from './routes/catalog';
+import { content } from './routes/content';
+import { media } from './routes/media';
+import { orders } from './routes/orders';
+import { admin } from './admin';
+import { webhooks } from './routes/webhooks';
+import { expirePendingOrders } from './data/orders';
+import { web, notFoundPage } from './web';
+import { staticAssets } from './web/static';
+
+const app = new Hono<AppEnv>();
+
+app.use('*', secureHeaders());
+app.use('/api/*', async (c, next) => {
+  const allowed = (c.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return cors({ origin: (o) => (allowed.includes(o) ? o : null), credentials: true, maxAge: 600 })(c, next);
+});
+
+const v1 = new Hono<AppEnv>()
+  .route('/health', health)
+  .route('/catalog', catalog)
+  .route('/content', content)
+  .route('/webhooks', webhooks)
+  .route('/', orders);
+
+app.route('/api/v1', v1);
+app.route('/media', media);
+app.route('/quan-tri', admin);
+app.route('/assets', staticAssets);
+app.route('/', web);
+
+app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404) : notFoundPage(c)));
+app.onError(errorResponse);
+
+export type ApiType = typeof v1;
+export default {
+  fetch: app.fetch,
+  /** Cron mỗi 5 phút: huỷ đơn chờ thanh toán quá hạn. */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(expirePendingOrders(env.DB));
+  },
+};

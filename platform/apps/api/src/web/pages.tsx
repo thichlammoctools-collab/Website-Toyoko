@@ -1,0 +1,254 @@
+import { raw } from 'hono/html';
+import type { Category, ProductCard, ProductDetail, SiteConfig } from '../data/catalog';
+import { Breadcrumbs, Grid, Pagination } from './components';
+import { legacyImage, mediaUrl, telHref, vnd, zaloHref, DEFAULT_PHONE } from './format';
+
+export function HomePage({ site, categories, newest }: { site: SiteConfig; categories: Category[]; newest: ProductCard[] }) {
+  const h = site.hero ?? {};
+  const why = site.why?.cards ?? [
+    { icon: '🏆', title: 'Chính hãng 100%', description: 'Nhập khẩu và phân phối trực tiếp thương hiệu Toyoko.' },
+    { icon: '🚚', title: 'Giao hàng toàn quốc', description: 'Hơn 400 đại lý, giao nhanh, theo dõi đơn trực tuyến.' },
+    { icon: '🔧', title: 'Bảo hành điện tử', description: 'Kích hoạt và tra cứu bảo hành bằng số điện thoại.' },
+    { icon: '💰', title: 'Giá tốt cho thợ', description: 'Giá niêm yết rõ ràng, ưu đãi cho đại lý.' },
+  ];
+  return (
+    <>
+      <section class="hero">
+        <div class="wrap hero-row">
+          <div class="hero-text">
+            {h.badge && <span class="pill">{h.badge}</span>}
+            <h1><span class="brand">{h.titlePrefix || 'TOYOKO'}</span> {h.titleRest || 'Máy cầm tay chính hãng cho thợ Việt'}</h1>
+            {h.description && <p>{h.description}</p>}
+            <div class="hero-cta">
+              <a href="/san-pham" class="btn btn-primary">Xem sản phẩm</a>
+              <a href="/bao-hanh" class="btn btn-ghost">Kích hoạt bảo hành</a>
+            </div>
+          </div>
+          {h.image && <img class="hero-img" src={legacyImage(h.image)} alt={h.imageAlt || 'Máy cầm tay Toyoko'} width="560" height="420" fetchpriority="high" />}
+        </div>
+      </section>
+
+      <section class="wrap sec">
+        <h2 class="sec-title">Danh mục sản phẩm</h2>
+        <div class="cat-grid">
+          {categories.filter((c) => (c.product_count ?? 0) > 0).map((c) => (
+            <a href={`/danh-muc/${c.slug}`} class="cat-tile"><span>{c.name}</span><small>{c.product_count} sản phẩm</small></a>
+          ))}
+        </div>
+      </section>
+
+      <section class="wrap sec">
+        <div class="sec-head"><h2 class="sec-title">Sản phẩm mới</h2><a href="/san-pham">Xem tất cả ›</a></div>
+        <Grid products={newest} eagerFirst={2} />
+      </section>
+
+      <section class="why">
+        <div class="wrap">
+          <h2 class="sec-title">{site.why?.title || 'Vì sao chọn Toyoko Quang Phú'}</h2>
+          <div class="why-grid">{why.slice(0, 6).map((w) => <div class="why-card"><span>{w.icon}</span><h3>{w.title}</h3><p>{w.description}</p></div>)}</div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function ListingPage(props: {
+  title: string; intro?: string; crumbs: { name: string; href?: string }[]; products: ProductCard[];
+  page: number; pages: number; total: number; sort: string; base: (params: Record<string, string | number>) => string;
+}) {
+  const sorts = [['newest', 'Mới nhất'], ['price_asc', 'Giá tăng dần'], ['price_desc', 'Giá giảm dần'], ['name', 'Tên A–Z']];
+  return (
+    <div class="wrap sec">
+      <Breadcrumbs items={props.crumbs} />
+      <div class="list-head">
+        <div>
+          <h1 class="page-title">{props.title}</h1>
+          <p class="muted">{props.total} sản phẩm{props.intro ? ` · ${props.intro}` : ''}</p>
+        </div>
+        <nav class="sorts" aria-label="Sắp xếp">
+          {sorts.map(([v, label]) => (v === props.sort ? <span aria-current="true">{label}</span> : <a href={props.base({ sort: v!, page: 1 })} rel="nofollow">{label}</a>))}
+        </nav>
+      </div>
+      <Grid products={props.products} eagerFirst={4} />
+      <Pagination page={props.page} pages={props.pages} base={(p) => props.base({ page: p })} />
+    </div>
+  );
+}
+
+export function ProductPage({ p, related, site }: { p: ProductDetail; related: ProductCard[]; site: SiteConfig }) {
+  const v = p.variants[0];
+  const phone = site.footer?.phone || DEFAULT_PHONE;
+  const crumbs = [{ name: 'Trang chủ', href: '/' }, ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []), { name: p.name }];
+  const canBuy = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
+  const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key) }) : '';
+  return (
+    <div class="wrap sec">
+      <Breadcrumbs items={crumbs} />
+      <div class="pd">
+        <div class="pd-gallery" data-gallery>
+          <img class="pd-main" src={mediaUrl(p.images[0]?.r2_key)} alt={p.images[0]?.alt || p.name} width="600" height="600" fetchpriority="high" data-gallery-main />
+          {p.images.length > 1 && (
+            <div class="pd-thumbs">
+              {p.images.map((im, i) => (
+                <button type="button" data-gallery-thumb={mediaUrl(im.r2_key)} aria-label={`Ảnh ${i + 1}`} class={i === 0 ? 'on' : ''}>
+                  <img src={mediaUrl(im.r2_key)} alt="" width="72" height="72" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div class="pd-info">
+          <h1>{p.name}</h1>
+          <div class="pd-meta">
+            {v && <span>Mã: <b>{v.sku}</b></span>}
+            <span>Thương hiệu: <b>{p.brand}</b></span>
+            <span>Bảo hành: <b>{p.warranty_months} tháng</b></span>
+          </div>
+          <div class="pd-price">
+            <strong>{vnd(v?.price_retail ?? 0)}</strong>
+            {v?.price_compare && v.price_compare > v.price_retail && <s>{vnd(v.price_compare)}</s>}
+            {v && <span class="unit">/ {v.unit}</span>}
+          </div>
+          {p.short_description && <p class="pd-short">{p.short_description}</p>}
+          {canBuy ? (
+            <div class="pd-buy">
+              <div class="qty" data-qty>
+                <button type="button" data-qty-dec aria-label="Giảm">−</button>
+                <input type="number" min="1" max="99" value="1" aria-label="Số lượng" data-qty-input />
+                <button type="button" data-qty-inc aria-label="Tăng">+</button>
+              </div>
+              <button type="button" class="btn btn-ghost" data-add-to-cart={cartItem}>Thêm vào giỏ</button>
+              <button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay</button>
+            </div>
+          ) : (
+            <div class="pd-buy"><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Liên hệ đặt hàng qua Zalo</a></div>
+          )}
+          <ul class="pd-perks">
+            <li>✔ Hàng chính hãng Toyoko, xuất hoá đơn VAT theo yêu cầu</li>
+            <li>✔ Giao hàng toàn quốc, thanh toán khi nhận hàng</li>
+            <li>✔ Bảo hành điện tử {p.warranty_months} tháng, tra cứu bằng số điện thoại</li>
+            <li>✔ Tư vấn kỹ thuật: <a href={telHref(phone)}>{phone}</a></li>
+          </ul>
+        </div>
+      </div>
+
+      {p.specs.length > 0 && (
+        <section class="pd-sec">
+          <h2>Thông số kỹ thuật</h2>
+          <table class="specs"><tbody>{p.specs.map((s) => <tr><th scope="row">{s.name}</th><td>{s.value}</td></tr>)}</tbody></table>
+        </section>
+      )}
+      {p.description_html && <section class="pd-sec prose"><h2>Mô tả sản phẩm</h2>{raw(p.description_html)}</section>}
+      {p.faqs.length > 0 && (
+        <section class="pd-sec">
+          <h2>Câu hỏi thường gặp</h2>
+          {p.faqs.map((f) => <details class="faq"><summary>{f.question}</summary><p>{f.answer}</p></details>)}
+        </section>
+      )}
+      {related.length > 0 && (
+        <section class="pd-sec"><h2>Sản phẩm cùng loại</h2><Grid products={related} /></section>
+      )}
+      {canBuy && (
+        <div class="sticky-buy">
+          <strong>{vnd(v!.price_retail)}</strong>
+          <button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function productJsonLd(origin: string, p: ProductDetail) {
+  const v = p.variants[0];
+  return {
+    '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: v?.sku, brand: { '@type': 'Brand', name: p.brand },
+    image: p.images.map((i) => origin + mediaUrl(i.r2_key)), description: p.meta_description || p.short_description || p.specs.map((s) => `${s.name}: ${s.value}`).join('; '),
+    category: p.category_name ?? undefined,
+    additionalProperty: p.specs.map((s) => ({ '@type': 'PropertyValue', name: s.name, value: s.value })),
+    offers: v && v.price_retail > 0 ? {
+      '@type': 'Offer', url: `${origin}/san-pham/${p.slug}`, priceCurrency: 'VND', price: v.price_retail,
+      availability: v.available > 0 || v.allow_backorder ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition', seller: { '@type': 'Organization', name: 'Công ty TNHH Quang Phú' },
+    } : undefined,
+  };
+}
+
+export function faqJsonLd(faqs: { question: string; answer: string }[]) {
+  return faqs.length ? { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })) } : null;
+}
+
+export function CartPage() {
+  return (
+    <div class="wrap sec cart-page">
+      <h1 class="page-title">Giỏ hàng</h1>
+      <div data-cart-list><p class="muted">Đang tải giỏ hàng...</p></div>
+      <div class="cart-summary" data-cart-summary hidden>
+        <div class="row"><span>Tạm tính</span><strong data-cart-subtotal>0đ</strong></div>
+        <p class="muted">Phí vận chuyển và mã giảm giá tính ở bước thanh toán.</p>
+        <a href="/thanh-toan" class="btn btn-primary btn-block">Tiến hành đặt hàng</a>
+      </div>
+    </div>
+  );
+}
+
+export function CheckoutPage({ provinces }: { provinces: { code: string; name: string }[] }) {
+  return (
+    <div class="wrap sec checkout-page">
+      <h1 class="page-title">Thanh toán</h1>
+      <div data-checkout-empty hidden class="empty">Giỏ hàng đang trống. <a href="/san-pham">Xem sản phẩm</a></div>
+      <form class="checkout" data-checkout novalidate>
+        <div class="checkout-main">
+          <fieldset><legend>Thông tin nhận hàng</legend>
+            <label>Họ tên người nhận<input name="recipientName" autocomplete="name" required /></label>
+            <label>Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
+            <label>Email (không bắt buộc)<input name="email" type="email" autocomplete="email" /></label>
+            <label>Tỉnh/Thành phố
+              <select name="provinceCode" required>
+                <option value="">Chọn tỉnh/thành</option>
+                {provinces.map((x) => <option value={x.code}>{x.name}</option>)}
+              </select>
+            </label>
+            <label>Phường/Xã<input name="ward" autocomplete="address-level3" required /></label>
+            <label>Số nhà, tên đường<input name="street" autocomplete="street-address" required /></label>
+            <label>Ghi chú<textarea name="note" rows={2} maxlength={500}></textarea></label>
+          </fieldset>
+          <fieldset><legend>Phương thức thanh toán</legend>
+            <label class="radio"><input type="radio" name="paymentMethod" value="cod" checked /> Thanh toán khi nhận hàng (COD)</label>
+            <label class="radio" data-pay-payos hidden><input type="radio" name="paymentMethod" value="payos" /> Thanh toán online (QR ngân hàng, thẻ, ví) qua PayOS</label>
+            <label class="radio" data-pay-bank hidden><input type="radio" name="paymentMethod" value="bank_transfer" /> Chuyển khoản ngân hàng (quét mã QR)</label>
+          </fieldset>
+        </div>
+        <aside class="cart-summary">
+          <h2>Đơn hàng</h2>
+          <div data-checkout-lines></div>
+          <div class="coupon"><input name="couponCode" placeholder="Mã giảm giá" autocomplete="off" /><button type="button" class="btn" data-apply-coupon>Áp dụng</button></div>
+          <div class="row"><span>Tạm tính</span><span data-q-subtotal>0đ</span></div>
+          <div class="row"><span>Giảm giá</span><span data-q-discount>0đ</span></div>
+          <div class="row"><span>Vận chuyển</span><span data-q-shipping>Chọn tỉnh/thành</span></div>
+          <div class="row total"><span>Tổng cộng</span><strong data-q-total>0đ</strong></div>
+          <p class="error" data-checkout-error role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" data-checkout-submit>Đặt hàng</button>
+        </aside>
+      </form>
+    </div>
+  );
+}
+
+export function TrackPage({ code }: { code?: string }) {
+  return (
+    <div class="wrap sec narrow track-page">
+      <h1 class="page-title">Tra cứu đơn hàng</h1>
+      <form class="track-form" data-track-form>
+        <label>Mã đơn hàng<input name="code" value={code ?? ''} placeholder="QP2612xxxxxx" required autocomplete="off" /></label>
+        <label>Số điện thoại đặt hàng<input name="phone" type="tel" inputmode="tel" required /></label>
+        <button class="btn btn-primary" type="submit">Tra cứu</button>
+      </form>
+      <p class="error" data-track-error role="alert" hidden></p>
+      <div data-track-result></div>
+    </div>
+  );
+}
+
+export function SimplePage({ title, children }: { title: string; children: unknown }) {
+  return <div class="wrap sec narrow"><h1 class="page-title">{title}</h1>{children as never}</div>;
+}

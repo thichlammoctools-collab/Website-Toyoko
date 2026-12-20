@@ -3,7 +3,8 @@
 	"compatibility_date": "2025-09-27",
 	"main": "worker.js",
 	"assets": {
-		"directory": "."
+		"directory": ".",
+		"binding": "ASSETS"
 	},
 
 	"workers_dev": true,
@@ -22,7 +23,7 @@
 	"kv_namespaces": [
 		{
 			"binding": "quangphu",
-			"id": "9e2d434b092f4b949c1a7f4752941416"
+			"id": "3695998216904885ae50bf188f279b6c"
 		}
 	]
 }
