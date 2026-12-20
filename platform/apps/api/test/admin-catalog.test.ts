@@ -140,3 +140,28 @@ describe('nén WebP khi tải ảnh', () => {
     expect((await toWebp(undefined, big, kind)).ext).toBe('png');
   });
 });
+
+describe('kiểm tra nguồn gốc form', () => {
+  const ctx = (headers: Record<string, string>) => ({ req: { url: 'https://admin.shop.test/quan-tri/thiet-lap', header: (k: string) => headers[k.toLowerCase()] } }) as never;
+  it('chấp nhận cùng nguồn, Origin null chỉ khi Sec-Fetch-Site same-origin, chặn nguồn khác', async () => {
+    const { sameOrigin } = await import('../src/admin/auth');
+    expect(sameOrigin(ctx({}))).toBe(true);
+    expect(sameOrigin(ctx({ origin: 'https://admin.shop.test' }))).toBe(true);
+    expect(sameOrigin(ctx({ origin: 'null', 'sec-fetch-site': 'same-origin' }))).toBe(true);
+    expect(sameOrigin(ctx({ origin: 'null' }))).toBe(false);
+    expect(sameOrigin(ctx({ origin: 'null', 'sec-fetch-site': 'cross-site' }))).toBe(false);
+    expect(sameOrigin(ctx({ origin: 'https://evil.test' }))).toBe(false);
+  });
+});
+
+describe('menu dọc', () => {
+  it('nhóm theo chức năng và chỉ hiện mục được phép', async () => {
+    const own = await (await call('/quan-tri/don-hang', { headers: { cookie: ownerCk } })).text();
+    expect(own).toContain('class="ad-side"');
+    for (const t of ['Bán hàng', 'Kho và sản phẩm', 'Khách hàng', 'Tài chính', 'Hệ thống', 'Phân quyền']) expect(own).toContain(t);
+    const wh = await (await call('/quan-tri/don-hang', { headers: { cookie: wareCk } })).text();
+    expect(wh).not.toContain('Phân quyền');
+    expect(wh).not.toContain('Công nợ');
+    expect(wh).toContain('Tồn kho');
+  });
+});

@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
 import { safeEqual } from '../lib/payos';
-import { can, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
+import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listAccounts, setAccountType } from '../data/dealers';
 import { buildRetail } from '../data/retail';
@@ -36,8 +36,7 @@ admin.get('/', (c) => c.redirect('/quan-tri/tong-quan', 302));
 // ── Đăng nhập / thiết lập ──
 admin.get('/dang-nhap', async (c) => ((await loadStaff(c)) ? c.redirect('/quan-tri/tong-quan', 302) : c.html(<LoginPage />)));
 admin.post('/dang-nhap', async (c) => {
-  const origin = c.req.header('origin');
-  if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
+  if (!sameOrigin(c)) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
   const f = await c.req.parseBody();
   try {
     const token = await login(c.env.DB, String(f.email ?? ''), String(f.password ?? ''), clientIp(c.req.raw), c.req.header('user-agent') ?? '');
@@ -59,8 +58,7 @@ async function setupAvailable(c: Context<AppEnv>) {
 admin.get('/thiet-lap', async (c) => ((await setupAvailable(c)) ? c.html(<SetupPage />) : c.notFound()));
 admin.post('/thiet-lap', async (c) => {
   if (!(await setupAvailable(c))) return c.notFound();
-  const origin = c.req.header('origin');
-  if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
+  if (!sameOrigin(c)) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
   const f = await c.req.parseBody();
   if (!safeEqual(String(f.token ?? ''), c.env.ADMIN_SETUP_TOKEN!)) return c.html(<SetupPage error="Mã thiết lập không đúng" />, 403);
   try {

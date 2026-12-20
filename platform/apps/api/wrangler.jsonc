@@ -33,7 +33,7 @@
       "send_email": [{ "name": "EMAIL" }],
       "images": { "binding": "IMAGES" },
       "triggers": { "crons": ["* * * * *"] },
-      "vars": { "APP_ENV": "production", "ALLOWED_ORIGINS": "", "MAIL_FROM": "donhang@quangphugroup.com", "MAIL_FROM_NAME": "Quang Phú Toyoko" },
+      "vars": { "APP_ENV": "production", "ADMIN_HOST": "admin.quangphugroup.com", "ALLOWED_ORIGINS": "", "MAIL_FROM": "donhang@quangphugroup.com", "MAIL_FROM_NAME": "Quang Phú Toyoko" },
       "d1_databases": [
         { "binding": "DB", "database_name": "toyoko-prod", "database_id": "2a4e8370-ce4d-4532-8358-f694100522fd", "migrations_dir": "migrations" }
       ],

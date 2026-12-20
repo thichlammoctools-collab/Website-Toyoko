@@ -104,3 +104,27 @@ describe('tệp tĩnh', () => {
     expect(html).toContain('noindex');
   });
 });
+
+describe('ảnh cấu hình cũ', () => {
+  it('đổi đường dẫn /images/products/x.jpg sang khoá WebP trên R2', async () => {
+    const { legacyImage } = await import('../src/web/format');
+    expect(legacyImage('/images/products/abc_1.jpg')).toBe('/media/products/abc_1.webp');
+    expect(legacyImage('/images/products/a.b.png')).toBe('/media/products/a.b.webp');
+    expect(legacyImage(undefined)).toBeUndefined();
+  });
+});
+
+describe('tách tên miền quản trị', () => {
+  it('chuyển /quan-tri sang tên miền admin và chặn trang bán hàng trên tên miền admin', async () => {
+    const e = { ...env, ADMIN_HOST: 'admin.shop.test' } as typeof env;
+    const { default: worker } = await import('../src/index');
+    const call = (url: string) => worker.fetch(new Request(url, { redirect: 'manual' }), e, { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext);
+    const a = await call('https://shop.test/quan-tri/don-hang?x=1');
+    expect(a.status).toBe(302);
+    expect(a.headers.get('location')).toBe('https://admin.shop.test/quan-tri/don-hang?x=1');
+    const b = await call('https://admin.shop.test/');
+    expect(b.headers.get('location')).toBe('/quan-tri');
+    expect((await call('https://admin.shop.test/gio-hang')).status).toBe(404);
+    expect((await call('https://admin.shop.test/assets/admin.css')).status).toBe(200);
+  });
+});
