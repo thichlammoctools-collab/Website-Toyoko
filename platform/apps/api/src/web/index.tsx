@@ -167,6 +167,14 @@ web.get('/sitemap.xml', async (c) => {
   return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
 });
 
+/** Tệp gợi ý cho trợ lý AI (AEO): mô tả cửa hàng và các trang chính, không chứa dữ liệu riêng tư. */
+web.get('/llms.txt', async (c) => {
+  const origin = new URL(c.req.url).origin;
+  const { results } = await c.env.DB.prepare("SELECT slug, name FROM products WHERE status = 'active' ORDER BY is_featured DESC, updated_at DESC LIMIT 50").all<{ slug: string; name: string }>();
+  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n`;
+  return c.body(c.env.APP_ENV === 'production' ? body : '', 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+});
+
 web.get('/manifest.webmanifest', (c) => c.json({
   name: 'Toyoko Quang Phú', short_name: 'Toyoko', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
   icons: [{ src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],

@@ -13,7 +13,7 @@ export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toL
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'staff' | 'roles'; children: Child }) {
+export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: 'orders' | 'refunds' | 'products' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'staff' | 'roles'; children: Child }) {
   return (
     <html lang="vi">
       <head>
@@ -35,6 +35,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
                 {can(staff, 'inventory.read') && <a href="/quan-tri/ton-kho" class={nav === 'stock' ? 'on' : ''}>Tồn kho</a>}
                 {can(staff, 'coupons.write') && <a href="/quan-tri/ma-giam-gia" class={nav === 'coupons' ? 'on' : ''}>Mã giảm giá</a>}
                 {can(staff, 'warranty.read') && <a href="/quan-tri/bao-hanh" class={nav === 'warranty' ? 'on' : ''}>Bảo hành</a>}
+                {can(staff, 'exports.write') && <a href="/quan-tri/xuat-misa" class={nav === 'export' ? 'on' : ''}>Xuất MISA</a>}
                 {can(staff, '*') && <a href="/quan-tri/thong-bao" class={nav === 'notify' ? 'on' : ''}>Thông báo</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhat-ky" class={nav === 'audit' ? 'on' : ''}>Nhật ký</a>}
                 {can(staff, '*') && <a href="/quan-tri/nhan-vien" class={nav === 'staff' ? 'on' : ''}>Nhân viên</a>}
@@ -547,6 +548,26 @@ export function NotifyPage({ staff, emails, rows, channels, flash }: { staff: St
           <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td>{ST[r.status]}{r.last_error ? ` (${r.last_error})` : ''}</td></tr>
         ))}</tbody>
       </table></div>
+    </AdminLayout>
+  );
+}
+
+export function ExportPage({ staff, flash }: { staff: Staff; flash?: Flash }) {
+  const day = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+  const today = day(Date.now()); const first = today.slice(0, 8) + '01';
+  return (
+    <AdminLayout title="Xuất MISA" staff={staff} nav="export">
+      <h1>Xuất file cho MISA</h1>
+      <FlashMsg f={flash} />
+      <p>File CSV (mở được bằng Excel). Chỉ tính đơn đã giao hoặc hoàn tất theo ngày giao hàng.</p>
+      <section class="ad-card">
+        <form method="get" action="/quan-tri/xuat-misa/tai" class="stack">
+          <label>Loại file<select name="type"><option value="ban-hang">Bán hàng (từng dòng hàng)</option><option value="khach-hang">Khách hàng</option><option value="hang-hoa">Danh mục hàng hoá</option></select></label>
+          <label>Từ ngày<input name="from" type="date" value={first} required /></label>
+          <label>Đến ngày<input name="to" type="date" value={today} required /></label>
+          <button class="btn">Tải file</button>
+        </form>
+      </section>
     </AdminLayout>
   );
 }

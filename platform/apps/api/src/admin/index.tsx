@@ -15,7 +15,8 @@ import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, 
 import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { emailEnabled, telegramEnabled } from '../lib/notify';
-import { NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { buildExport } from '../data/exports';
+import { ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -223,4 +224,12 @@ admin.get('/thong-bao', requireStaff(OWNER), (c) => notifyPage(c, flashOf(c)));
 admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
   try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
   catch (e) { if (e instanceof ApiError) return notifyPage(c, { err: e.message }, 422); throw e; }
+});
+
+admin.get('/xuat-misa', requireStaff('exports.write'), (c) => c.html(<ExportPage staff={c.get('staff')} flash={flashOf(c)} />));
+admin.get('/xuat-misa/tai', requireStaff('exports.write'), async (c) => {
+  try {
+    const f = await buildExport(c.env.DB, c.get('staff').id, c.req.query('type') as never, c.req.query('from') ?? '', c.req.query('to') ?? '');
+    return c.body(f.csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${f.filename}"` });
+  } catch (e) { if (e instanceof ApiError) return c.html(<ExportPage staff={c.get('staff')} flash={{ err: e.message }} />, 422); throw e; }
 });
