@@ -101,7 +101,7 @@ export async function recordDebtPayment(db: D1Database, actor: string, accountId
 }
 
 // ───────────── Quản lý nhóm ─────────────
-export interface GroupRow extends Omit<Terms, 'group_id'> { id: string; note: string | null; is_active: number; members: number }
+export interface GroupRow extends Omit<Terms, 'group_id'> { id: string; note: string | null; is_active: number; members: number; rank_min_sales: number | null }
 
 export async function listGroups(db: D1Database): Promise<GroupRow[]> {
   const { results } = await db.prepare('SELECT g.*, (SELECT COUNT(*) FROM customer_accounts a WHERE a.group_id = g.id) AS members FROM customer_groups g ORDER BY g.is_active DESC, g.name').all<GroupRow>();
@@ -122,6 +122,7 @@ export async function saveGroup(db: D1Database, actor: string, id: string | null
   const mode = f.debt_mode === 'monthly' ? 'monthly' : 'per_order';
   const limit = intIn(f.credit_limit, 0, 100_000_000_000, 'Hạn mức công nợ');
   const ship = String(f.free_ship_threshold ?? '').trim() === '' ? null : intIn(f.free_ship_threshold, 0, 1_000_000_000, 'Ngưỡng miễn phí ship');
+  const rank = String(f.rank_min_sales ?? '').trim() === '' ? null : intIn(f.rank_min_sales, 0, 100_000_000_000, 'Ngưỡng doanh số xét hạng');
   const note = String(f.note ?? '').trim().slice(0, 300) || null;
   const active = f.is_active ? 1 : 0;
   const gid = id ?? crypto.randomUUID();
@@ -130,8 +131,8 @@ export async function saveGroup(db: D1Database, actor: string, id: string | null
   try {
     await db.batch([
       id
-        ? db.prepare('UPDATE customer_groups SET name = ?, discount_percent = ?, debt_days = ?, debt_mode = ?, credit_limit = ?, free_ship_threshold = ?, note = ?, is_active = ? WHERE id = ?').bind(name, discount, days, mode, limit, ship, note, active, id)
-        : db.prepare('INSERT INTO customer_groups (name, discount_percent, debt_days, debt_mode, credit_limit, free_ship_threshold, note, is_active, created_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(name, discount, days, mode, limit, ship, note, active, now, gid),
+        ? db.prepare('UPDATE customer_groups SET name = ?, discount_percent = ?, debt_days = ?, debt_mode = ?, credit_limit = ?, free_ship_threshold = ?, note = ?, is_active = ?, rank_min_sales = ? WHERE id = ?').bind(name, discount, days, mode, limit, ship, note, active, rank, id)
+        : db.prepare('INSERT INTO customer_groups (name, discount_percent, debt_days, debt_mode, credit_limit, free_ship_threshold, note, is_active, created_at, id, rank_min_sales) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(name, discount, days, mode, limit, ship, note, active, now, gid, rank),
       db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), actor, id ? 'group.update' : 'group.create', 'customer_group', gid, before ? JSON.stringify(before) : null, JSON.stringify({ name, discount, days, mode, limit, ship, active }), now),
     ]);

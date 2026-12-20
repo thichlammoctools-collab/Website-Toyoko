@@ -8,7 +8,8 @@ import { safeEqual } from '../lib/payos';
 import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listAccounts, setAccountType } from '../data/dealers';
-import { accountLedger, assignGroup, debtSummary, listGroups, recordDebtPayment, saveGroup } from '../data/groups';
+import { dealerBoard, dealerDetail } from '../data/dealer-stats';
+import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
@@ -19,7 +20,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { ClaimsPage, CustomersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { ClaimsPage, CustomersPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -225,6 +226,19 @@ admin.post('/khach-hang/:id', requireStaff('customers.write'), async (c) => {
 admin.post('/khach-hang/:id/nhom', requireStaff('customers.write'), async (c) => {
   try { await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody()); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật nhóm của khách')}`, 303); }
   catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422); throw e; }
+});
+
+// ── Đại lý: doanh số và hạng ──
+const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) => c.html(<DealersPage staff={c.get('staff')} rows={await dealerBoard(c.env.DB)} flash={flash} />, status);
+admin.get('/dai-ly', requireStaff('customers.read'), (c) => dealersPage(c, flashOf(c)));
+admin.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
+  const d = await dealerDetail(c.env.DB, c.req.param('id')!);
+  if (!d) return c.notFound();
+  return c.html(<DealerDetailPage staff={c.get('staff')} d={d} flash={flashOf(c)} />);
+});
+admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c) => {
+  try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
 });
 
 // ── Nhóm khách ──

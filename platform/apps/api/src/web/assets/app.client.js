@@ -211,8 +211,18 @@
       }
     };
     var showOrders = function (account) {
-      abody.innerHTML = '<p>Xin chào <strong>' + esc(account.email) + '</strong> <button class="btn" data-logout>Đăng xuất</button></p><h2>Đơn hàng của tôi</h2><div data-orders><p class="muted">Đang tải...</p></div><div data-order-detail></div>';
+      abody.innerHTML = '<p>Xin chào <strong>' + esc(account.email) + '</strong> <button class="btn" data-logout>Đăng xuất</button></p><div data-dealer></div><h2>Đơn hàng của tôi</h2><div data-orders><p class="muted">Đang tải...</p></div><div data-order-detail></div>';
       $('[data-logout]', abody).addEventListener('click', function () { authApi('/auth/logout', { method: 'POST' }).catch(function () {}); localStorage.removeItem(TK); init(); });
+      if (account.type === 'dealer') authApi('/me/dealer').then(function (d) {
+        var r = d.rank, g = d.group, dueTxt = d.debt.nextDue ? ' · hạn gần nhất ' + new Date(d.debt.nextDue).toLocaleDateString('vi-VN') : '';
+        $('[data-dealer]', abody).innerHTML = '<div class="order-box"><h2>Đại lý' + (g ? ' – nhóm ' + esc(g.name) : '') + '</h2>' +
+          '<div class="co-line"><span>Doanh số 12 tháng gần nhất</span><strong>' + fmt(d.sales) + '</strong></div>' +
+          '<div class="co-line"><span>Số đơn đã giao</span><span>' + d.orders + '</span></div>' +
+          '<div class="co-line"><span>Hạng hiện tại</span><span>' + esc(r.current || 'Chưa xếp hạng') + '</span></div>' +
+          (r.next ? '<p class="muted">Còn ' + fmt(r.missing) + ' doanh số để lên hạng ' + esc(r.next.name) + (r.next.discount ? ' (chiết khấu ' + r.next.discount + '%)' : '') + '.</p>' : '') +
+          (g && g.discount ? '<div class="co-line"><span>Chiết khấu của bạn</span><span>' + g.discount + '%</span></div>' : '') +
+          (g && g.debtDays ? '<div class="co-line"><span>Công nợ</span><span>' + (d.debt.owed ? fmt(d.debt.owed) + (d.debt.overdue ? ' (quá hạn ' + fmt(d.debt.overdue) + ')' : '') + dueTxt : 'Không có') + '</span></div>' : '') + '</div>';
+      }).catch(function () {});
       authApi('/me/orders').then(function (rows) {
         $('[data-orders]', abody).innerHTML = rows.length ? rows.map(function (o) { return '<div class="co-line"><a href="#" data-code="' + esc(o.code) + '">' + esc(o.code) + '</a><span>' + new Date(o.created_at).toLocaleDateString('vi-VN') + ' – ' + fmt(o.total) + '</span></div>'; }).join('') : '<p class="muted">Chưa có đơn nào dùng email này.</p>';
       }).catch(showErr);
