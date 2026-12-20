@@ -520,7 +520,6 @@ export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff;
         {csrf}
         <h1>Sửa sản phẩm</h1>
         <label>Tên sản phẩm<input name="name" value={p.name} required minlength={3} maxlength={200} disabled={!canEdit} /></label>
-        <label>Slug<input name="slug" value={p.slug} required maxlength={100} disabled={!canEdit} /></label>
         <label>Danh mục<select name="category_id" disabled={!canEdit}><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === p.category_id}>{c.name}</option>)}</select></label>
         <label>Thương hiệu<input name="brand" value={p.brand} maxlength={100} disabled={!canEdit} /></label>
         <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500} disabled={!canEdit}>{p.short_description ?? ''}</textarea></label>
@@ -528,6 +527,13 @@ export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff;
         <label>Trạng thái<select name="status" disabled={!canEdit}>{Object.entries(STATUS_VI).map(([k, v]) => <option value={k} selected={k === p.status}>{v}</option>)}</select></label>
         <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={p.warranty_months} disabled={!canEdit} /></label>
         <label class="radio"><input type="checkbox" name="is_featured" checked={!!p.is_featured} disabled={!canEdit} /> Sản phẩm nổi bật</label>
+        <h2>Tối ưu SEO</h2>
+        <label>Đường dẫn (URL: /san-pham/...)<input name="slug" value={p.slug} required minlength={2} maxlength={120} pattern="[a-z0-9]+(-[a-z0-9]+)*" disabled={!canEdit} /></label>
+        <p class="muted">Chỉ gồm chữ thường không dấu, số và dấu gạch ngang. Đổi đường dẫn sẽ tự tạo chuyển hướng 301 từ URL cũ.</p>
+        <label>Tiêu đề SEO (Meta Title)<input name="meta_title" value={p.meta_title ?? ''} maxlength={160} placeholder={`${p.name} | Toyoko Quang Phú`} disabled={!canEdit} /></label>
+        <p class="muted">Khuyến nghị 50–60 ký tự; để trống sẽ tự tạo.</p>
+        <label>Mô tả SEO (Meta Description)<textarea name="meta_description" rows={3} maxlength={320} disabled={!canEdit}>{p.meta_description ?? ''}</textarea></label>
+        <p class="muted">Khuyến nghị 120–160 ký tự; để trống sẽ tự tạo từ mô tả ngắn và thông số.</p>
         <h2>Phiên bản và giá</h2>
         <div class="table-wrap"><table>
           <thead><tr><th>SKU</th><th>Giá bán lẻ (đ)</th><th>Giá đại lý (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
@@ -575,10 +581,13 @@ export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff;
             <img src={`/media/${im.r2_key}`} alt={im.alt ?? ''} loading="lazy" width="120" height="120" />
             {i === 0 && <span class="badge">Ảnh đại diện</span>}
             {canEdit && (
-              <div class="inline">
-                {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline">{csrf}<button class="btn sm">Làm đại diện</button></form>}
-                <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline">{csrf}<button class="btn sm">Xoá</button></form>
-              </div>
+              <>
+                <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/alt`} class="inline">{csrf}<input name="alt" value={im.alt ?? ''} placeholder="Mô tả ảnh (alt SEO)" maxlength={200} /><button class="btn sm">Lưu alt</button></form>
+                <div class="inline">
+                  {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline">{csrf}<button class="btn sm">Làm đại diện</button></form>}
+                  <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline">{csrf}<button class="btn sm">Xoá</button></form>
+                </div>
+              </>
             )}
           </div>
         ))}</div>

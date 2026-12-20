@@ -200,6 +200,50 @@ describe('quản trị: danh mục', () => {
   });
 });
 
+describe('quản trị: SEO sản phẩm', () => {
+  it('sửa SEO: slug tự tạo redirect 301, chặn slug trùng/sai, lưu meta và alt ảnh', async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, created_at, updated_at) VALUES ('pc2','khoan-c2','Máy khoan C2','cc',?,?)").bind(now, now).run();
+    const editHtml = await (await call('/quan-tri/san-pham/pc1', { headers: { cookie: ownerCk } })).text();
+    expect(editHtml).toContain('Tối ưu SEO');
+    expect(editHtml).toContain('name="slug"');
+    expect(editHtml).toContain('name="meta_title"');
+    expect(editHtml).toContain('name="meta_description"');
+
+    const badSlug = await post('/quan-tri/san-pham/pc1', ownerCk, { name: 'Máy khoan C1 mới', slug: 'Sai Đường Dẫn!', status: 'active', warranty_months: '12', price_vc1: '650000', active_vc1: '1' });
+    expect(badSlug.status).toBe(422);
+
+    const dupSlug = await post('/quan-tri/san-pham/pc1', ownerCk, { name: 'Máy khoan C1 mới', slug: 'khoan-c2', status: 'active', warranty_months: '12', price_vc1: '650000', active_vc1: '1' });
+    expect(dupSlug.status).toBe(409);
+
+    const ok = await post('/quan-tri/san-pham/pc1', ownerCk, {
+      name: 'Máy khoan C1 mới',
+      slug: 'may-khoan-c1-chinh-hang',
+      meta_title: 'Máy khoan C1 chính hãng Toyoko',
+      meta_description: 'Mua máy khoan C1 chính hãng, bảo hành 12 tháng, giao toàn quốc.',
+      status: 'active',
+      warranty_months: '12',
+      price_vc1: '650000',
+      active_vc1: '1',
+    });
+    expect(ok.status).toBe(303);
+
+    const redir = await call('/san-pham/khoan-c1');
+    expect(redir.status).toBe(301);
+    expect(redir.headers.get('location')).toBe('/san-pham/may-khoan-c1-chinh-hang');
+
+    const prodHtml = await (await call('/san-pham/may-khoan-c1-chinh-hang')).text();
+    expect(prodHtml).toContain('<title>Máy khoan C1 chính hãng Toyoko</title>');
+    expect(prodHtml).toContain('content="Mua máy khoan C1 chính hãng, bảo hành 12 tháng, giao toàn quốc."');
+
+    const { addProductImage, getProductForEdit } = await import('../src/data/admin-catalog');
+    await addProductImage(env.DB, env.MEDIA, 'owner', 'pc2', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3])], 'seo.png', { type: 'image/png' }), 'Alt cũ');
+    const imgId = (await getProductForEdit(env.DB, 'pc2')).images[0]!.id;
+    const altRes = await post(`/quan-tri/san-pham/pc2/anh/${imgId}/alt`, ownerCk, { alt: 'Máy khoan C2 góc nghiêng' });
+    expect(altRes.status).toBe(303);
+    expect((await getProductForEdit(env.DB, 'pc2')).images[0]!.alt).toBe('Máy khoan C2 góc nghiêng');
+  });
+});
+
 describe('quản trị: mã giảm giá', () => {
   it('tạo mã, trùng mã bị từ chối, tắt và bật lại', async () => {
     const r = await post('/quan-tri/ma-giam-gia', ownerCk, { code: 'tet10', kind: 'percent', value: '10', max_discount: '100000', min_subtotal: '500000', usage_limit: '50' });

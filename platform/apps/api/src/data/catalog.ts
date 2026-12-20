@@ -1,12 +1,12 @@
 import type { ProductListQuery } from '@toyoko/shared';
 
-export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; image_key: string | null; product_count?: number }
+export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; description?: string | null; meta_title?: string | null; meta_description?: string | null; image_key: string | null; product_count?: number }
 export interface ProductCard {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
   short_description: string | null; price_min: number; price_compare: number | null; image_key: string | null;
   available: number; in_stock: boolean; created_at: number;
 }
-export interface Variant { id: string; sku: string; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number }
+export interface Variant { id: string; sku: string; barcode: string | null; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number }
 export interface ProductDetail extends Record<string, unknown> {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
   short_description: string | null; description_html: string | null; warranty_months: number;
@@ -16,7 +16,7 @@ export interface ProductDetail extends Record<string, unknown> {
 
 export async function listCategories(db: D1Database): Promise<Category[]> {
   const { results } = await db.prepare(
-    `SELECT c.id, c.slug, c.name, c.parent_id, c.sort_order, c.image_key,
+    `SELECT c.id, c.slug, c.name, c.parent_id, c.sort_order, c.description, c.meta_title, c.meta_description, c.image_key,
             (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status = 'active') AS product_count
      FROM categories c WHERE c.is_visible = 1 ORDER BY c.sort_order, c.name`,
   ).all<Category>();
@@ -71,7 +71,7 @@ export async function getProduct(db: D1Database, slug: string): Promise<ProductD
   if (!product) return null;
   const [variants, specs, images, faqs] = await db.batch([
     db.prepare(
-      `SELECT v.id, v.sku, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
+      `SELECT v.id, v.sku, v.barcode, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
               COALESCE(SUM(i.on_hand - i.reserved), 0) AS available
        FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
        WHERE v.product_id = ? AND v.is_active = 1 GROUP BY v.id ORDER BY v.is_default DESC, v.sort_order`,

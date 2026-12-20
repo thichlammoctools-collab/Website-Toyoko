@@ -33,7 +33,7 @@
       var input = document.querySelector('[data-qty-input]');
       input.value = Math.max(1, Math.min(99, qtyValue() + (t.hasAttribute('data-qty-inc') ? 1 : -1)));
     } else if (t.hasAttribute('data-gallery-thumb')) {
-      var main = document.querySelector('[data-gallery-main]'); if (main) main.src = t.getAttribute('data-gallery-thumb');
+      var main = document.querySelector('[data-gallery-main]'); if (main) { main.src = t.getAttribute('data-gallery-thumb'); main.alt = t.getAttribute('data-gallery-alt') || main.alt; }
       document.querySelectorAll('[data-gallery-thumb]').forEach(function (b) { b.classList.toggle('on', b === t); });
     } else {
       var id = t.getAttribute('data-id'); var items = read();

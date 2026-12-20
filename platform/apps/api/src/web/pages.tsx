@@ -69,7 +69,7 @@ export function ListingPage(props: {
           {sorts.map(([v, label]) => (v === props.sort ? <span aria-current="true">{label}</span> : <a href={props.base({ sort: v!, page: 1 })} rel="nofollow">{label}</a>))}
         </nav>
       </div>
-      <Grid products={props.products} eagerFirst={4} />
+      <Grid products={props.products} eagerFirst={4} heading="h2" />
       <Pagination page={props.page} pages={props.pages} base={(p) => props.base({ page: p })} />
     </div>
   );
@@ -78,22 +78,31 @@ export function ListingPage(props: {
 export function ProductPage({ p, related, site, sku }: { p: ProductDetail; related: ProductCard[]; site: SiteConfig; sku?: string }) {
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const phone = site.footer?.phone || DEFAULT_PHONE;
-  const crumbs = [{ name: 'Trang chủ', href: '/' }, ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []), { name: p.name }];
+  const crumbs = [
+    { name: 'Trang chủ', href: '/' },
+    { name: 'Sản phẩm', href: '/san-pham' },
+    ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []),
+    { name: p.name },
+  ];
   const canBuy = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key) }) : '';
+  const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
   return (
     <div class="wrap sec">
       <Breadcrumbs items={crumbs} />
       <div class="pd">
         <div class="pd-gallery" data-gallery>
-          <img class="pd-main" src={mediaUrl(p.images[0]?.r2_key)} alt={p.images[0]?.alt || p.name} width="600" height="600" fetchpriority="high" data-gallery-main />
+          <img class="pd-main" src={mediaUrl(p.images[0]?.r2_key)} alt={mainAlt} width="600" height="600" fetchpriority="high" data-gallery-main />
           {p.images.length > 1 && (
             <div class="pd-thumbs">
-              {p.images.map((im, i) => (
-                <button type="button" data-gallery-thumb={mediaUrl(im.r2_key)} aria-label={`Ảnh ${i + 1}`} class={i === 0 ? 'on' : ''}>
-                  <img src={mediaUrl(im.r2_key)} alt="" width="72" height="72" loading="lazy" />
-                </button>
-              ))}
+              {p.images.map((im, i) => {
+                const thumbAlt = im.alt || `${p.name} - ảnh ${i + 1}`;
+                return (
+                  <button type="button" data-gallery-thumb={mediaUrl(im.r2_key)} data-gallery-alt={thumbAlt} aria-label={`Ảnh ${i + 1}`} class={i === 0 ? 'on' : ''}>
+                    <img src={mediaUrl(im.r2_key)} alt={thumbAlt} width="72" height="72" loading="lazy" />
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -101,6 +110,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
           <h1>{p.name}</h1>
           <div class="pd-meta">
             {v && <span>Mã: <b>{v.sku}</b></span>}
+            {p.category_slug && <span>Danh mục: <a href={`/danh-muc/${p.category_slug}`}><b>{p.category_name}</b></a></span>}
             <span>Thương hiệu: <b>{p.brand}</b></span>
             <span>Bảo hành: <b>{p.warranty_months} tháng</b></span>
           </div>
@@ -167,21 +177,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
   );
 }
 
-export function productJsonLd(origin: string, p: ProductDetail, sku?: string) {
-  const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
-  const offerUrl = v && sku && v.sku === sku ? `${origin}/san-pham/${p.slug}?sku=${encodeURIComponent(v.sku)}` : `${origin}/san-pham/${p.slug}`;
-  return {
-    '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: v?.sku, brand: { '@type': 'Brand', name: p.brand },
-    image: p.images.map((i) => origin + mediaUrl(i.r2_key)), description: p.meta_description || p.short_description || p.specs.map((s) => `${s.name}: ${s.value}`).join('; '),
-    category: p.category_name ?? undefined,
-    additionalProperty: p.specs.map((s) => ({ '@type': 'PropertyValue', name: s.name, value: s.value })),
-    offers: v && v.price_retail > 0 ? {
-      '@type': 'Offer', url: offerUrl, priceCurrency: 'VND', price: v.price_retail,
-      availability: v.available > 0 || v.allow_backorder ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      itemCondition: 'https://schema.org/NewCondition', seller: { '@type': 'Organization', name: 'Công ty TNHH Quang Phú' },
-    } : undefined,
-  };
-}
+export { productJsonLd } from './seo';
 
 export function faqJsonLd(faqs: { question: string; answer: string }[]) {
   return faqs.length ? { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })) } : null;
