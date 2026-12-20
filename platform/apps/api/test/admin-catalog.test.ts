@@ -113,12 +113,40 @@ describe('quản trị: sản phẩm', () => {
     const v1 = await env.DB.prepare('SELECT id FROM product_variants WHERE product_id = ?').bind(pid).first<{ id: string }>();
     expect((await post(`/quan-tri/san-pham/${pid}/phien-ban/${v1!.id}/xoa`, ownerCk, {})).status).toBe(422);
 
-    // Thêm phiên bản thứ 2 rồi xoá phiên bản đó
-    expect((await post(`/quan-tri/san-pham/${pid}/phien-ban`, ownerCk, { sku: 'mg-100-pin', variant_name: 'Kèm 2 pin', price_retail: '1250000' })).status).toBe(303);
+    // Thêm phiên bản thứ 2 rồi kiểm tra trang bán hàng chọn được SKU, form cũ không xoá giá phiên bản mới, rồi xoá phiên bản đó
+    expect((await post(`/quan-tri/san-pham/${pid}/phien-ban`, ownerCk, { sku: 'mg-100-pin', variant_name: 'Kèm 2 pin', price_retail: '1250000', allow_backorder: '1' })).status).toBe(303);
     expect((await post(`/quan-tri/san-pham/${pid}/phien-ban`, ownerCk, { sku: 'MG-100-PIN', price_retail: '1250000' })).status).toBe(409);
-    const v2 = await env.DB.prepare("SELECT id FROM product_variants WHERE product_id = ? AND sku = 'MG-100-PIN'").bind(pid).first<{ id: string }>();
-    expect(v2).toBeTruthy();
+    const v2 = await env.DB.prepare("SELECT id, allow_backorder FROM product_variants WHERE product_id = ? AND sku = 'MG-100-PIN'").bind(pid).first<{ id: string; allow_backorder: number }>();
+    expect(v2).toMatchObject({ allow_backorder: 1 });
+
+    // Trang sản phẩm cho phép chọn phiên bản thứ 2 qua ?sku=
+    const pubHtml = await (await call('/san-pham/may-mai-goc-dia-100mm?sku=MG-100-PIN')).text();
+    expect(pubHtml).toContain('MG-100-PIN');
+    expect(pubHtml).toContain('1.250.000');
+
+    // Form cũ chỉ gửi price của v1 không được xoá giá hay tắt v2; đồng thời làm sạch script trong description_html
+    expect((await post(`/quan-tri/san-pham/${pid}`, ownerCk, {
+      name: 'Máy mài góc Đĩa 100mm',
+      status: 'active',
+      warranty_months: '12',
+      description_html: '<p onclick="evil()">Mô tả <b>an toàn</b></p><script>alert(1)</script><img src=x onerror=alert(2)>',
+      [`price_${v1!.id}`]: '890000',
+      [`active_${v1!.id}`]: '1',
+    })).status).toBe(303);
+    const v2After = await env.DB.prepare('SELECT price_retail, is_active FROM product_variants WHERE id = ?').bind(v2!.id).first<{ price_retail: number; is_active: number }>();
+    expect(v2After).toEqual({ price_retail: 1250000, is_active: 1 });
+    const descAfter = await env.DB.prepare('SELECT description_html FROM products WHERE id = ?').bind(pid).first<{ description_html: string }>();
+    expect(descAfter!.description_html).toBe('<p>Mô tả <b>an toàn</b></p>');
+
     expect((await post(`/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa`, ownerCk, {})).status).toBe(303);
+
+    // Bỏ tích allow_backorder / is_visible khi tạo phải lưu 0
+    const crNoBo = await post('/quan-tri/san-pham/moi', ownerCk, { name: 'Máy cắt không backorder', sku: 'NO-BO-1', price_retail: '500000' });
+    expect(crNoBo.status).toBe(303);
+    const pidNoBo = /\/quan-tri\/san-pham\/([^?]+)/.exec(crNoBo.headers.get('location') ?? '')?.[1]!;
+    const vNoBo = await env.DB.prepare('SELECT allow_backorder FROM product_variants WHERE product_id = ?').bind(pidNoBo).first<{ allow_backorder: number }>();
+    expect(vNoBo!.allow_backorder).toBe(0);
+    expect((await post(`/quan-tri/san-pham/${pidNoBo}/xoa`, ownerCk, {})).status).toBe(303);
 
     // Sản phẩm đã có lịch sử tồn kho (pc1) không thể xoá cứng -> 409
     expect((await post('/quan-tri/san-pham/pc1/xoa', ownerCk, {})).status).toBe(409);
@@ -138,7 +166,13 @@ describe('quản trị: danh mục', () => {
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('Danh mục sản phẩm');
 
-    // Tạo danh mục mới, tự sinh slug tiếng Việt
+    // Tạo danh mục mới, tự sinh slug tiếng Việt; bỏ tích is_visible lưu 0
+    const crHidden = await post('/quan-tri/danh-muc', ownerCk, { name: 'Danh mục ẩn' });
+    expect(crHidden.status).toBe(303);
+    const hiddenCat = await env.DB.prepare("SELECT id, is_visible FROM categories WHERE slug = 'danh-muc-an'").first<{ id: string; is_visible: number }>();
+    expect(hiddenCat!.is_visible).toBe(0);
+    expect((await post(`/quan-tri/danh-muc/${hiddenCat!.id}/xoa`, ownerCk, {})).status).toBe(303);
+
     const cr = await post('/quan-tri/danh-muc', ownerCk, { name: 'Máy cắt gỗ Đĩa', sort_order: '5', description: 'Dòng máy cắt', is_visible: '1' });
     expect(cr.status).toBe(303);
     const cat = await env.DB.prepare("SELECT id, slug, sort_order, is_visible FROM categories WHERE slug = 'may-cat-go-dia'").first<{ id: string; slug: string; sort_order: number; is_visible: number }>();
