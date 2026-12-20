@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
+import { rankFor, rankGroupsOf, salesOf } from '../data/dealer-stats';
+import { accountLedger, activeTerms } from '../data/groups';
 import { accountFromToken, loginWithGoogle, logoutToken, myOrders, requestOtp, verifyOtp } from '../data/accounts';
 import { getOrderView } from '../data/orders';
 import { ApiError, notFound } from '../lib/errors';
@@ -46,6 +48,19 @@ export const auth = new Hono<AppEnv>()
 
   .post('/auth/logout', async (c) => { const t = bearer(c); if (t) await logoutToken(c.env.DB, t); return c.json({ data: { ok: true } }); })
   .get('/me', async (c) => { c.header('Cache-Control', 'no-store'); return c.json({ data: await requireAccount(c) }); })
+  .get('/me/dealer', async (c) => {
+    const a = await requireAccount(c);
+    if (a.type !== 'dealer') throw notFound('Tài khoản này không phải đại lý');
+    const [stats, groups, terms, debt] = await Promise.all([salesOf(c.env.DB, a.email), rankGroupsOf(c.env.DB), activeTerms(c.env.DB, a.id), accountLedger(c.env.DB, a.id)]);
+    const rank = rankFor(stats.sales, groups);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ data: {
+      sales: stats.sales, orders: stats.orders, byMonth: stats.byMonth,
+      rank: { current: rank.current?.name ?? null, next: rank.next ? { name: rank.next.name, discount: rank.next.discount_percent } : null, missing: rank.missing },
+      group: terms ? { name: terms.name, discount: terms.discount_percent, debtDays: terms.debt_days, debtMode: terms.debt_mode, creditLimit: terms.credit_limit } : null,
+      debt: { owed: debt.ledger.owed, overdue: debt.ledger.overdue, nextDue: debt.ledger.nextDue },
+    } });
+  })
   .get('/me/orders', async (c) => { const a = await requireAccount(c); c.header('Cache-Control', 'no-store'); return c.json({ data: (await myOrders(c.env.DB, a.email)).map(({ customer_phone, ...o }) => o) }); })
   .get('/me/orders/:code', async (c) => {
     const a = await requireAccount(c);

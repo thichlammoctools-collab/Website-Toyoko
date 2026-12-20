@@ -23,14 +23,14 @@ export async function buildExport(db: D1Database, actor: string, type: ExportTyp
   if (end - a > 366 * 86_400_000) throw new ApiError(422, 'bad_range', 'Chỉ xuất tối đa 1 năm mỗi lần');
   let csv = '';
   if (type === 'ban-hang') {
-    const { results } = await db.prepare(`SELECT o.code, o.delivered_at, o.customer_name, o.customer_phone, o.payment_method, o.subtotal, o.discount, o.shipping_fee, o.total, o.invoice_info,
+    const { results } = await db.prepare(`SELECT o.code, o.delivered_at, o.customer_name, o.customer_phone, o.payment_method, o.subtotal, o.discount, o.shipping_fee, o.total, o.invoice_info, o.customer_type,
         i.sku, i.name, i.quantity, i.unit_price
       FROM orders o JOIN order_items i ON i.order_id = o.id
       WHERE o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ? ORDER BY o.delivered_at, o.code, i.rowid LIMIT 20000`).bind(a, end).all<Record<string, any>>();
-    csv = toCsv(['Ngày chứng từ', 'Số chứng từ', 'Khách hàng', 'Điện thoại', 'Mã số thuế', 'Tên công ty', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Chiết khấu đơn', 'Phí vận chuyển', 'Tổng đơn', 'Hình thức thanh toán'],
+    csv = toCsv(['Ngày chứng từ', 'Số chứng từ', 'Khách hàng', 'Điện thoại', 'Mã số thuế', 'Tên công ty', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Chiết khấu đơn', 'Phí vận chuyển', 'Tổng đơn', 'Hình thức thanh toán', 'Loại khách'],
       results.map((r) => {
         let inv: { taxCode?: string; companyName?: string } = {}; try { inv = r.invoice_info ? JSON.parse(r.invoice_info) : {}; } catch { /* bỏ qua */ }
-        return [vnDate(r.delivered_at), r.code, r.customer_name, r.customer_phone, inv.taxCode ?? '', inv.companyName ?? '', r.sku, r.name, 'Cái', r.quantity, r.unit_price, r.quantity * r.unit_price, r.discount, r.shipping_fee, r.total, r.payment_method];
+        return [vnDate(r.delivered_at), r.code, r.customer_name, r.customer_phone, inv.taxCode ?? '', inv.companyName ?? '', r.sku, r.name, 'Cái', r.quantity, r.unit_price, r.quantity * r.unit_price, r.discount, r.shipping_fee, r.total, r.payment_method, r.customer_type === 'dealer' ? 'Đại lý' : 'Khách lẻ'];
       }));
   } else if (type === 'khach-hang') {
     const { results } = await db.prepare(`SELECT DISTINCT c.phone, c.name, c.email, c.company_name, c.tax_code, c.invoice_address FROM customers c JOIN orders o ON o.customer_id = c.id

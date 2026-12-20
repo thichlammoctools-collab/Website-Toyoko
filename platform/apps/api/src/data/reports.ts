@@ -9,6 +9,7 @@ export interface Report {
   byDay: { day: string; orders: number; revenue: number }[];
   top: { sku: string; name: string; quantity: number; revenue: number }[];
   byPayment: { method: string; orders: number; revenue: number }[];
+  byType: { type: string; orders: number; revenue: number }[];
   lowStock: { sku: string; name: string; on_hand: number; reserved: number }[];
 }
 
@@ -18,7 +19,7 @@ export async function buildReport(db: D1Database, fromQ?: string, toQ?: string, 
   const from = dayStart(fromQ ?? '') != null ? fromQ! : vnDay(now - 29 * DAY);
   const a = dayStart(from)!;
   const b = Math.min(dayStart(to)! + DAY, a + 366 * DAY);
-  const [sum, canc, byDay, top, pay, low] = await Promise.all([
+  const [sum, canc, byDay, top, pay, low, byType] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS rev FROM orders WHERE status IN ('delivered','completed') AND delivered_at >= ? AND delivered_at < ?").bind(a, b).first<{ n: number; rev: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'cancelled' AND cancelled_at >= ? AND cancelled_at < ?").bind(a, b).first<{ n: number }>(),
     db.prepare("SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(total) AS revenue FROM orders WHERE status IN ('delivered','completed') AND delivered_at >= ? AND delivered_at < ? GROUP BY day ORDER BY day").bind(VN_OFFSET, a, b).all<{ day: string; orders: number; revenue: number }>(),
@@ -26,7 +27,8 @@ export async function buildReport(db: D1Database, fromQ?: string, toQ?: string, 
     db.prepare("SELECT payment_method AS method, COUNT(*) AS orders, SUM(total) AS revenue FROM orders WHERE status IN ('delivered','completed') AND delivered_at >= ? AND delivered_at < ? GROUP BY payment_method ORDER BY revenue DESC").bind(a, b).all<{ method: string; orders: number; revenue: number }>(),
     db.prepare(`SELECT v.sku, p.name, inv.on_hand, inv.reserved FROM inventory inv JOIN product_variants v ON v.id = inv.variant_id JOIN products p ON p.id = v.product_id
       WHERE inv.on_hand - inv.reserved <= 3 AND p.status = 'active' ORDER BY inv.on_hand - inv.reserved, v.sku LIMIT 20`).all<{ sku: string; name: string; on_hand: number; reserved: number }>(),
+    db.prepare("SELECT customer_type AS type, COUNT(*) AS orders, SUM(total) AS revenue FROM orders WHERE status IN ('delivered','completed') AND delivered_at >= ? AND delivered_at < ? GROUP BY customer_type ORDER BY revenue DESC").bind(a, b).all<{ type: string; orders: number; revenue: number }>(),
   ]);
   const n = sum?.n ?? 0; const rev = sum?.rev ?? 0;
-  return { from, to, totals: { orders: n, revenue: rev, cancelled: canc?.n ?? 0, avgOrder: n ? Math.round(rev / n) : 0 }, byDay: byDay.results, top: top.results, byPayment: pay.results, lowStock: low.results };
+  return { from, to, totals: { orders: n, revenue: rev, cancelled: canc?.n ?? 0, avgOrder: n ? Math.round(rev / n) : 0 }, byDay: byDay.results, top: top.results, byPayment: pay.results, byType: byType.results, lowStock: low.results };
 }

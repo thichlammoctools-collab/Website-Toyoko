@@ -18,7 +18,7 @@ export const normEmail = (e: string) => {
   return v;
 };
 
-export interface Account { id: string; email: string; name: string | null }
+export interface Account { id: string; email: string; name: string | null; type: 'retail' | 'dealer' }
 
 /** Gửi mã OTP 6 số qua email. Mã sống 10 phút, mỗi email tối đa 5 mã mỗi giờ (giới hạn do tầng route). */
 export async function requestOtp(db: D1Database, env: Env, emailRaw: string, now = Date.now(), send: typeof sendOne = sendOne): Promise<void> {
@@ -42,15 +42,15 @@ async function openSession(db: D1Database, accountId: string, device: string, ip
 }
 
 async function upsertAccount(db: D1Database, email: string, name: string | null, googleSub: string | null, now: number): Promise<Account> {
-  const existing = await db.prepare('SELECT id, email, name, google_sub FROM customer_accounts WHERE email = ?').bind(email).first<Account & { google_sub: string | null }>();
+  const existing = await db.prepare('SELECT id, email, name, type, google_sub FROM customer_accounts WHERE email = ?').bind(email).first<Account & { google_sub: string | null }>();
   if (existing) {
     if (googleSub && existing.google_sub && existing.google_sub !== googleSub) throw new ApiError(409, 'google_mismatch', 'Email này đã gắn với một tài khoản Google khác');
     await db.prepare('UPDATE customer_accounts SET last_login_at = ?, name = COALESCE(name, ?), google_sub = COALESCE(google_sub, ?) WHERE id = ?').bind(now, name, googleSub, existing.id).run();
-    return { id: existing.id, email, name: existing.name ?? name };
+    return { id: existing.id, email, name: existing.name ?? name, type: existing.type };
   }
   const id = crypto.randomUUID();
   await db.prepare('INSERT INTO customer_accounts (id, email, name, google_sub, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, email, name, googleSub, now, now).run();
-  return { id, email, name };
+  return { id, email, name, type: 'retail' };
 }
 
 /** Kiểm tra mã OTP. Sai quá 5 lần thì mã bị huỷ. Thành công: tạo tài khoản nếu chưa có và mở phiên. */
@@ -77,7 +77,7 @@ export async function loginWithGoogle(db: D1Database, g: GoogleIdentity, device:
 
 export async function accountFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Account | null> {
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
-  return db.prepare(`SELECT a.id, a.email, a.name FROM sessions s JOIN customer_accounts a ON a.id = s.subject_id
+  return db.prepare(`SELECT a.id, a.email, a.name, a.type FROM sessions s JOIN customer_accounts a ON a.id = s.subject_id
     WHERE s.id = ? AND s.subject_type = 'customer' AND s.revoked_at IS NULL AND s.expires_at > ?`).bind(await sha256Hex(token), now).first<Account>();
 }
 export async function logoutToken(db: D1Database, token: string, now = Date.now()) {
