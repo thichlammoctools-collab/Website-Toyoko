@@ -5,9 +5,10 @@ import type { AppEnv } from '../env';
 import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
-import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
+import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl } from './format';
+import { buildProductDescription, buildProductTitle, cleanText, itemListJsonLd, productJsonLd, truncateSeo, websiteJsonLd, xmlEsc } from './seo';
 
 const HTML_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
 
@@ -63,24 +64,40 @@ web.get('/', async (c) => {
     listProducts(c.env.DB, productListQuerySchema.parse({ limit: 12 })),
   ]);
   const categories = await listCategories(c.env.DB);
+  const origin = new URL(c.req.url).origin;
   return render(c, {
     title: 'Toyoko Quang Phú – Máy khoan, máy mài, máy cầm tay chính hãng',
     description: site.hero?.description || 'Máy khoan pin, máy bắt vít, máy mài, máy cắt Toyoko chính hãng. Giao hàng toàn quốc, bảo hành điện tử.',
     canonical: '/', image: legacyImage(site.hero?.image),
+    jsonLd: [websiteJsonLd(origin)],
   }, <HomePage site={site} categories={categories} newest={newest} />);
 });
 
-async function listing(c: Context<AppEnv>, opts: { path: string; title: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean }) {
+async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean }) {
   const parsed = productListQuerySchema.safeParse({ ...c.req.query(), category: opts.category, q: opts.q, limit: 24 });
   const q = parsed.success ? parsed.data : productListQuerySchema.parse({ category: opts.category, q: opts.q, limit: 24 });
   const { data, total } = await listProducts(c.env.DB, q);
   const pages = Math.max(1, Math.ceil(total / q.limit));
   const base = listingUrl(opts.path, { q: opts.q, sort: q.sort, page: q.page });
+  const filtered = q.sort !== 'newest' || q.minPrice != null || q.maxPrice != null || !!q.brand;
+  const noindex = Boolean(opts.noindex || filtered);
+  const canonical = filtered ? opts.path : base({ sort: 'newest' });
+  const prev = !noindex && q.page > 1 ? base({ page: q.page - 1 }) : undefined;
+  const next = !noindex && q.page < pages ? base({ page: q.page + 1 }) : undefined;
+  const origin = new URL(c.req.url).origin;
   return render(c, {
     title: q.page > 1 ? `${opts.seoTitle} – Trang ${q.page}` : opts.seoTitle,
-    description: opts.description, canonical: base({}), noindex: opts.noindex || q.sort !== 'newest',
-    jsonLd: [breadcrumbLd(new URL(c.req.url).origin, opts.crumbs)],
-  }, <ListingPage title={opts.title} crumbs={opts.crumbs} products={data} page={q.page} pages={pages} total={total} sort={q.sort} base={base} />, { q: opts.q });
+    description: opts.description,
+    canonical,
+    prev,
+    next,
+    image: opts.image || (data[0]?.image_key ? mediaUrl(data[0].image_key) : undefined),
+    noindex,
+    jsonLd: [
+      breadcrumbLd(origin, opts.crumbs),
+      ...(!noindex && data.length ? [itemListJsonLd(origin, opts.title, origin + canonical, data)] : []),
+    ],
+  }, <ListingPage title={opts.title} intro={opts.intro} crumbs={opts.crumbs} products={data} page={q.page} pages={pages} total={total} sort={q.sort} base={base} />, { q: opts.q });
 }
 
 web.get('/san-pham', (c) => listing(c, {
@@ -93,10 +110,11 @@ web.get('/danh-muc/:slug', async (c) => {
   const cat = (await listCategories(c.env.DB)).find((x) => x.slug === slug);
   if (!cat) return notFoundPage(c);
   return listing(c, {
-    path: `/danh-muc/${slug}`, title: cat.name, category: slug,
+    path: `/danh-muc/${slug}`, title: cat.name, intro: cat.description ?? undefined,
+    image: cat.image_key ? mediaUrl(cat.image_key) : undefined, category: slug,
     crumbs: [{ name: 'Trang chủ', href: '/' }, { name: 'Sản phẩm', href: '/san-pham' }, { name: cat.name }],
-    seoTitle: `${cat.name} Toyoko chính hãng, giá tốt | Toyoko Quang Phú`,
-    description: `${cat.name} Toyoko chính hãng: giá niêm yết, thông số kỹ thuật, giao hàng toàn quốc, bảo hành điện tử.`,
+    seoTitle: cat.meta_title || `${cat.name} Toyoko chính hãng, giá tốt | Toyoko Quang Phú`,
+    description: cat.meta_description || (cat.description ? truncateSeo(cleanText(cat.description), 160) : `${cat.name} Toyoko chính hãng (${cat.product_count ?? 0} sản phẩm): giá niêm yết, thông số kỹ thuật, giao hàng toàn quốc, bảo hành điện tử.`),
   });
 });
 
@@ -110,19 +128,40 @@ web.get('/tim-kiem', (c) => {
 });
 
 web.get('/san-pham/:slug', async (c) => {
-  const p = await getProduct(c.env.DB, c.req.param('slug'));
-  if (!p) return notFoundPage(c);
+  const slug = c.req.param('slug');
+  const p = await getProduct(c.env.DB, slug);
+  if (!p) {
+    const r = await findRedirect(c.env.DB, `/san-pham/${slug}`);
+    if (r) return c.redirect(r.to_path, r.status_code);
+    return notFoundPage(c);
+  }
   const [site, { data: rel }] = await Promise.all([
     getSite(c.env.DB),
     p.category_slug ? listProducts(c.env.DB, productListQuerySchema.parse({ category: p.category_slug, limit: 9 })) : Promise.resolve({ data: [] }),
   ]);
   const origin = new URL(c.req.url).origin;
-  const crumbs = [{ name: 'Trang chủ', href: '/' }, ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []), { name: p.name }];
-  const specsText = p.specs.slice(0, 4).map((s) => `${s.name} ${s.value}`).join(', ');
+  const crumbs = [
+    { name: 'Trang chủ', href: '/' },
+    { name: 'Sản phẩm', href: '/san-pham' },
+    ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []),
+    { name: p.name },
+  ];
+  const v = p.variants[0];
+  const inStock = p.variants.some((x) => x.available > 0 || x.allow_backorder === 1);
   return render(c, {
-    title: p.meta_title || `${p.name} | Toyoko Quang Phú`,
-    description: p.meta_description || p.short_description || `${p.name} chính hãng. ${specsText}. Giao hàng toàn quốc, bảo hành ${p.warranty_months} tháng.`.slice(0, 300),
-    canonical: `/san-pham/${p.slug}`, image: p.images[0] ? mediaUrl(p.images[0].r2_key) : undefined,
+    title: buildProductTitle(p),
+    description: buildProductDescription(p),
+    canonical: `/san-pham/${p.slug}`,
+    ogType: 'product',
+    image: p.images[0] ? mediaUrl(p.images[0].r2_key) : undefined,
+    imageAlt: p.images[0]?.alt || p.name,
+    productMeta: {
+      brand: p.brand,
+      sku: v?.sku,
+      price: v && v.price_retail > 0 ? v.price_retail : undefined,
+      currency: 'VND',
+      availability: inStock ? 'in stock' : 'out of stock',
+    },
     jsonLd: [productJsonLd(origin, p), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
   }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} />);
 });
@@ -153,17 +192,37 @@ web.get('/robots.txt', (c) => {
 
 web.get('/sitemap.xml', async (c) => {
   const origin = new URL(c.req.url).origin;
-  const [{ results: prods }, cats] = await Promise.all([
-    c.env.DB.prepare("SELECT slug, updated_at FROM products WHERE status = 'active' ORDER BY updated_at DESC").all<{ slug: string; updated_at: number }>(),
+  const [{ results: prods }, { results: imgs }, { results: catUpdated }, cats] = await Promise.all([
+    c.env.DB.prepare("SELECT id, slug, name, updated_at FROM products WHERE status = 'active' ORDER BY updated_at DESC").all<{ id: string; slug: string; name: string; updated_at: number }>(),
+    c.env.DB.prepare("SELECT im.product_id, im.r2_key, im.alt FROM product_images im JOIN products p ON p.id = im.product_id WHERE p.status = 'active' ORDER BY im.product_id, im.sort_order, im.id").all<{ product_id: string; r2_key: string; alt: string | null }>(),
+    c.env.DB.prepare("SELECT category_id, MAX(updated_at) AS updated_at FROM products WHERE status = 'active' AND category_id IS NOT NULL GROUP BY category_id").all<{ category_id: string; updated_at: number }>(),
     listCategories(c.env.DB),
   ]);
-  const urls = [
-    { loc: '/', lastmod: undefined as number | undefined }, { loc: '/san-pham', lastmod: undefined },
-    ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: undefined })),
-    ...prods.map((p) => ({ loc: `/san-pham/${p.slug}`, lastmod: p.updated_at })),
+  const imgsByProd = new Map<string, { r2_key: string; alt: string | null }[]>();
+  for (const im of imgs) {
+    const arr = imgsByProd.get(im.product_id) ?? [];
+    if (arr.length < 5) arr.push({ r2_key: im.r2_key, alt: im.alt });
+    imgsByProd.set(im.product_id, arr);
+  }
+  const catMod = new Map(catUpdated.map((x) => [x.category_id, x.updated_at]));
+  const latestMod = prods[0]?.updated_at;
+  const urls: { loc: string; lastmod?: number; images?: { loc: string; title: string }[] }[] = [
+    { loc: '/', lastmod: latestMod },
+    { loc: '/san-pham', lastmod: latestMod },
+    { loc: '/bao-hanh' },
+    ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
+    ...prods.map((p) => ({
+      loc: `/san-pham/${p.slug}`,
+      lastmod: p.updated_at,
+      images: (imgsByProd.get(p.id) ?? []).map((im) => ({ loc: `${origin}${mediaUrl(im.r2_key)}`, title: im.alt || p.name })),
+    })),
   ];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-    .map((u) => `  <url><loc>${origin}${u.loc}</loc>${u.lastmod ? `<lastmod>${new Date(u.lastmod).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`)
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls
+    .map((u) => {
+      const mod = u.lastmod ? `<lastmod>${new Date(u.lastmod).toISOString().slice(0, 10)}</lastmod>` : '';
+      const imXml = (u.images ?? []).map((im) => `<image:image><image:loc>${xmlEsc(im.loc)}</image:loc><image:title>${xmlEsc(im.title)}</image:title></image:image>`).join('');
+      return `  <url><loc>${xmlEsc(origin + u.loc)}</loc>${mod}${imXml}</url>`;
+    })
     .join('\n')}\n</urlset>\n`;
   return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
 });

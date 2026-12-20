@@ -6,10 +6,13 @@ const now = Date.now();
 
 beforeAll(async () => {
   await env.DB.batch([
-    env.DB.prepare("INSERT OR IGNORE INTO categories (id, slug, name, created_at, updated_at) VALUES ('cw','may-mai','Máy mài',?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO categories (id, slug, name, description, meta_title, meta_description, created_at, updated_at) VALUES ('cw','may-mai','Máy mài','Máy mài góc Toyoko chính hãng','Máy mài Toyoko giá tốt','Tổng hợp máy mài góc Toyoko chính hãng, bảo hành điện tử.',?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pw','may-mai-t100','Máy mài góc T100 <b>','cw',12,?,?)").bind(now, now),
-    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, is_default, created_at, updated_at) VALUES ('vw','pw','T100',890000,1,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, barcode, price_retail, is_default, created_at, updated_at) VALUES ('vw','pw','T100','8930000000012',890000,1,?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO product_specs (id, product_id, name, value) VALUES ('sw','pw','Công suất','850W')"),
+    env.DB.prepare("INSERT OR IGNORE INTO product_images (id, product_id, r2_key, alt, sort_order) VALUES ('imw1','pw','products/t100.webp','Máy mài T100 mặt trước',0)"),
+    env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pw2','may-mai-multi','Máy mài đa phiên bản','cw',6,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, is_default, sort_order, created_at, updated_at) VALUES ('vw2a','pw2','M-BODY',500000,1,0,?,?), ('vw2b','pw2','M-FULL',950000,0,1,?,?)").bind(now, now, now, now),
     env.DB.prepare("INSERT OR REPLACE INTO redirects (from_path, to_path, created_at) VALUES ('/product/may-mai-cu','/san-pham/may-mai-t100',?)").bind(now),
   ]);
 });
@@ -28,26 +31,58 @@ describe('trang web khách', () => {
     expect(await (await get('/')).text()).toContain('rel="manifest"');
     expect(await (await get('/quan-tri/dang-nhap')).text()).toContain('/quan-tri/manifest.webmanifest');
   });
-  it('trang chủ hiển thị sản phẩm mới', async () => {
+  it('trang chủ hiển thị sản phẩm mới và WebSite SearchAction JSON-LD', async () => {
     const res = await get('/');
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('<html lang="vi">');
     expect(html).toContain('/san-pham/may-mai-t100');
+    expect(html).toContain('"@type":"WebSite"');
+    expect(html).toContain('SearchAction');
   });
 
-  it('chi tiết sản phẩm: giá, thông số, JSON-LD Product, thoát ký tự HTML', async () => {
+  it('chi tiết sản phẩm: giá, thông số, OG/Twitter SEO, JSON-LD Product, AggregateOffer, thoát ký tự HTML', async () => {
     const html = await (await get('/san-pham/may-mai-t100')).text();
     expect(html).toContain('890.000đ');
     expect(html).toContain('850W');
     expect(html).toContain('"@type":"Product"');
     expect(html).toContain('"priceCurrency":"VND"');
+    expect(html).toContain('"mpn":"T100"');
+    expect(html).toContain('"gtin":"8930000000012"');
+    expect(html).toContain('"priceValidUntil"');
+    expect(html).toContain('"shippingDetails"');
+    expect(html).toContain('"hasMerchantReturnPolicy"');
+    expect(html).toContain('property="og:type" content="product"');
+    expect(html).toContain('property="og:locale" content="vi_VN"');
+    expect(html).toContain('property="product:price:amount" content="890000"');
+    expect(html).toContain('property="product:brand" content="Toyoko"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
+    expect(html).not.toContain('. .');
     expect(html).not.toContain('T100 <b>');
     expect(html).toContain('Bảo hành: <b>12 tháng</b>');
+    expect(html).toContain('href="/danh-muc/may-mai"');
+
+    const multiHtml = await (await get('/san-pham/may-mai-multi')).text();
+    expect(multiHtml).toContain('"@type":"AggregateOffer"');
+    expect(multiHtml).toContain('"lowPrice":500000');
+    expect(multiHtml).toContain('"highPrice":950000');
+    expect(multiHtml).toContain('"offerCount":2');
   });
 
-  it('danh mục và tìm kiếm', async () => {
-    expect(await (await get('/danh-muc/may-mai')).text()).toContain('Máy mài góc');
+  it('danh mục và tìm kiếm: SEO category, ItemList, h2 card, canonical sạch khi sort', async () => {
+    const catHtml = await (await get('/danh-muc/may-mai')).text();
+    expect(catHtml).toContain('Máy mài góc');
+    expect(catHtml).toContain('<title>Máy mài Toyoko giá tốt</title>');
+    expect(catHtml).toContain('content="Tổng hợp máy mài góc Toyoko chính hãng, bảo hành điện tử."');
+    expect(catHtml).toContain('"@type":"CollectionPage"');
+    expect(catHtml).toContain('"@type":"ItemList"');
+    expect(catHtml).toContain('<h2 class="card-title">');
+
+    const sortedHtml = await (await get('/danh-muc/may-mai?sort=price_asc')).text();
+    expect(sortedHtml).toContain('<link rel="canonical" href="https://shop.test/danh-muc/may-mai"/>');
+    expect(sortedHtml).toContain('<meta name="robots" content="noindex, follow"/>');
+    expect(sortedHtml).not.toContain('"@type":"ItemList"');
+
     expect(await (await get('/tim-kiem?q=T100')).text()).toContain('/san-pham/may-mai-t100');
     expect((await get('/danh-muc/khong-co')).status).toBe(404);
   });
@@ -65,8 +100,12 @@ describe('trang web khách', () => {
     expect((await get('/')).headers.get('x-robots-tag')).toBe('noindex');
   });
 
-  it('sitemap có sản phẩm, trang 404 thân thiện', async () => {
-    expect(await (await get('/sitemap.xml')).text()).toContain('/san-pham/may-mai-t100');
+  it('sitemap có sản phẩm, ảnh sản phẩm, bảo hành; trang 404 thân thiện', async () => {
+    const xml = await (await get('/sitemap.xml')).text();
+    expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    expect(xml).toContain('/san-pham/may-mai-t100');
+    expect(xml).toContain('<image:image><image:loc>https://shop.test/media/products/t100.webp</image:loc>');
+    expect(xml).toContain('/bao-hanh');
     const nf = await get('/khong-ton-tai');
     expect(nf.status).toBe(404);
     expect(await nf.text()).toContain('Không tìm thấy trang');
