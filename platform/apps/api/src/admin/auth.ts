@@ -64,14 +64,21 @@ export const loadStaff = (c: Context<AppEnv>, now = Date.now()) => staffFromToke
 
 declare module 'hono' { interface ContextVariableMap { staff: Staff } }
 
+/** POST chỉ nhận từ cùng nguồn gốc. Trình duyệt gửi Origin "null" cho form cùng nguồn khi Referrer-Policy là no-referrer: chấp nhận nếu Sec-Fetch-Site xác nhận same-origin. */
+export function sameOrigin(c: Context<AppEnv>): boolean {
+  const origin = c.req.header('origin');
+  if (!origin) return true;
+  if (origin === new URL(c.req.url).origin) return true;
+  return origin === 'null' && c.req.header('sec-fetch-site') === 'same-origin';
+}
+
 /** Bắt buộc đăng nhập (và đúng quyền nếu có). POST phải đúng nguồn gốc và có mã CSRF. */
 export const requireStaff = (perm?: string): MiddlewareHandler<AppEnv> => async (c, next) => {
   const staff = await loadStaff(c);
   if (!staff) return c.redirect('/quan-tri/dang-nhap', 302);
   if (perm && !can(staff, perm)) return c.html('<p>Bạn không có quyền thực hiện thao tác này.</p>', 403);
   if (c.req.method === 'POST') {
-    const origin = c.req.header('origin');
-    if (origin && origin !== new URL(c.req.url).origin) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
+    if (!sameOrigin(c)) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
     const form = await c.req.parseBody({ all: true });
     if (form._csrf !== staff.csrf) throw new ApiError(403, 'bad_csrf', 'Phiên làm việc đã hết hạn, vui lòng tải lại trang');
   }

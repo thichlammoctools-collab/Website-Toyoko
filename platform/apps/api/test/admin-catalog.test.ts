@@ -140,3 +140,16 @@ describe('nén WebP khi tải ảnh', () => {
     expect((await toWebp(undefined, big, kind)).ext).toBe('png');
   });
 });
+
+describe('kiểm tra nguồn gốc form', () => {
+  const ctx = (headers: Record<string, string>) => ({ req: { url: 'https://admin.shop.test/quan-tri/thiet-lap', header: (k: string) => headers[k.toLowerCase()] } }) as never;
+  it('chấp nhận cùng nguồn, Origin null chỉ khi Sec-Fetch-Site same-origin, chặn nguồn khác', async () => {
+    const { sameOrigin } = await import('../src/admin/auth');
+    expect(sameOrigin(ctx({}))).toBe(true);
+    expect(sameOrigin(ctx({ origin: 'https://admin.shop.test' }))).toBe(true);
+    expect(sameOrigin(ctx({ origin: 'null', 'sec-fetch-site': 'same-origin' }))).toBe(true);
+    expect(sameOrigin(ctx({ origin: 'null' }))).toBe(false);
+    expect(sameOrigin(ctx({ origin: 'null', 'sec-fetch-site': 'cross-site' }))).toBe(false);
+    expect(sameOrigin(ctx({ origin: 'https://evil.test' }))).toBe(false);
+  });
+});

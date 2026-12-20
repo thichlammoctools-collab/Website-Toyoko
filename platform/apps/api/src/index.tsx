@@ -20,7 +20,7 @@ import { serviceWorker, staticAssets } from './web/static';
 
 const app = new Hono<AppEnv>();
 
-app.use('*', secureHeaders());
+app.use('*', secureHeaders({ referrerPolicy: 'strict-origin-when-cross-origin' }));
 /** Tách giao diện: tên miền quản trị chỉ phục vụ /quan-tri (+ tệp dùng chung), tên miền bán hàng chuyển /quan-tri sang tên miền quản trị. */
 app.use('*', async (c, next) => {
   const adminHost = c.env.ADMIN_HOST;
