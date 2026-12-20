@@ -7,7 +7,7 @@ import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
 import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
-import type { AuditRow, WarrantyRow } from '../data/admin-extra';
+import type { AuditRow, ClaimRow, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
@@ -504,6 +504,7 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { st
     <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
       <h1>Bảo hành điện tử <small>({total})</small></h1>
       <FlashMsg f={flash} />
+      <p><a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
       <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại" />
       <div class="table-wrap"><table>
         <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
@@ -611,6 +612,34 @@ export function ReportPage({ staff, r }: { staff: Staff; r: Report }) {
         <thead><tr><th>Mã</th><th>Sản phẩm</th><th>Tồn</th><th>Đang giữ</th></tr></thead>
         <tbody>{r.lowStock.map((l) => <tr><td>{l.sku}</td><td>{l.name}</td><td>{l.on_hand}</td><td>{l.reserved}</td></tr>)}</tbody>
       </table></div>
+    </AdminLayout>
+  );
+}
+
+const CLAIM_LABEL: Record<string, string> = { received: 'Mới nhận', repairing: 'Đang sửa', done: 'Đã xong', rejected: 'Từ chối' };
+export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const w = can(staff, 'warranty.write');
+  return (
+    <AdminLayout title="Yêu cầu bảo hành" staff={staff} nav="warranty">
+      <p><a href="/quan-tri/bao-hanh">← Bảo hành</a></p>
+      <h1>Yêu cầu bảo hành</h1>
+      <FlashMsg f={flash} />
+      {rows.length === 0 ? <p class="muted">Chưa có yêu cầu nào.</p> : null}
+      {rows.map((c) => (
+        <section class="ad-card">
+          <strong>{c.product_name} ({c.sku})</strong> · {c.code} · serial {c.serial} · {c.phone}
+          <p>{c.description}</p>
+          <p class="muted">{fmtTime(c.created_at)} · {CLAIM_LABEL[c.status]}{c.resolution ? ` · ${c.resolution}` : ''}</p>
+          {w && (c.status === 'received' || c.status === 'repairing') && (
+            <form method="post" action={`/quan-tri/bao-hanh/yeu-cau/${c.id}`} class="stack">{csrf}
+              <label>Kết quả xử lý hoặc lý do từ chối<input name="resolution" maxlength={500} /></label>
+              {c.status === 'received' ? <button class="btn" name="to" value="repairing">Nhận sửa</button> : <button class="btn" name="to" value="done">Đã xong</button>}
+              <button class="btn danger" name="to" value="rejected">Từ chối</button>
+            </form>
+          )}
+        </section>
+      ))}
     </AdminLayout>
   );
 }

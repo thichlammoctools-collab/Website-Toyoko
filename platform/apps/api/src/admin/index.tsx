@@ -12,12 +12,12 @@ import { createShipment, getShipments, markCompleted, markDelivered, markReturne
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { createCoupon, getProductForEdit, listCoupons, listProducts, listStock, receiveStock, setCouponActive, setStock, stockHistory, updateProduct } from '../data/admin-catalog';
-import { activateWarranty, listAudit, listWarranties } from '../data/admin-extra';
+import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { ClaimsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -236,3 +236,12 @@ admin.get('/xuat-misa/tai', requireStaff('exports.write'), async (c) => {
 });
 
 admin.get('/bao-cao', requireStaff('reports.read'), async (c) => c.html(<ReportPage staff={c.get('staff')} r={await buildReport(c.env.DB, c.req.query('from'), c.req.query('to'))} />));
+
+const claimsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<ClaimsPage staff={c.get('staff')} rows={await listClaims(c.env.DB)} flash={flash} />, status);
+admin.get('/bao-hanh/yeu-cau', requireStaff('warranty.read'), (c) => claimsPage(c, flashOf(c)));
+admin.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody();
+  try { await updateClaim(c.env.DB, c.get('staff').id, c.req.param('id')!, String(f.to ?? ''), String(f.resolution ?? '')); return c.redirect(`/quan-tri/bao-hanh/yeu-cau?ok=${encodeURIComponent('Đã cập nhật yêu cầu bảo hành')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return claimsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});

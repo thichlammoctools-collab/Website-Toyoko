@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
-import { CartPage, CheckoutPage, TrackPage, AccountPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
+import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, productJsonLd, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl } from './format';
 
@@ -132,10 +132,10 @@ web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú'
 web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} />, { private: true }));
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
 web.get('/tai-khoan', (c) => render(c, { title: 'Tài khoản | Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage />, { private: true }));
+web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
 web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
 
 const COMING: Record<string, string> = {
-  '/bao-hanh': 'Bảo hành điện tử',
   '/tin-tuc': 'Tin tức', '/lien-he': 'Liên hệ', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
 };
 for (const [path, title] of Object.entries(COMING)) {

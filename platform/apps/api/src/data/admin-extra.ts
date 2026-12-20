@@ -53,3 +53,51 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
   return { code, expires };
 }
 export { notFound };
+
+// ───────────── Tra cứu và yêu cầu bảo hành (khách) ─────────────
+export interface WarrantyLookup { code: string; serial: string; product: string; sku: string; activated_at: number; expires_at: number; active: boolean; claims: { id: string; description: string; status: string; resolution: string | null; created_at: number }[] }
+const normSerial = (s: unknown) => String(s ?? '').trim().toUpperCase();
+const normPhone = (s: unknown) => String(s ?? '').replace(/[\s.]/g, '');
+
+/** Khách tra bảo hành bằng serial + số điện thoại đã đăng ký. Sai một trong hai thì trả cùng một thông báo, không lộ serial có tồn tại hay không. */
+export async function lookupWarranty(db: D1Database, serialRaw: unknown, phoneRaw: unknown, now = Date.now()): Promise<WarrantyLookup> {
+  const w = await db.prepare('SELECT w.id, w.code, w.serial, w.activated_at, w.expires_at, p.name AS product, v.sku FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id WHERE w.serial = ? AND w.phone = ?')
+    .bind(normSerial(serialRaw), normPhone(phoneRaw)).first<{ id: string; code: string; serial: string; activated_at: number; expires_at: number; product: string; sku: string }>();
+  if (!w) throw notFound('Không tìm thấy bảo hành. Kiểm tra lại số serial và số điện thoại đã đăng ký.');
+  const { results } = await db.prepare('SELECT id, description, status, resolution, created_at FROM warranty_claims WHERE warranty_id = ? ORDER BY created_at DESC LIMIT 20').bind(w.id).all<WarrantyLookup['claims'][number]>();
+  return { code: w.code, serial: w.serial, product: w.product, sku: w.sku, activated_at: w.activated_at, expires_at: w.expires_at, active: w.expires_at > now, claims: results };
+}
+
+export async function submitClaim(db: D1Database, serialRaw: unknown, phoneRaw: unknown, descriptionRaw: unknown, now = Date.now()) {
+  const info = await lookupWarranty(db, serialRaw, phoneRaw, now);
+  const description = String(descriptionRaw ?? '').trim();
+  if (description.length < 10 || description.length > 1000) throw new ApiError(422, 'bad_description', 'Mô tả lỗi từ 10 đến 1000 ký tự');
+  if (!info.active) throw new ApiError(409, 'expired', 'Sản phẩm đã hết hạn bảo hành, vui lòng liên hệ cửa hàng để được hỗ trợ');
+  if (info.claims.some((c) => c.status === 'received' || c.status === 'repairing')) throw new ApiError(409, 'claim_open', 'Sản phẩm này đang có một yêu cầu bảo hành chưa xử lý xong');
+  const w = await db.prepare('SELECT id FROM warranties WHERE code = ?').bind(info.code).first<{ id: string }>();
+  const id = crypto.randomUUID();
+  await db.prepare('INSERT INTO warranty_claims (id, warranty_id, description, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, w!.id, description, 'received', now, now).run();
+  return { id, code: info.code };
+}
+
+// ───────────── Xử lý yêu cầu (nhân viên) ─────────────
+export interface ClaimRow { id: string; description: string; status: string; resolution: string | null; created_at: number; updated_at: number; code: string; serial: string; phone: string; product_name: string; sku: string }
+export async function listClaims(db: D1Database, status?: string) {
+  const ok = ['received', 'repairing', 'done', 'rejected'].includes(String(status));
+  const st = db.prepare(`SELECT c.id, c.description, c.status, c.resolution, c.created_at, c.updated_at, w.code, w.serial, w.phone, p.name AS product_name, v.sku
+    FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id
+    ${ok ? 'WHERE c.status = ?' : ''} ORDER BY CASE c.status WHEN 'received' THEN 0 WHEN 'repairing' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 100`);
+  return (await (ok ? st.bind(status) : st).all<ClaimRow>()).results;
+}
+const NEXT: Record<string, string[]> = { received: ['repairing', 'rejected'], repairing: ['done', 'rejected'], done: [], rejected: [] };
+export async function updateClaim(db: D1Database, actor: string, id: string, to: string, resolution: string, now = Date.now()) {
+  const c = await db.prepare('SELECT status FROM warranty_claims WHERE id = ?').bind(id).first<{ status: string }>();
+  if (!c) throw notFound('Không tìm thấy yêu cầu bảo hành');
+  if (!(NEXT[c.status] ?? []).includes(to)) throw new ApiError(409, 'bad_transition', 'Không thể chuyển yêu cầu sang trạng thái này');
+  const note = resolution.trim().slice(0, 500);
+  if ((to === 'done' || to === 'rejected') && note.length < 3) throw new ApiError(422, 'need_resolution', 'Nhập kết quả xử lý hoặc lý do từ chối');
+  const r = await db.prepare('UPDATE warranty_claims SET status = ?, resolution = COALESCE(NULLIF(?, \'\'), resolution), technician_id = ?, updated_at = ? WHERE id = ? AND status = ?').bind(to, note, actor, now, id, c.status).run();
+  if (r.meta.changes !== 1) throw new ApiError(409, 'claim_changed', 'Yêu cầu vừa được cập nhật, vui lòng tải lại');
+  await db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), actor, 'warranty.claim', 'warranty_claim', id, JSON.stringify({ status: c.status }), JSON.stringify({ status: to, resolution: note }), now).run();
+}

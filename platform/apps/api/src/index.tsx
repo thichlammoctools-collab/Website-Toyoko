@@ -11,6 +11,7 @@ import { media } from './routes/media';
 import { orders } from './routes/orders';
 import { auth } from './routes/auth';
 import { staffApi } from './routes/staff';
+import { warranty } from './routes/warranty';
 import { admin } from './admin';
 import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
@@ -32,7 +33,8 @@ const v1 = new Hono<AppEnv>()
   .route('/webhooks', webhooks)
   .route('/', orders)
   .route('/', auth)
-  .route('/', staffApi);
+  .route('/', staffApi)
+  .route('/', warranty);
 
 app.route('/api/v1', v1);
 app.route('/media', media);

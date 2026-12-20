@@ -259,6 +259,21 @@ export function AccountPage() {
   );
 }
 
+export function WarrantyPage() {
+  return (
+    <div class="wrap sec narrow" data-warranty>
+      <h1 class="page-title">Bảo hành điện tử</h1>
+      <form class="track-form" data-warranty-form>
+        <label>Số serial trên sản phẩm<input name="serial" required autocomplete="off" /></label>
+        <label>Số điện thoại đã đăng ký bảo hành<input name="phone" type="tel" inputmode="tel" required /></label>
+        <button class="btn btn-primary" type="submit">Tra cứu bảo hành</button>
+      </form>
+      <p class="error" data-warranty-error role="alert" hidden></p>
+      <div data-warranty-result></div>
+    </div>
+  );
+}
+
 export function SimplePage({ title, children }: { title: string; children: unknown }) {
   return <div class="wrap sec narrow"><h1 class="page-title">{title}</h1>{children as never}</div>;
 }
