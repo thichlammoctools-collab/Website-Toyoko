@@ -156,6 +156,32 @@ const intIn = (v: unknown, min: number, max: number, label: string, optional = f
   return n;
 };
 
+const SAFE_HTML_TAGS = new Set(['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'blockquote', 'hr']);
+
+export function sanitizeDescriptionHtml(raw: string): string {
+  const withoutDangerous = raw
+    .replace(/<(script|style|iframe|object|embed|svg|math)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math)\b[\s\S]*$/gi, '');
+  let out = '';
+  let last = 0;
+  const tagRe = /<[^>]*>/g;
+  for (const m of withoutDangerous.matchAll(tagRe)) {
+    const idx = m.index!;
+    out += withoutDangerous.slice(last, idx).replace(/</g, '&lt;');
+    const tagMatch = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:\s|>|\/|$)/.exec(m[0]);
+    if (tagMatch) {
+      const closing = tagMatch[1] === '/';
+      const tag = tagMatch[2]!.toLowerCase();
+      if (SAFE_HTML_TAGS.has(tag)) {
+        out += tag === 'br' || tag === 'hr' ? `<${tag}>` : closing ? `</${tag}>` : `<${tag}>`;
+      }
+    }
+    last = idx + m[0].length;
+  }
+  out += withoutDangerous.slice(last).replace(/</g, '&lt;');
+  return out.trim();
+}
+
 function parseSku(raw: unknown) {
   const sku = String(raw ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9._-]{2,60}$/.test(sku)) throw new ApiError(422, 'bad_sku', 'Mã SKU gồm 2–60 ký tự chữ, số, dấu gạch hoặc dấu chấm');
@@ -179,7 +205,7 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành', true) ?? 6;
   const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
-  const desc = String(f.description_html ?? '').trim().slice(0, 20000) || null;
+  const desc = sanitizeDescriptionHtml(String(f.description_html ?? '').trim().slice(0, 20000)) || null;
   const sku = parseSku(f.sku);
   const variantName = String(f.variant_name ?? '').trim().slice(0, 100) || null;
   const price = intIn(f.price_retail, 0, 1_000_000_000, 'Giá bán lẻ')!;
@@ -216,7 +242,7 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành')!;
   const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
-  const desc = 'description_html' in f ? (String(f.description_html ?? '').trim().slice(0, 20000) || null) : before.description_html;
+  const desc = 'description_html' in f ? (sanitizeDescriptionHtml(String(f.description_html ?? '').trim().slice(0, 20000)) || null) : before.description_html;
   const stmts: D1PreparedStatement[] = [
     db.prepare('UPDATE products SET name = ?, slug = ?, brand = ?, category_id = ?, status = ?, is_featured = ?, warranty_months = ?, short_description = ?, description_html = ?, updated_at = ? WHERE id = ?')
       .bind(name, slug, brand, categoryId, status, f.is_featured ? 1 : 0, warranty, short, desc, now, id),
