@@ -119,12 +119,13 @@ web.get('/san-pham/:slug', async (c) => {
   const origin = new URL(c.req.url).origin;
   const crumbs = [{ name: 'Trang chủ', href: '/' }, ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []), { name: p.name }];
   const specsText = p.specs.slice(0, 4).map((s) => `${s.name} ${s.value}`).join(', ');
+  const sku = c.req.query('sku');
   return render(c, {
     title: p.meta_title || `${p.name} | Toyoko Quang Phú`,
     description: p.meta_description || p.short_description || `${p.name} chính hãng. ${specsText}. Giao hàng toàn quốc, bảo hành ${p.warranty_months} tháng.`.slice(0, 300),
     canonical: `/san-pham/${p.slug}`, image: p.images[0] ? mediaUrl(p.images[0].r2_key) : undefined,
-    jsonLd: [productJsonLd(origin, p), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
-  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={c.req.query('sku')} />);
+    jsonLd: [productJsonLd(origin, p, sku), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
+  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
 });
 
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));

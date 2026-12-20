@@ -167,15 +167,16 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
   );
 }
 
-export function productJsonLd(origin: string, p: ProductDetail) {
-  const v = p.variants[0];
+export function productJsonLd(origin: string, p: ProductDetail, sku?: string) {
+  const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
+  const offerUrl = v && sku && v.sku === sku ? `${origin}/san-pham/${p.slug}?sku=${encodeURIComponent(v.sku)}` : `${origin}/san-pham/${p.slug}`;
   return {
     '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: v?.sku, brand: { '@type': 'Brand', name: p.brand },
     image: p.images.map((i) => origin + mediaUrl(i.r2_key)), description: p.meta_description || p.short_description || p.specs.map((s) => `${s.name}: ${s.value}`).join('; '),
     category: p.category_name ?? undefined,
     additionalProperty: p.specs.map((s) => ({ '@type': 'PropertyValue', name: s.name, value: s.value })),
     offers: v && v.price_retail > 0 ? {
-      '@type': 'Offer', url: `${origin}/san-pham/${p.slug}`, priceCurrency: 'VND', price: v.price_retail,
+      '@type': 'Offer', url: offerUrl, priceCurrency: 'VND', price: v.price_retail,
       availability: v.available > 0 || v.allow_backorder ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition', seller: { '@type': 'Organization', name: 'Công ty TNHH Quang Phú' },
     } : undefined,
