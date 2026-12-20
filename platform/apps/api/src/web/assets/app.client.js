@@ -72,6 +72,8 @@
   var cart = function () { try { var v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   var $ = function (s, r) { return (r || document).querySelector(s); };
   function api(path, opts) {
+    var tk = localStorage.getItem('toyoko_token_v1');
+    if (tk && /^[0-9a-f]{64}$/.test(tk)) { opts = Object.assign({}, opts); opts.headers = Object.assign({ authorization: 'Bearer ' + tk }, opts.headers); }
     return fetch('/api/v1' + path, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'Có lỗi xảy ra, vui lòng thử lại'); e.code = j.error && j.error.code; throw e; } return j.data; }); });
   }
   function postJson(path, body) { return api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }

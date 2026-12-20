@@ -7,6 +7,7 @@ import { clientIp } from '../lib/ratelimit';
 import { safeEqual } from '../lib/payos';
 import { createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
+import { listAccounts, setAccountType } from '../data/dealers';
 import { completeRefund } from '../data/payments';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
@@ -17,7 +18,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { ClaimsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { ClaimsPage, CustomersPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -73,8 +74,9 @@ admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
   const status = c.req.query('status') || undefined;
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
-  const r = await listOrders(c.env.DB, { status, q, page });
-  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} />);
+  const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
+  const r = await listOrders(c.env.DB, { status, q, type, page });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} />);
 });
 
 const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
@@ -205,6 +207,19 @@ for (const [name, active, ok] of [['tat', false, 'Đã tắt mã'], ['bat', true
     catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, 422); throw e; }
   });
 }
+
+// ── Khách hàng / đại lý ──
+const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) => {
+  const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
+  const type = c.req.query('type') || undefined;
+  const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
+  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type, page }))} page={page} q={q} type={type} flash={flash} />, status);
+};
+admin.get('/khach-hang', requireStaff('customers.read'), (c) => customersPage(c, flashOf(c)));
+admin.post('/khach-hang/:id', requireStaff('customers.write'), async (c) => {
+  try { await setAccountType(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody() as { type: string }); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật khách hàng')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422); throw e; }
+});
 
 // ── Nhật ký và bảo hành ──
 admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {

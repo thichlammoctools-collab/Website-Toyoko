@@ -6,6 +6,14 @@ import { cancelOrderByCustomer, createOrder, getOrderView, quoteCart } from '../
 import { notFound } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { payosConfig } from '../lib/payos';
+import { accountFromToken } from '../data/accounts';
+
+/** Đại lý đăng nhập (Bearer token khách) thì tính giá đại lý; token sai hoặc không có thì coi là khách lẻ. */
+async function dealerOf(c: { req: { header: (n: string) => string | undefined }; env: { DB: D1Database } }) {
+  const t = /^Bearer ([0-9a-f]{64})$/.exec(c.req.header('authorization') ?? '')?.[1];
+  const a = await accountFromToken(c.env.DB, t);
+  return a?.type === 'dealer' ? a : null;
+}
 
 const NO_STORE = 'no-store';
 
@@ -18,7 +26,7 @@ export const orders = new Hono<AppEnv>()
   .post('/cart/quote', async (c) => {
     await rateLimit(c.env.DB, 'quote', clientIp(c.req.raw), 120, 600);
     const body = quoteSchema.parse(await c.req.json().catch(() => ({})));
-    const q = await quoteCart(c.env.DB, body);
+    const q = await quoteCart(c.env.DB, { ...body, dealer: !!(await dealerOf(c)) });
     c.header('Cache-Control', NO_STORE);
     return c.json({
       data: {
@@ -33,7 +41,7 @@ export const orders = new Hono<AppEnv>()
   .post('/orders', async (c) => {
     await rateLimit(c.env.DB, 'order', clientIp(c.req.raw), 10, 600);
     const input = checkoutSchema.parse(await c.req.json().catch(() => ({})));
-    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: payosConfig(c.env), origin: new URL(c.req.url).origin });
+    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: payosConfig(c.env), origin: new URL(c.req.url).origin }, await dealerOf(c));
     c.header('Cache-Control', NO_STORE);
     return c.json({ data: order }, 201);
   })

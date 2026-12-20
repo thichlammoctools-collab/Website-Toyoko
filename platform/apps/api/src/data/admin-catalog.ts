@@ -9,7 +9,7 @@ const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
 
 // ───────────── Sản phẩm ─────────────
 export interface AdminProduct { id: string; name: string; slug: string; status: string; is_featured: number; warranty_months: number; short_description: string | null; variants: AdminVariant[] }
-export interface AdminVariant { id: string; sku: string; price_retail: number; price_compare: number | null; allow_backorder: number; is_active: number }
+export interface AdminVariant { id: string; sku: string; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
   const like = likeOf(f.q);
@@ -25,7 +25,7 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
   const p = await db.prepare('SELECT id, name, slug, status, is_featured, warranty_months, short_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
-  const { results } = await db.prepare('SELECT id, sku, price_retail, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
+  const { results } = await db.prepare('SELECT id, sku, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   return { ...p, variants: results };
 }
 
@@ -51,7 +51,8 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
   for (const v of before.variants) {
     const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
     const compare = intIn(f[`compare_${v.id}`], 0, 1_000_000_000, `Giá gạch của ${v.sku}`, true);
-    stmts.push(db.prepare('UPDATE product_variants SET price_retail = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(price, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
+    const dealer = intIn(f[`dealer_${v.id}`], 0, 1_000_000_000, `Giá đại lý của ${v.sku}`, true);
+    stmts.push(db.prepare('UPDATE product_variants SET price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
   }
   await db.batch(stmts);
   const after = await getProductForEdit(db, id);

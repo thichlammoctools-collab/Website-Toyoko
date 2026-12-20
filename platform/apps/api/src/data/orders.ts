@@ -18,7 +18,7 @@ export async function getShopSettings(db: D1Database): Promise<ShopSettings> {
 
 // ───────────── Báo giá ─────────────
 interface VariantRow {
-  id: string; sku: string; price_retail: number; allow_backorder: number; is_active: number; name: string; status: string;
+  id: string; sku: string; price_retail: number; price_dealer: number | null; allow_backorder: number; is_active: number; name: string; status: string;
   slug: string; image_key: string | null; available: number; has_inventory: number;
 }
 
@@ -28,7 +28,7 @@ export interface QuoteLineOut {
 export interface CouponResolved { id: string; code: string; coupon: Coupon }
 
 async function loadVariants(db: D1Database, ids: string[]): Promise<Map<string, VariantRow>> {
-  const sql = `SELECT v.id, v.sku, v.price_retail, v.allow_backorder, v.is_active, p.name, p.status, p.slug,
+  const sql = `SELECT v.id, v.sku, v.price_retail, v.price_dealer, v.allow_backorder, v.is_active, p.name, p.status, p.slug,
       (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key,
       COALESCE((SELECT SUM(on_hand - reserved) FROM inventory WHERE variant_id = v.id), 0) AS available,
       (SELECT COUNT(*) FROM inventory WHERE variant_id = v.id) AS has_inventory
@@ -74,18 +74,20 @@ export interface CartQuote {
 }
 
 /** Tính lại toàn bộ giá từ cơ sở dữ liệu. Không bao giờ tin số tiền từ trình duyệt/app. */
-export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string }): Promise<CartQuote> {
+export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string; dealer?: boolean }): Promise<CartQuote> {
   const items = mergeItems(input.items);
   const variants = await loadVariants(db, items.map((i) => i.variantId));
   const lines: QuoteLineOut[] = [];
   for (const it of items) {
     const v = variants.get(it.variantId);
     if (!v || !v.is_active || v.status !== 'active') throw new ApiError(422, 'variant_unavailable', 'Có sản phẩm trong giỏ không còn bán. Vui lòng xoá khỏi giỏ và thử lại.', { variantId: it.variantId });
-    if (v.price_retail <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
+    // Đại lý: dùng giá đại lý nếu đã nhập, chưa nhập thì dùng giá bán lẻ
+    const unit = input.dealer && v.price_dealer != null && v.price_dealer > 0 ? v.price_dealer : v.price_retail;
+    if (unit <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
     if (!v.allow_backorder && v.available < it.quantity) {
       throw new ApiError(409, 'out_of_stock', `"${v.name}" chỉ còn ${Math.max(v.available, 0)} sản phẩm`, { variantId: v.id, available: Math.max(v.available, 0) });
     }
-    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: v.price_retail, quantity: it.quantity, lineTotal: v.price_retail * it.quantity });
+    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: unit, quantity: it.quantity, lineTotal: unit * it.quantity });
   }
   const settings = await getShopSettings(db);
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
@@ -170,7 +172,7 @@ async function claimCoupon(db: D1Database, couponId: string): Promise<boolean> {
 }
 const unclaimCoupon = (db: D1Database, couponId: string) => db.prepare('UPDATE coupons SET used_count = MAX(used_count - 1, 0) WHERE id = ?').bind(couponId).run();
 
-export async function createOrder(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin' = 'web', now = Date.now(), gw: Gateways = { payos: null, origin: '' }): Promise<CreatedOrder> {
+export async function createOrder(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin' = 'web', now = Date.now(), gw: Gateways = { payos: null, origin: '' }, dealer: { email: string } | null = null): Promise<CreatedOrder> {
   if (!(SUPPORTED_PAYMENT_METHODS as readonly string[]).includes(input.paymentMethod) || (input.paymentMethod === 'payos' && !gw.payos)) {
     throw new ApiError(422, 'payment_method_unavailable', 'Hình thức thanh toán này chưa được hỗ trợ');
   }
@@ -192,13 +194,13 @@ export async function createOrder(db: D1Database, input: CheckoutInput, channel:
       throw new ApiError(409, 'order_in_progress', 'Đơn hàng đang được xử lý, vui lòng đợi vài giây rồi kiểm tra lại');
     }
     try {
-      return await withGateway(db, await createOrderInner(db, input, channel, now), input, gw, now);
+      return await withGateway(db, await createOrderInner(db, input, channel, now, dealer), input, gw, now);
     } catch (e) {
       await db.prepare('DELETE FROM idempotency_claims WHERE key = ?').bind(key).run();
       throw e;
     }
   }
-  return withGateway(db, await createOrderInner(db, input, channel, now), input, gw, now);
+  return withGateway(db, await createOrderInner(db, input, channel, now, dealer), input, gw, now);
 }
 
 /** Với PayOS: tạo link thanh toán sau khi đơn đã giữ hàng; nếu cổng lỗi thì huỷ đơn để trả hàng giữ. */
@@ -229,8 +231,8 @@ async function withGateway(db: D1Database, created: CreatedOrder, input: Checkou
   }
 }
 
-async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number): Promise<CreatedOrder> {
-  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone });
+async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number, dealer?: { email: string } | null): Promise<CreatedOrder> {
+  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone, dealer: !!dealer });
   if (input.couponCode && !cart._coupon) throw new ApiError(422, 'coupon_invalid', cart.coupon?.message ?? 'Mã giảm giá không hợp lệ');
   if (input.paymentMethod === 'bank_transfer' && !cart.settings.bank) {
     throw new ApiError(422, 'payment_method_unavailable', 'Cửa hàng chưa cấu hình tài khoản nhận chuyển khoản');
@@ -254,11 +256,11 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
       db.prepare("INSERT INTO customers (id, phone, name, email, type, created_at, updated_at) VALUES (?, ?, ?, ?, 'retail', ?, ?) ON CONFLICT(phone) DO UPDATE SET name = COALESCE(customers.name, excluded.name), email = COALESCE(customers.email, excluded.email), updated_at = excluded.updated_at")
         .bind(crypto.randomUUID(), input.customer.phone, input.customer.name, input.customer.email ?? null, now, now),
       db.prepare(`INSERT INTO orders (id, code, customer_id, channel, status, payment_method, payment_status, subtotal, discount, shipping_fee, total, coupon_code,
-          customer_name, customer_phone, customer_email, shipping_address, shipping_carrier, warehouse_id, invoice_info, customer_note, payment_expires_at, created_at, updated_at, idempotency_key)
-        VALUES (?, ?, (SELECT id FROM customers WHERE phone = ?), ?, ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'store', ?, ?, ?, ?, ?, ?, ?)`)
+          customer_name, customer_phone, customer_email, shipping_address, shipping_carrier, warehouse_id, invoice_info, customer_note, payment_expires_at, created_at, updated_at, idempotency_key, customer_type)
+        VALUES (?, ?, (SELECT id FROM customers WHERE phone = ?), ?, ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'store', ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(orderId, code, input.customer.phone, channel, status, input.paymentMethod, cart.quote.subtotal, cart.quote.discount, cart.quote.shippingFee, cart.quote.total,
-          cart._coupon?.code ?? null, input.customer.name, input.customer.phone, input.customer.email ?? null, addressJson, warehouseId,
-          input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now, input.idempotencyKey ?? null),
+          cart._coupon?.code ?? null, input.customer.name, input.customer.phone, dealer?.email ?? input.customer.email ?? null, addressJson, warehouseId,
+          input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now, input.idempotencyKey ?? null, dealer ? 'dealer' : 'retail'),
       ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity)),
       db.prepare("INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, reason, created_at) VALUES (?, ?, NULL, ?, 'customer', 'Khách đặt hàng', ?)").bind(crypto.randomUUID(), orderId, status, now),
