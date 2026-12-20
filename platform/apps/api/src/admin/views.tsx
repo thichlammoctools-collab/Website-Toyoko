@@ -870,6 +870,22 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
       <h1>Khách hàng có tài khoản <small>({total})</small></h1>
       <FlashMsg f={flash} />
       <p class="muted">Đại lý đăng nhập vào tài khoản thì thấy giá đại lý ở giỏ hàng và đơn được gắn nhãn Đại lý. Giá đại lý nhập ở trang sản phẩm.</p>
+      {canEdit && (
+        <details class="ad-card">
+          <summary><strong>+ Thêm khách hàng / đại lý</strong></summary>
+          <form method="post" action="/quan-tri/khach-hang" class="stack">{csrf}
+            <label>Email<input name="email" type="email" required placeholder="khach@congty.vn" maxlength={255} /></label>
+            <label>Họ tên / người liên hệ<input name="name" maxlength={120} /></label>
+            <label>Loại khách<select name="type"><option value="retail" selected={type !== 'dealer'}>Khách lẻ</option><option value="dealer" selected={type === 'dealer'}>Đại lý</option></select></label>
+            <label>Tên công ty<input name="company_name" maxlength={200} /></label>
+            <label>Mã số thuế<input name="tax_code" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
+            <label>Nhóm khách (chọn nhóm sẽ đặt là đại lý)<select name="group_id"><option value="">Không thuộc nhóm</option>{groups.filter((g) => g.is_active).map((g) => <option value={g.id}>{g.name}</option>)}</select></label>
+            <label>Ngày bắt đầu nhóm<input type="date" name="starts_on" /></label>
+            <label>Ngày kết thúc nhóm (để trống = không giới hạn)<input type="date" name="ends_on" /></label>
+            <button class="btn primary">Tạo tài khoản</button>
+          </form>
+        </details>
+      )}
       <form class="ad-search" method="get" action="/quan-tri/khach-hang">
         <select name="type"><option value="">Tất cả</option><option value="dealer" selected={type === 'dealer'}>Đại lý</option><option value="retail" selected={type === 'retail'}>Khách lẻ</option></select>
         <input name="q" value={q ?? ''} placeholder="Tìm email, tên, công ty, mã số thuế" /><button class="btn">Tìm</button>
@@ -1015,7 +1031,7 @@ export function DebtDetailPage({ staff, d, flash }: { staff: Staff; d: { account
   );
 }
 
-export function DealersPage({ staff, rows, flash }: { staff: Staff; rows: DealerRow[]; flash?: Flash }) {
+export function DealersPage({ staff, rows, groups, flash }: { staff: Staff; rows: DealerRow[]; groups: GroupRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   const total = rows.reduce((s, r) => s + r.sales, 0);
@@ -1024,10 +1040,25 @@ export function DealersPage({ staff, rows, flash }: { staff: Staff; rows: Dealer
       <h1>Đại lý và doanh số <small>({rows.length})</small></h1>
       <FlashMsg f={flash} />
       <p>Tổng doanh số 12 tháng gần nhất: <strong>{formatVnd(total)}</strong>. Doanh số tính trên hàng hóa của đơn đã giao thành công, không gồm phí ship; đơn hoàn hoặc huỷ không tính.</p>
+      {canEdit && (
+        <details class="ad-card">
+          <summary><strong>+ Thêm đại lý mới</strong></summary>
+          <form method="post" action="/quan-tri/dai-ly" class="stack">{csrf}
+            <label>Email<input name="email" type="email" required placeholder="daily@congty.vn" maxlength={255} /></label>
+            <label>Họ tên / người liên hệ<input name="name" maxlength={120} /></label>
+            <label>Tên công ty<input name="company_name" maxlength={200} /></label>
+            <label>Mã số thuế<input name="tax_code" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
+            <label>Nhóm khách<select name="group_id"><option value="">Không thuộc nhóm</option>{groups.filter((g) => g.is_active).map((g) => <option value={g.id}>{g.name}</option>)}</select></label>
+            <label>Ngày bắt đầu nhóm<input type="date" name="starts_on" /></label>
+            <label>Ngày kết thúc nhóm (để trống = không giới hạn)<input type="date" name="ends_on" /></label>
+            <button class="btn primary">Tạo đại lý</button>
+          </form>
+        </details>
+      )}
       <div class="table-wrap"><table>
         <thead><tr><th>#</th><th>Đại lý</th><th>Nhóm hiện tại</th><th class="num">Doanh số 12 tháng</th><th class="num">Số đơn</th><th>Hạng đạt được</th><th>Lên hạng kế tiếp</th>{canEdit && <th></th>}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colspan={8} class="muted">Chưa có đại lý. Vào mục Khách hàng để đặt khách là đại lý.</td></tr>}
+          {rows.length === 0 && <tr><td colspan={8} class="muted">Chưa có đại lý. Thêm đại lý ở trên hoặc vào mục Khách hàng để đặt khách là đại lý.</td></tr>}
           {rows.map((r, i) => (
             <tr>
               <td>{i + 1}</td>

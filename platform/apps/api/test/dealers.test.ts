@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
-import { setAccountType, listAccounts } from '../src/data/dealers';
+import { createAccount, setAccountType, listAccounts } from '../src/data/dealers';
 import { listOrders } from '../src/data/admin-orders';
 import { hashPassword } from '../src/lib/password';
 import { accountFromToken } from '../src/data/accounts';
@@ -83,5 +83,66 @@ describe('khách lẻ và đại lý', () => {
     expect(res.status).toBe(403);
     const orders = await (await web('/quan-tri/don-hang?type=dealer', { headers: { cookie: owner } })).text();
     expect(orders).toContain('Đại lý');
+  });
+  it('tạo khách hàng và đại lý mới: kiểm tra dữ liệu, trùng email, phân quyền và ghi nhật ký', async () => {
+    const staff = await env.DB.prepare('SELECT id FROM staff LIMIT 1').first<{ id: string }>();
+    await env.DB.prepare("INSERT OR IGNORE INTO customer_groups (id, name, discount_percent, debt_days, debt_mode, credit_limit, is_active, created_at) VALUES ('g-dl-new','Đại lý cấp 1',10,30,'per_order',0,1,?)").bind(now).run();
+
+    const r1 = await createAccount(env.DB, staff!.id, { email: '  Moi@Khach.Test ', name: 'Khách Mới', type: 'retail' }, now);
+    expect(r1.email).toBe('moi@khach.test');
+    expect(r1.type).toBe('retail');
+
+    const r2 = await createAccount(env.DB, staff!.id, { email: 'dl-moi@congty.test', name: 'Anh B', company_name: 'Cty B', tax_code: '0312345679', group_id: 'g-dl-new', starts_on: '2026-01-01', ends_on: '2026-12-31' }, now);
+    expect(r2.type).toBe('dealer'); // gán nhóm tự đặt là đại lý
+    const row2 = await env.DB.prepare('SELECT type, company_name, tax_code, group_id FROM customer_accounts WHERE id = ?').bind(r2.id).first();
+    expect(row2).toEqual({ type: 'dealer', company_name: 'Cty B', tax_code: '0312345679', group_id: 'g-dl-new' });
+
+    const audit = await env.DB.prepare("SELECT action, entity_id FROM audit_logs WHERE action = 'account.create' AND entity_id = ?").bind(r2.id).first();
+    expect(audit).toEqual({ action: 'account.create', entity_id: r2.id });
+
+    await expect(createAccount(env.DB, staff!.id, { email: 'moi@khach.test' })).rejects.toMatchObject({ status: 409, code: 'duplicate_email' });
+    await expect(createAccount(env.DB, staff!.id, { email: 'sai-email' })).rejects.toMatchObject({ status: 422 });
+    await expect(createAccount(env.DB, staff!.id, { email: 'x@y.test', type: 'vip' })).rejects.toMatchObject({ status: 422 });
+    await expect(createAccount(env.DB, staff!.id, { email: 'x@y.test', tax_code: 'abc' })).rejects.toMatchObject({ status: 422 });
+    await expect(createAccount(env.DB, staff!.id, { email: 'x@y.test', group_id: 'khong-co' })).rejects.toMatchObject({ status: 422 });
+    await expect(createAccount(env.DB, staff!.id, { email: 'x@y.test', group_id: 'g-dl-new', starts_on: '2026-12-31', ends_on: '2026-01-01' })).rejects.toMatchObject({ status: 422 });
+
+    const web = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
+    const ck = async (e: string, p: string, ip: string) => `qp_admin=${await login(env.DB, e, p, ip, 't')}`;
+    const owner = await ck('chu-dl@toyoko.vn', 'mat-khau-dai-123', '7.7.7.3');
+    const sales = await ck('ban-dl@toyoko.vn', 'mat-khau-ban-789', '7.7.7.4');
+
+    const custHtml = await (await web('/quan-tri/khach-hang', { headers: { cookie: owner } })).text();
+    expect(custHtml).toContain('+ Thêm khách hàng / đại lý');
+    const ownerCsrf = /name="_csrf" value="([^"]+)"/.exec(custHtml)![1]!;
+    const dealHtml = await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text();
+    expect(dealHtml).toContain('+ Thêm đại lý mới');
+
+    // Nhân viên chỉ có quyền xem không thấy form tạo và bị 403 khi POST
+    const salesCustHtml = await (await web('/quan-tri/khach-hang', { headers: { cookie: sales } })).text();
+    expect(salesCustHtml).not.toContain('+ Thêm khách hàng / đại lý');
+    const salesCsrf = /name="_csrf" value="([^"]+)"/.exec(await (await web('/quan-tri/don-hang', { headers: { cookie: sales } })).text())![1]!;
+    const f1 = await web('/quan-tri/khach-hang', { method: 'POST', headers: { cookie: sales, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: salesCsrf, email: 'no@perm.test' }).toString() });
+    expect(f1.status).toBe(403);
+    const f2 = await web('/quan-tri/dai-ly', { method: 'POST', headers: { cookie: sales, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: salesCsrf, email: 'no2@perm.test' }).toString() });
+    expect(f2.status).toBe(403);
+
+    // Chủ cửa hàng tạo khách qua /quan-tri/khach-hang và đại lý qua /quan-tri/dai-ly
+    const cRes = await web('/quan-tri/khach-hang', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: ownerCsrf, email: 'web-khach@test.vn', name: 'Web Khách', type: 'retail' }).toString() });
+    expect(cRes.status).toBe(303);
+    expect(cRes.headers.get('location')).toContain('/quan-tri/khach-hang?ok=');
+
+    const dRes = await web('/quan-tri/dai-ly', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: ownerCsrf, email: 'web-daily@test.vn', name: 'Web ĐL', company_name: 'Cty Web', tax_code: '0311112222' }).toString() });
+    expect(dRes.status).toBe(303);
+    expect(dRes.headers.get('location')).toContain('/quan-tri/dai-ly?ok=');
+
+    // Trùng email trả 409 kèm thông báo lỗi
+    const dupRes = await web('/quan-tri/dai-ly', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: ownerCsrf, email: 'web-daily@test.vn' }).toString() });
+    expect(dupRes.status).toBe(409);
+    expect(await dupRes.text()).toContain('Email này đã tồn tại');
+
+    // Hiện diện trong cả hai danh sách
+    expect(await (await web('/quan-tri/khach-hang', { headers: { cookie: owner } })).text()).toContain('web-khach@test.vn');
+    expect(await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text()).toContain('web-daily@test.vn');
   });
 });
