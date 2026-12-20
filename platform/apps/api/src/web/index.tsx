@@ -178,7 +178,8 @@ web.get('/llms.txt', async (c) => {
 
 web.get('/manifest.webmanifest', (c) => c.json({
   name: 'Toyoko Quang Phú', short_name: 'Toyoko', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
-  icons: [{ src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
+  id: '/', scope: '/', description: 'Dụng cụ và máy công cụ Toyoko chính hãng, giao hàng toàn quốc',
+  icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
 }, 200, { 'Cache-Control': 'public, max-age=86400' }));
 
 export function notFoundPage(c: Context<AppEnv>) {

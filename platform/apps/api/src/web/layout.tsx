@@ -39,6 +39,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <meta name="theme-color" content="#d70000" />
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="apple-touch-icon" href="/assets/logo.png" />
+        <script src="/assets/pwa.js?v=1" defer></script>
         <link rel="stylesheet" href="/assets/app.css?v=5" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>

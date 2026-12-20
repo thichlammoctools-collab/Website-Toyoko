@@ -22,6 +22,10 @@ import { ClaimsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage
 export const admin = new Hono<AppEnv>();
 
 admin.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); c.header('X-Robots-Tag', 'noindex, nofollow'); });
+admin.get('/manifest.webmanifest', (c) => c.json({
+  id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/don-hang', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
+  icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
+}, 200, { 'Content-Type': 'application/manifest+json' }));
 admin.get('/', (c) => c.redirect('/quan-tri/don-hang', 302));
 
 // ── Đăng nhập / thiết lập ──
