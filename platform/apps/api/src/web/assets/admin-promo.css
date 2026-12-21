@@ -1,5 +1,4 @@
 /* Khuyến mãi trong trang quản trị: thiết kế cho điện thoại trước, màn hình rộng xếp nhiều cột. */
-.ad-top .ad-burger{color:#fff}
 .pm [hidden]{display:none!important}
 .pm-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pm-new{white-space:nowrap}

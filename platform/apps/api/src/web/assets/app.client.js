@@ -49,9 +49,10 @@
     var t = e.target.closest('[data-add-to-cart],[data-buy-now],[data-qty-inc],[data-qty-dec],[data-gallery-thumb],[data-cart-remove],[data-cart-inc],[data-cart-dec]');
     if (!t) return;
     if (t.hasAttribute('data-add-to-cart') || t.hasAttribute('data-buy-now')) {
-      var qty = qtyValue(); if (!qty) return;
+      // Nút trên thẻ sản phẩm luôn mua 1, không lấy ô số lượng của trang chi tiết.
+      var qty = t.closest('.card') ? 1 : qtyValue(); if (!qty) return;
       var err = add(JSON.parse(t.getAttribute(t.hasAttribute('data-buy-now') ? 'data-buy-now' : 'data-add-to-cart')), qty, t.hasAttribute('data-buy-now'));
-      if (err) { qtyError(err); return; }
+      if (err) { if (t.closest('.card')) toast(err); else qtyError(err); return; }
       if (t.hasAttribute('data-buy-now')) location.href = '/thanh-toan';
       else toast('Đã thêm vào giỏ hàng');
     }

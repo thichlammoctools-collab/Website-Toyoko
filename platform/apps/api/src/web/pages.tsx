@@ -4,7 +4,7 @@ import { Breadcrumbs, Grid, Pagination } from './components';
 import { PromoNote } from './promo';
 import { legacyImage, mediaUrl, telHref, vnd, zaloHref, DEFAULT_PHONE } from './format';
 
-export function HomePage({ site, categories, newest }: { site: SiteConfig; categories: Category[]; newest: ProductCard[] }) {
+export function HomePage({ site, categories, covers, newest, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; total: number }) {
   const h = site.hero ?? {};
   const why = site.why?.cards ?? [
     { icon: '🏆', title: 'Chính hãng 100%', description: 'Nhập khẩu và phân phối trực tiếp thương hiệu Toyoko.' },
@@ -29,24 +29,31 @@ export function HomePage({ site, categories, newest }: { site: SiteConfig; categ
         </div>
       </section>
 
-      <section class="wrap sec">
-        <h2 class="sec-title">Danh mục sản phẩm</h2>
+      <section class="wrap sec sec-cats">
+        <div class="sec-head"><h2 class="sec-title">Danh mục sản phẩm</h2><a href="/san-pham" class="m-only">Tất cả ›</a></div>
         <div class="cat-grid">
           {categories.filter((c) => (c.product_count ?? 0) > 0).map((c) => (
-            <a href={`/danh-muc/${c.slug}`} class="cat-tile"><span>{c.name}</span><small>{c.product_count} sản phẩm</small></a>
+            <a href={`/danh-muc/${c.slug}`} class="cat-tile">
+              <img src={mediaUrl(c.image_key || covers[c.id])} alt="" loading="lazy" decoding="async" width="64" height="64" />
+              <span>{c.name}</span><small>{c.product_count} sản phẩm</small>
+            </a>
           ))}
         </div>
       </section>
 
-      <section class="wrap sec">
+      {/* pwa.js chèn lời mời cài ứng dụng vào đây, không che nội dung */}
+      <div class="wrap" data-pwa-slot hidden></div>
+
+      <section class="wrap sec sec-new">
         <div class="sec-head"><h2 class="sec-title">Sản phẩm mới</h2><a href="/san-pham">Xem tất cả ›</a></div>
         <Grid products={newest} eagerFirst={2} />
+        <a href="/san-pham" class="btn btn-ghost btn-block m-only more">Xem tất cả {total} sản phẩm</a>
       </section>
 
       <section class="why">
         <div class="wrap">
           <h2 class="sec-title">{site.why?.title || 'Vì sao chọn Toyoko Quang Phú'}</h2>
-          <div class="why-grid">{why.slice(0, 6).map((w) => <div class="why-card"><span>{w.icon}</span><h3>{w.title}</h3><p>{w.description}</p></div>)}</div>
+          <div class="why-grid">{why.slice(0, 6).map((w) => <div class="why-card"><span>{w.icon}</span><div><h3>{w.title}</h3><p>{w.description}</p></div></div>)}</div>
         </div>
       </section>
     </>
