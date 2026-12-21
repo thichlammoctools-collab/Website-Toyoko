@@ -34,9 +34,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=10" />
+        <link rel="stylesheet" href="/assets/admin.css?v=12" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/admin.js?v=3" defer></script>
+        <script src="/assets/admin.js?v=5" defer></script>
       </head>
       <body>
         {staff ? (
@@ -947,10 +947,23 @@ export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRo
   );
 }
 
+/** Ô người liên hệ của đại lý; dùng chung cho mọi pop up tạo, sửa đại lý. */
+export const DealerContactFields = ({ v }: { v: (k: string) => string }) => (
+  <div class="two">
+    <label>Người liên hệ<input name="contact_name" value={v('contact_name')} maxlength={120} autocomplete="off" /></label>
+    <label>Số điện thoại<input name="contact_phone" type="tel" value={v('contact_phone')} maxlength={20} autocomplete="off" /></label>
+  </div>
+);
+export const AddressField = ({ v }: { v: (k: string) => string }) => (
+  <label>Địa chỉ<input name="address" value={v('address')} placeholder="Số nhà, đường, phường/xã, tỉnh/thành" maxlength={300} autocomplete="off" /></label>
+);
+
 /** Các ô chung của pop up tạo và sửa khách hàng. Ô nhóm giá chỉ hiện khi loại là Đại lý. */
 const CustomerFields = ({ v, groups }: { v: (k: string) => string; groups: GroupRow[] }) => (
   <>
     <label>Loại khách<select name="type"><option value="retail" selected={v('type') !== 'dealer'}>Khách lẻ</option><option value="dealer" selected={v('type') === 'dealer'}>Đại lý</option></select></label>
+    <div class="dealer-only"><DealerContactFields v={v} /></div>
+    <AddressField v={v} />
     <label>Tên công ty (không bắt buộc)<input name="company_name" value={v('company_name')} maxlength={200} /></label>
     <label>Mã số thuế (không bắt buộc)<input name="tax_code" value={v('tax_code')} inputmode="numeric" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
     <div class="dealer-only">
@@ -983,7 +996,7 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
           {newOpen && <FlashMsg f={flash} />}
           <form method="post" action="/quan-tri/khach-hang" class="stack customer-form">{csrf}
             <label>Email<input name="email" type="email" value={typed('email')} required placeholder="khach@congty.vn" maxlength={255} autocomplete="off" /></label>
-            <label>Họ tên / người liên hệ<input name="name" value={typed('name')} maxlength={120} autocomplete="off" /></label>
+            <label>Họ tên<input name="name" value={typed('name')} maxlength={120} autocomplete="off" /></label>
             <CustomerFields v={(k) => (form ? typed(k) : k === 'type' ? type ?? '' : '')} groups={groups} />
             <div class="ad-dialog-foot"><button class="btn primary">Tạo khách hàng</button></div>
           </form>
@@ -991,7 +1004,7 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
       )}
       <form class="ad-search" method="get" action="/quan-tri/khach-hang">
         {type && <input type="hidden" name="type" value={type} />}
-        <input name="q" type="search" value={q ?? ''} placeholder="Tìm email, tên, công ty, MST" aria-label="Tìm khách hàng" /><button class="btn">Tìm</button>
+        <input name="q" type="search" value={q ?? ''} placeholder="Tìm tên, email, SĐT, công ty" aria-label="Tìm khách hàng" /><button class="btn">Tìm</button>
       </form>
       <div class="tabs">
         <a href={tab()} class={!type ? 'on' : ''}>Tất cả</a>
@@ -999,17 +1012,21 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
         <a href={tab('dealer')} class={type === 'dealer' ? 'on' : ''}>Đại lý</a>
       </div>
       <div class="table-wrap cards customer-cards"><table>
-        <thead><tr><th>Khách</th><th>Loại</th><th>Công ty / MST</th><th>Nhóm</th><th class="num">Số đơn</th><th>Tham gia</th>{canEdit && <th></th>}</tr></thead>
+        <thead><tr><th>Khách</th><th>Loại</th><th>Công ty / MST</th><th>Liên hệ / địa chỉ</th><th>Nhóm</th><th class="num">Số đơn</th><th>Tham gia</th>{canEdit && <th></th>}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colspan={canEdit ? 7 : 6} class="muted">{q || type ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng.'}</td></tr>}
+          {rows.length === 0 && <tr><td colspan={canEdit ? 8 : 7} class="muted">{q || type ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng.'}</td></tr>}
           {rows.map((a) => {
             const editing = a.id === editId;
-            const saved: Record<string, string> = { type: a.type, company_name: a.company_name ?? '', tax_code: a.tax_code ?? '', group_id: a.group_id ?? '', starts_on: a.group_starts_at ? vnDay(a.group_starts_at) : '', ends_on: a.group_ends_at ? vnDay(a.group_ends_at) : '' };
+            const saved: Record<string, string> = { type: a.type, company_name: a.company_name ?? '', tax_code: a.tax_code ?? '', contact_name: a.contact_name ?? '', contact_phone: a.contact_phone ?? '', address: a.address ?? '', group_id: a.group_id ?? '', starts_on: a.group_starts_at ? vnDay(a.group_starts_at) : '', ends_on: a.group_ends_at ? vnDay(a.group_ends_at) : '' };
             return (
               <tr>
                 <td class="c-who"><strong>{a.name || a.email}</strong>{a.name && <><br /><span class="muted">{a.email}</span></>}</td>
                 <td class="c-type"><span class={`st ${a.type === 'dealer' ? 'st-confirmed' : ''}`}>{a.type === 'dealer' ? 'Đại lý' : 'Khách lẻ'}</span></td>
                 <td class="c-info">{a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
+                <td class="c-info c-contact">
+                  {a.type === 'dealer' && (a.contact_name || a.contact_phone) && <p>{a.contact_name}{a.contact_name && a.contact_phone && ' · '}{a.contact_phone && <a href={`tel:${a.contact_phone}`}>{a.contact_phone}</a>}</p>}
+                  {a.address && <p class="muted">{a.address}</p>}
+                </td>
                 <td class="c-info">{a.group_name && <><span class="m-only">Nhóm </span>{a.group_name}{a.group_ends_at && <div class="muted">đến {fmtDay(a.group_ends_at)}</div>}</>}</td>
                 <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
                 <td class="c-date"><span class="m-only">Tham gia </span>{fmtDay(a.created_at)}</td>

@@ -5,7 +5,7 @@ import { emailEnabled, telegramEnabled } from '../lib/notify';
 import { adminRecipients } from './notifications';
 
 /** Số di động chuẩn hoá, hoặc số máy bàn (02x, 10-11 số) vì cửa hàng hay dùng. */
-const contactPhone = (raw: string): string | null => {
+export const contactPhone = (raw: string): string | null => {
   const digits = raw.replace(/[\s.\-()]/g, '').replace(/^\+84/, '0');
   return normalizeVnPhone(raw) ?? (/^02\d{8,9}$/.test(digits) ? digits : null);
 };

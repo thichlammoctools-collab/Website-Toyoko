@@ -85,8 +85,8 @@ td .inline{margin:2px 0}
 /* Trang khách hàng: pop up tạo/sửa và thẻ khách trên điện thoại. */
 .customer-form select{display:block;width:100%;margin-top:4px}.customer-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.customer-form .two input{min-width:0}.customer-form p{margin:4px 0;font-size:.85rem}.customer-form .btn{min-height:44px;margin-top:8px}
 .customer-form:not(:has(option[value=dealer]:checked)) .dealer-only{display:none}
-.m-only{display:none}.c-act{text-align:right}.c-act dialog{text-align:left}
-@media(max-width:640px){.m-only{display:inline}.ad-dialog input,.ad-dialog select{font-size:16px;min-height:44px}
+.c-contact p{margin:0}.customer-cards .c-who{overflow-wrap:anywhere;min-width:180px}.customer-cards .c-contact{min-width:180px}.m-only{display:none}.c-act{text-align:right}.c-act dialog{text-align:left}
+@media(max-width:640px){.m-only{display:inline}.customer-cards .c-who,.customer-cards .c-contact{min-width:0}.ad-dialog input,.ad-dialog select{font-size:16px;min-height:44px}
 .customer-cards tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:14px 12px}.customer-cards td:empty{display:none}.customer-cards td[colspan]{grid-column:1/-1}
 .customer-cards .c-who{grid-column:1/3;overflow-wrap:anywhere}.customer-cards .c-type{align-self:start;text-align:right}.customer-cards .c-info{grid-column:1/-1}.customer-cards .c-info div{display:inline}.customer-cards .c-info div::before{content:" · "}
 .customer-cards .c-orders{grid-column:1;text-align:left}.customer-cards .c-date{color:#777}.customer-cards .c-date::before{content:"· "}.customer-cards .c-act{grid-column:3;text-align:right}.customer-cards .c-act>.btn{min-height:44px;min-width:64px}}

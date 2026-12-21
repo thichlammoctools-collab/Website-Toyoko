@@ -154,6 +154,20 @@ describe('khách lẻ và đại lý', () => {
     const get = () => env.DB.prepare('SELECT type, company_name, group_id FROM customer_accounts WHERE id = ?').bind(id).first();
     expect((await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', company_name: 'Cty Sửa', tax_code: '', group_id: 'g-dl-new', starts_on: '2026-01-01', ends_on: '' })).status).toBe(303);
     expect(await get()).toEqual({ type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' });
+    // Người liên hệ và địa chỉ: chuẩn hoá SĐT, từ chối SĐT sai, hiện và tìm được ở danh sách
+    const contactOf = () => env.DB.prepare('SELECT contact_name, contact_phone, address FROM customer_accounts WHERE id = ?').bind(id).first();
+    const dealer = { type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' };
+    expect((await post(`/quan-tri/khach-hang/${id}`, { ...dealer, contact_name: 'Chị Liên', contact_phone: '+84 903 123 456', address: '12 Lê Lợi, TP.HCM' })).status).toBe(303);
+    const saved = { contact_name: 'Chị Liên', contact_phone: '0903123456', address: '12 Lê Lợi, TP.HCM' };
+    expect(await contactOf()).toEqual(saved);
+    expect((await post(`/quan-tri/khach-hang/${id}`, { ...dealer, contact_phone: '123' })).status).toBe(422);
+    await setAccountType(env.DB, staff!.id, id, { ...dealer });
+    expect(await contactOf()).toEqual(saved);
+    const found = await (await web('/quan-tri/khach-hang?q=0903123456', { headers: { cookie: owner } })).text();
+    expect(found).toContain('Chị Liên'); expect(found).toContain('12 Lê Lợi, TP.HCM');
+    const made = await createAccount(env.DB, staff!.id, { email: 'dl-lienhe@congty.test', type: 'dealer', contact_name: 'Anh Tư', contact_phone: '02838123456', address: 'Bình Dương' }, now);
+    expect(await env.DB.prepare('SELECT contact_name, contact_phone, address FROM customer_accounts WHERE id = ?').bind(made.id).first()).toEqual({ contact_name: 'Anh Tư', contact_phone: '02838123456', address: 'Bình Dương' });
+
     const badEdit = await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', company_name: 'Khác', tax_code: 'abc', group_id: '' });
     expect(badEdit.status).toBe(422);
     expect(await badEdit.text()).toMatch(new RegExp(`<dialog id="customer-${id}"[^>]* open`));
