@@ -7,7 +7,9 @@ type Cfg = Pick<Env, 'EMAIL' | 'MAIL_FROM' | 'MAIL_FROM_NAME' | 'TELEGRAM_BOT_TO
 
 export const emailEnabled = (e: Cfg) => !!(e.EMAIL && e.MAIL_FROM);
 export const telegramEnabled = (e: Cfg) => !!(e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID);
-export const adminEmails = (e: Cfg) => { const list = (e.ADMIN_NOTIFY_EMAIL ?? '').split(',').map((s) => s.trim()).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)); return list.length ? list : ['info@quangphugroup.com']; };
+/** Nhận thông báo khi chưa ai cài email nào (trong cài đặt hay ADMIN_NOTIFY_EMAIL). */
+export const DEFAULT_ADMIN_EMAIL = 'info@quangphugroup.com';
+export const adminEmails = (e: Cfg) => (e.ADMIN_NOTIFY_EMAIL ?? '').split(',').map((s) => s.trim()).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 

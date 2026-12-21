@@ -1,7 +1,7 @@
 import { formatVnd, ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
 import type { Env } from '../env';
 import { ApiError } from '../lib/errors';
-import { adminEmails, emailEnabled, sendOne, telegramEnabled } from '../lib/notify';
+import { adminEmails, DEFAULT_ADMIN_EMAIL, emailEnabled, sendOne, telegramEnabled } from '../lib/notify';
 
 const SHOP = 'Quang Phú Toyoko';
 const DAY = 86_400_000;
@@ -28,7 +28,7 @@ async function itemsText(db: D1Database, orderId: string) {
 
 /** Tạo thông báo cho các thay đổi đơn hàng trong 24 giờ qua chưa được xếp hàng. Chạy lại nhiều lần vẫn không trùng. */
 export async function enqueueFromEvents(db: D1Database, env: Env, now = Date.now()): Promise<number> {
-  const mail = emailEnabled(env); const tg = telegramEnabled(env); const admins = mail ? [...new Set([...adminEmails(env), ...(await getNotifyEmails(db))])] : [];
+  const mail = emailEnabled(env); const tg = telegramEnabled(env); const admins = mail ? await adminRecipients(db, env) : [];
   if (!mail && !tg) return 0;
   const { results } = await db.prepare(`SELECT e.id, e.order_id, e.from_status, e.to_status, e.actor_type, e.reason, e.created_at, o.code, o.total, o.payment_method, o.payment_status,
       o.customer_name, o.customer_phone, o.customer_email, o.shipping_address
@@ -94,6 +94,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export async function getNotifyEmails(db: D1Database): Promise<string[]> {
   const r = await db.prepare("SELECT value FROM settings WHERE key = 'notify'").first<{ value: string }>();
   try { const v = JSON.parse(r?.value ?? '{}') as { emails?: unknown }; return Array.isArray(v.emails) ? v.emails.filter((e): e is string => typeof e === 'string' && EMAIL_RE.test(e)) : []; } catch { return []; }
+}
+/** Email admin nhận thông báo; chưa cài email nào thì dùng địa chỉ mặc định. */
+export async function adminRecipients(db: D1Database, env: Env): Promise<string[]> {
+  const list = [...new Set([...adminEmails(env), ...(await getNotifyEmails(db))])];
+  return list.length ? list : [DEFAULT_ADMIN_EMAIL];
 }
 export async function setNotifyEmails(db: D1Database, actor: string, raw: string, now = Date.now()) {
   const emails = [...new Set(raw.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];

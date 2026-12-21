@@ -2,6 +2,9 @@ import { Hono, type Context } from 'hono';
 import type { Child } from 'hono/jsx';
 import { productListQuerySchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
+import { submitDealerApplication } from '../data/dealer-applications';
+import { ApiError } from '../lib/errors';
+import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
@@ -205,8 +208,8 @@ web.get('/dai-ly', (c) => render(c, { title: 'Đăng ký đại lý | Toyoko Qua
       <li>Chính sách giá và điều kiện hợp tác được trao đổi trực tiếp sau khi đăng ký.</li>
     </ul>
     {c.req.query('ok') && <p class="ok" role="status">Đã nhận đăng ký. Toyoko Quang Phú sẽ liên hệ lại theo số điện thoại anh chị đã để lại.</p>}
-    {c.req.query('err') && <p class="error" role="alert">Anh chị điền họ tên và số điện thoại hợp lệ giúp nhé.</p>}
-    <form method="post" action="/dai-ly" class="stack">
+    {c.req.query('err') && <p class="error" role="alert">{c.req.query('err') === 'nhieu' ? 'Anh chị gửi quá nhiều lần, vui lòng thử lại sau ít phút.' : 'Anh chị điền họ tên và số điện thoại hợp lệ giúp nhé.'}</p>}
+    <form method="post" action="/dai-ly" class="track-form">
       <label>Họ tên *<input name="name" required maxlength={100} autocomplete="name" /></label>
       <label>Số điện thoại *<input name="phone" required maxlength={20} inputmode="tel" autocomplete="tel" /></label>
       <label>Email<input name="email" type="email" maxlength={120} autocomplete="email" /></label>
@@ -218,23 +221,13 @@ web.get('/dai-ly', (c) => render(c, { title: 'Đăng ký đại lý | Toyoko Qua
   </SimplePage>));
 
 web.post('/dai-ly', async (c) => {
-  const body = await c.req.parseBody();
-  const name = String(body.name ?? '').trim().slice(0, 100);
-  const phone = String(body.phone ?? '').trim().slice(0, 20);
-  if (!name || !/^[0-9+\s.]{9,15}$/.test(phone)) return c.redirect('/dai-ly?err=1', 303);
-  const email = String(body.email ?? '').trim().slice(0, 120) || null;
-  const company = String(body.company ?? '').trim().slice(0, 150) || null;
-  const province = String(body.province ?? '').trim().slice(0, 80) || null;
-  const note = String(body.note ?? '').trim().slice(0, 500) || null;
-  const id = crypto.randomUUID();
-  const now = Date.now();
-  await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO dealer_applications (id, name, phone, email, company_name, province, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, name, phone, email, company, province, note, now),
-    c.env.DB.prepare("INSERT OR IGNORE INTO notifications (id, dedupe_key, audience, channel, recipient, subject, body, next_try_at, created_at) VALUES (?, ?, 'admin', 'email', 'info@quangphugroup.com', ?, ?, ?, ?)")
-      .bind(crypto.randomUUID(), `dealer:${id}`, `Đăng ký đại lý mới: ${name} - ${phone}`,
-        [`Họ tên: ${name}`, `Điện thoại: ${phone}`, email && `Email: ${email}`, company && `Cửa hàng/công ty: ${company}`, province && `Tỉnh/thành: ${province}`, note && `Ghi chú: ${note}`].filter(Boolean).join('\n'), now, now),
-  ]);
+  try {
+    await rateLimit(c.env.DB, 'dealer-apply', clientIp(c.req.raw), 5, 3600);
+    await submitDealerApplication(c.env.DB, c.env, await c.req.parseBody());
+  } catch (e) {
+    if (e instanceof ApiError) return c.redirect(`/dai-ly?err=${e.status === 429 ? 'nhieu' : '1'}`, 303);
+    throw e;
+  }
   return c.redirect('/dai-ly?ok=1', 303);
 });
 
