@@ -31,7 +31,7 @@ export async function getOrderDetail(db: D1Database, code: string) {
     db.prepare('SELECT e.to_status, e.actor_type, e.reason, e.created_at, s.name AS staff_name FROM order_events e LEFT JOIN staff s ON s.id = e.actor_id WHERE e.order_id = ? ORDER BY e.created_at, e.rowid').bind(o.id).all<{ to_status: OrderStatus; actor_type: string; reason: string | null; created_at: number; staff_name: string | null }>(),
     db.prepare('SELECT n.body, n.created_at, s.name AS staff_name FROM order_notes n LEFT JOIN staff s ON s.id = n.staff_id WHERE n.order_id = ? ORDER BY n.created_at').bind(o.id).all<{ body: string; created_at: number; staff_name: string | null }>(),
     db.prepare('SELECT provider, amount, status, paid_at, provider_ref FROM payments WHERE order_id = ? ORDER BY created_at').bind(o.id).all<{ provider: string; amount: number; status: string; paid_at: number | null; provider_ref: string | null }>(),
-    db.prepare('SELECT id, amount, reason, status, created_at FROM refund_requests WHERE order_id = ? ORDER BY created_at').bind(o.id).all<{ id: string; amount: number; reason: string; status: string; created_at: number }>(),
+    db.prepare("SELECT id, amount, reason, status, created_at FROM refund_requests WHERE order_id = ? AND status != 'rejected' ORDER BY created_at").bind(o.id).all<{ id: string; amount: number; reason: string; status: string; created_at: number }>(),
   ]);
   return { order: o, items: items.results, events: events.results, notes: notes.results, payments: payments.results, refundRequests: refundReqs.results, address: JSON.parse(o.shipping_address) as Record<string, string> };
 }
@@ -85,7 +85,8 @@ export async function staffMarkPaid(db: D1Database, code: string, staffId: strin
 }
 
 export async function listRefundRequests(db: D1Database, status: 'pending' | 'done') {
-  const { results } = await db.prepare(`SELECT r.id, r.amount, r.reason, r.status, r.created_at, r.resolved_at, o.code, o.customer_name, o.customer_phone
-    FROM refund_requests r JOIN orders o ON o.id = r.order_id WHERE r.status = ? ORDER BY r.created_at DESC LIMIT 100`).bind(status).all<{ id: string; amount: number; reason: string; status: string; created_at: number; resolved_at: number | null; code: string; customer_name: string; customer_phone: string }>();
+  const { results } = await db.prepare(`SELECT r.id, r.amount, r.reason, r.status, r.created_at, r.resolved_at, o.code, o.customer_name, o.customer_phone, a.staff_id AS created_by, s.name AS created_by_name
+    FROM refund_requests r JOIN orders o ON o.id = r.order_id
+    LEFT JOIN audit_logs a ON a.entity_type = 'refund_request' AND a.entity_id = r.id AND a.action = 'refund.request' LEFT JOIN staff s ON s.id = a.staff_id WHERE r.status = ? ORDER BY r.created_at DESC LIMIT 100`).bind(status).all<{ id: string; amount: number; reason: string; status: string; created_at: number; resolved_at: number | null; code: string; customer_name: string; customer_phone: string; created_by: string | null; created_by_name: string | null }>();
   return results;
 }
