@@ -84,6 +84,8 @@ describe('trang web khách', () => {
     expect(sortedHtml).not.toContain('"@type":"ItemList"');
 
     expect(await (await get('/tim-kiem?q=T100')).text()).toContain('/san-pham/may-mai-t100');
+    // Tìm không dấu phải ra sản phẩm có dấu
+    expect(await (await get('/tim-kiem?q=may%20mai')).text()).toContain('/san-pham/may-mai-t100');
     expect((await get('/danh-muc/khong-co')).status).toBe(404);
   });
 

@@ -29,13 +29,19 @@ export async function listProducts(db: D1Database, q: ProductListQuery): Promise
   if (q.category) { where.push('cat.slug = ?'); params.push(q.category); }
   if (q.brand) { where.push('p.brand = ?'); params.push(q.brand); }
   if (q.q) {
-    where.push('(p.name LIKE ? OR EXISTS (SELECT 1 FROM product_variants sv WHERE sv.product_id = p.id AND sv.sku LIKE ?))');
-    params.push(`%${q.q}%`, `%${q.q}%`);
+    // Tìm không dấu: slug sản phẩm đã bỏ dấu, nên khớp từng từ đã chuẩn hoá vào slug
+    // (khách gõ "may khoan" vẫn ra "Máy khoan"), đồng thời giữ khớp tên gốc và SKU.
+    const plain = q.q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const tokens = plain.split(/[^a-z0-9]+/).filter(Boolean).slice(0, 6);
+    const like = `%${q.q.replace(/[\u0300-\u036f]/g, '')}%`;
+    const slugConds = tokens.map(() => 'p.slug LIKE ?').join(' AND ');
+    where.push(`(p.name LIKE ? OR EXISTS (SELECT 1 FROM product_variants sv WHERE sv.product_id = p.id AND sv.sku LIKE ?)${slugConds ? ` OR (${slugConds})` : ''})`);
+    params.push(like, like, ...tokens.map((t) => `%${t}%`));
   }
   const having: string[] = [];
   if (q.minPrice != null) { having.push('price_min >= ?'); params.push(q.minPrice); }
   if (q.maxPrice != null) { having.push('price_min <= ?'); params.push(q.maxPrice); }
-  const order = { newest: 'p.created_at DESC', price_asc: 'price_min ASC', price_desc: 'price_min DESC', name: 'p.name ASC' }[q.sort];
+  const order = { newest: 'p.created_at DESC', price_asc: '(price_min = 0) ASC, price_min ASC', price_desc: 'price_min DESC', name: 'p.name ASC' }[q.sort];
   const base = `
     FROM products p
     LEFT JOIN categories cat ON cat.id = p.category_id
