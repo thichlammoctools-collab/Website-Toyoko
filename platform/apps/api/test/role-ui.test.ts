@@ -73,6 +73,17 @@ describe('giao diện theo vai trò', () => {
     expect(await page('/quan-tri/dai-ly/ra', ck.chu!)).toContain('Đang nợ');
   });
 
+  it('kế toán ghi nhận trả nợ và duyệt hoàn tiền được, nhưng không xử lý đơn', async () => {
+    const debt = await page('/quan-tri/cong-no/ra', ck.accountant!);
+    expect(debt).toContain('Ghi nhận thanh toán');
+    expect(await page('/quan-tri/hoan-tien', ck.accountant!)).toContain('/quan-tri/hoan-tien/rr/hoan-xong');
+    expect(await page('/quan-tri/don-hang/ROLE1', ck.accountant!)).not.toContain('Huỷ đơn');
+    const csrf = /name="_csrf" value="([^"]+)"/.exec(debt)![1]!;
+    const r = await (exports as { default: Fetcher }).default.fetch('https://shop.test/quan-tri/cong-no/ra/thanh-toan', { method: 'POST', redirect: 'manual', headers: { cookie: ck.accountant! }, body: new URLSearchParams({ _csrf: csrf, amount: '200000', method: 'cash' }) });
+    expect(r.status).toBe(303);
+    expect(await page('/quan-tri/cong-no/ra', ck.accountant!)).toContain('300.000');
+  });
+
   it('ô Cần đóng gói mở đúng cả đơn đã xác nhận và đang đóng gói', async () => {
     const html = await page('/quan-tri/don-hang?status=confirmed,packing', ck.warehouse!);
     expect(html).toContain('ROLE1'); expect(html).toContain('ROLE2'); expect(html).not.toContain('ROLE3');
