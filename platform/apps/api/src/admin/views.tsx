@@ -26,7 +26,7 @@ const PAYTX_LABEL: Record<string, string> = { pending: 'đang chờ', succeeded:
 const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
 /** Đơn thu một phần vẫn lưu là 'unpaid'; đơn công nợ thu ở sổ công nợ nên không gọi là đã thanh toán. */
-const payState = (o: { on_credit: number; payment_status: string; paid: number }) => (o.on_credit ? 'Ghi nợ' : o.payment_status === 'unpaid' && o.paid > 0 ? 'Đã thu một phần' : PAYST_LABEL[o.payment_status]);
+const payState = (o: { on_credit: number; payment_status: string; paid: number }) => (o.on_credit && o.payment_status !== 'paid' ? 'Ghi nợ' : o.payment_status === 'unpaid' && o.paid > 0 ? 'Đã thu một phần' : PAYST_LABEL[o.payment_status]);
 
 export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: NavKey; children: Child }) {
   return (

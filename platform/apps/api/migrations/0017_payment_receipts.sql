@@ -12,3 +12,7 @@ ALTER TABLE debt_payments ADD COLUMN reference TEXT;
 ALTER TABLE debt_payments ADD COLUMN receipt_key TEXT;
 ALTER TABLE debt_payments ADD COLUMN voided_at INTEGER;
 CREATE INDEX idx_debt_payments_order ON debt_payments(order_id);
+-- Trước đây giao xong là đơn công nợ thành 'paid' dù chưa thu. Trả về 'unpaid' cho đại lý chưa từng trả khoản nào;
+-- đại lý đã trả thì hệ thống tự tính lại ở lần ghi nhận hoặc giao hàng kế tiếp.
+UPDATE orders SET payment_status = 'unpaid' WHERE on_credit = 1 AND payment_status = 'paid'
+  AND NOT EXISTS (SELECT 1 FROM debt_payments d JOIN customer_accounts a ON a.id = d.account_id WHERE a.email = lower(orders.customer_email));

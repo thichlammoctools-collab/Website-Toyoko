@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { createStaff } from '../src/data/admin-staff';
-import { accountLedger, computeLedger, recordDebtPayment } from '../src/data/groups';
+import { accountLedger, computeLedger, recordDebtPayment, voidDebtPayment } from '../src/data/groups';
 import { cancelOrderByCustomer, createOrder, expirePendingOrders } from '../src/data/orders';
 import { createShipment, markDelivered } from '../src/data/shipments';
 import { handlePayosWebhook } from '../src/data/payments';
@@ -167,6 +167,10 @@ describe('đại lý trả theo đơn và theo công nợ tổng', () => {
     // kế toán ghi trả vào công nợ tổng bằng hai hình thức
     expect((await send('/quan-tri/cong-no/opa/thanh-toan', 'ketoan', [{ method: 'bank_transfer', amount: '1.000.000' }, { method: 'cash', amount: '200.000' }], { order_code: '' })).status).toBe(303);
     expect(await left()).toEqual([['OPNO1', 0], ['OPNO2', 1_300_000], ['OPNO3', 3_000_000]]);
+    // OPNO1 đủ tiền thì tự thành đã thanh toán, OPNO2 còn thiếu thì chưa
+    const st = async () => Promise.all(['OPNO1', 'OPNO2'].map(async (x) => (await order(x))!.payment_status));
+    expect(await st()).toEqual(['paid', 'unpaid']);
+    expect(await html('/quan-tri/don-hang/OPNO1')).toContain('<strong>Đã thanh toán</strong>');
     // trả trước cho đơn chưa giao không trừ nhầm sang đơn khác
     expect((await send('/quan-tri/cong-no/opa/thanh-toan', 'ketoan', [{ method: 'cash', amount: '1.000.000' }], { order_code: 'OPNO3' })).status).toBe(303);
     expect(await left()).toEqual([['OPNO1', 0], ['OPNO2', 1_300_000], ['OPNO3', 2_000_000]]);
@@ -188,6 +192,10 @@ describe('đại lý trả theo đơn và theo công nợ tổng', () => {
     const rs = await Promise.allSettled([1, 2].map(() => recordDebtPayment(env.DB, (null as unknown) as string, 'opa', { amount: '800000', method: 'cash' })));
     expect(rs.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect((await accountLedger(env.DB, 'opa')).ledger.owed).toBe(0);
+    expect((await order('OPNO2'))!.payment_status).toBe('paid');
+    const last = (await accountLedger(env.DB, 'opa')).payments.find((x) => x.amount === 800_000 && !x.voided_at)!;
+    await voidDebtPayment(env.DB, (null as unknown) as string, 'opa', last.id);
+    expect((await order('OPNO2'))!.payment_status).toBe('unpaid');
   });
 
   it('giao đơn ghi công nợ không thu hộ', async () => {

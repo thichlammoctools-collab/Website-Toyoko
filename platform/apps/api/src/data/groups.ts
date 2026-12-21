@@ -94,6 +94,24 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
 
 export interface DebtPayment { id: string; amount: number; method: string; reference: string | null; note: string | null; has_receipt: number; paid_at: number; voided_at: number | null; order_code: string | null; staff_name: string | null }
 
+/**
+ * Đơn ghi công nợ tự thành "đã thanh toán" khi tiền trả theo đơn cộng phần trừ từ công nợ tổng đủ giá trị đơn, và trở lại
+ * "chưa thanh toán" nếu khoản thu bị huỷ. Gọi sau mỗi thay đổi về tiền hoặc trạng thái giao của đơn công nợ.
+ */
+export async function syncCreditStatus(db: D1Database, accountId: string, now = Date.now()): Promise<void> {
+  const { ledger, waiting } = await accountLedger(db, accountId, now);
+  const lines = [...ledger.lines, ...waiting];
+  if (!lines.length) return;
+  const set = (want: 'paid' | 'unpaid', from: 'paid' | 'unpaid') => db.prepare(`UPDATE orders SET payment_status = '${want}', updated_at = ? WHERE on_credit = 1 AND payment_status = '${from}' AND code IN (SELECT value FROM json_each(?))`)
+    .bind(now, JSON.stringify(lines.filter((l) => (l.remaining <= 0) === (want === 'paid')).map((l) => l.code)));
+  await db.batch([set('paid', 'unpaid'), set('unpaid', 'paid')]);
+}
+/** Như syncCreditStatus, tìm đại lý từ đơn; đơn thường thì bỏ qua. */
+export async function syncCreditOrder(db: D1Database, orderId: string, now = Date.now()): Promise<void> {
+  const a = await db.prepare('SELECT a.id FROM orders o JOIN customer_accounts a ON a.email = lower(o.customer_email) WHERE o.id = ? AND o.on_credit = 1').bind(orderId).first<{ id: string }>();
+  if (a) await syncCreditStatus(db, a.id, now);
+}
+
 /** Tình hình thu tiền của một đơn ghi công nợ; null nếu không còn tài khoản đại lý. */
 export async function creditOrderState(db: D1Database, o: { code: string; customer_email: string | null }) {
   const acc = await db.prepare('SELECT id FROM customer_accounts WHERE email = lower(?)').bind(o.customer_email ?? '').first<{ id: string }>();
@@ -138,6 +156,7 @@ export async function recordDebtPayment(db: D1Database, actor: string, accountId
     return ins!.meta.changes === 1;
   });
   if (!ok) throw new ApiError(409, 'debt_changed', 'Công nợ vừa có ghi nhận khác, vui lòng tải lại trang');
+  await syncCreditStatus(db, accountId, now);
 }
 
 /** Huỷ một khoản trả nợ ghi nhầm: vẫn giữ trong lịch sử nhưng không trừ công nợ nữa. */
@@ -147,6 +166,7 @@ export async function voidDebtPayment(db: D1Database, actor: string, accountId: 
     db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) SELECT ?, ?, 'debt.payment_void', 'customer_account', ?, ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), actor, accountId, JSON.stringify({ payment: paymentId }), now),
   ]);
   if (upd!.meta.changes !== 1) throw new ApiError(409, 'not_found', 'Khoản này đã được huỷ trước đó');
+  await syncCreditStatus(db, accountId, now);
 }
 
 // ───────────── Quản lý nhóm ─────────────

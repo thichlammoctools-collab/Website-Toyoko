@@ -3,7 +3,7 @@ import {
   shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
 } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
-import { outstandingFor, type Terms } from './groups';
+import { outstandingFor, type Terms, syncCreditOrder } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
 import { ensureRefundRequest } from './payments';
 import { promotionsByIds, saleSql } from './promotions';
@@ -393,6 +393,7 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
     throw e;
   }
   if (effect === 'release') await releaseReservations(db, order.id, now);
+  if (to === 'delivered' || to === 'cancelled' || to === 'returned') await syncCreditOrder(db, order.id, now); // công nợ tổng được chia lại giữa các đơn
   if (to === 'cancelled') await ensureRefundRequest(db, order.id, 'Đơn đã huỷ sau khi nhận tiền', now);
 }
 
