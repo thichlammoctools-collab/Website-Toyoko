@@ -8,7 +8,7 @@ import { REFUND_VIEW } from './permissions';
 import { safeEqual } from '../lib/payos';
 import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
-import { createAccount, listAccounts, setAccountType } from '../data/dealers';
+import { createAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail } from '../data/dealer-stats';
@@ -299,8 +299,8 @@ admin.route('/', promo);
 // ── Khách hàng / đại lý ──
 const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {
   const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
-  const q = qOf(c); const page = pageNo(c);
-  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type, page }))} groups={await listGroups(c.env.DB)} page={page} q={q} type={type} flash={flash} form={form} editId={editId} />, status);
+  const q = qOf(c); const page = pageNo(c); const filter = parseAccountFilter((k) => c.req.query(k), type);
+  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type, page, ...filter }))} groups={await listGroups(c.env.DB)} page={page} q={q} type={type} filter={filter} flash={flash} form={form} editId={editId} />, status);
 };
 admin.get('/khach-hang', requireStaff('customers.read'), (c) => customersPage(c, flashOf(c)));
 admin.post('/khach-hang', requireStaff('customers.write'), async (c) => {

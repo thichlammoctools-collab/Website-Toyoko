@@ -90,3 +90,5 @@ td .inline{margin:2px 0}
 .customer-cards tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:14px 12px}.customer-cards td:empty{display:none}.customer-cards td[colspan]{grid-column:1/-1}
 .customer-cards .c-who{grid-column:1/3;overflow-wrap:anywhere}.customer-cards .c-type{align-self:start;text-align:right}.customer-cards .c-info{grid-column:1/-1}.customer-cards .c-info div{display:inline}.customer-cards .c-info div::before{content:" · "}
 .customer-cards .c-orders{grid-column:1;text-align:left}.customer-cards .c-date{color:#777}.customer-cards .c-date::before{content:"· "}.customer-cards .c-act{grid-column:3;text-align:right}.customer-cards .c-act>.btn{min-height:44px;min-width:64px}}
+.customer-filter{margin-bottom:12px}.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.filters select{min-width:0;text-overflow:ellipsis}.filters select.on{border-color:#c40000;background:#fff5f5;color:#c40000}
+@media(max-width:640px){.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.filters select{width:100%;min-height:44px}.filters a{grid-column:1/-1;justify-self:end;padding:6px 0}}

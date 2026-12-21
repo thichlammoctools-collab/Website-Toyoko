@@ -9,7 +9,7 @@ import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
 import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
-import type { AccountRow } from '../data/dealers';
+import type { AccountFilter, AccountRow } from '../data/dealers';
 import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
 import type { DealerRow, RankResult } from '../data/dealer-stats';
@@ -34,9 +34,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=12" />
+        <link rel="stylesheet" href="/assets/admin.css?v=13" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/admin.js?v=5" defer></script>
+        <script src="/assets/admin.js?v=6" defer></script>
       </head>
       <body>
         {staff ? (
@@ -445,9 +445,9 @@ export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRo
 const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
   <form class="ad-search" method="get" action={action}><input name="q" value={q ?? ''} placeholder={placeholder} /><button class="btn">Tìm</button></form>
 );
-const Pager = ({ base, q, type, page, pages }: { base: string; q?: string; type?: string; page: number; pages: number }) => {
+const Pager = ({ base, q, extra, page, pages }: { base: string; q?: string; extra?: Record<string, string>; page: number; pages: number }) => {
   if (pages <= 1) return <></>;
-  const href = (p: number) => `${base}?${new URLSearchParams({ ...(type ? { type } : {}), ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
+  const href = (p: number) => `${base}?${new URLSearchParams({ ...extra, ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
   return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
 };
 const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
@@ -978,14 +978,20 @@ const CustomerFields = ({ v, groups }: { v: (k: string) => string; groups: Group
   </>
 );
 
-export function CustomersPage({ staff, rows, groups, total, page, pages, q, type, flash, form, editId }: { staff: Staff; rows: AccountRow[]; groups: GroupRow[]; total: number; page: number; pages: number; q?: string; type?: string; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
+export function CustomersPage({ staff, rows, groups, total, page, pages, q, type, filter, flash, form, editId }: { staff: Staff; rows: AccountRow[]; groups: GroupRow[]; total: number; page: number; pages: number; q?: string; type?: string; filter: AccountFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   const typed = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
   const newOpen = !!form && !editId;
   // Lỗi hiện ngay trong pop up đang mở; khách đang sửa không nằm ở trang này thì hiện đầu trang.
   const inDialog = newOpen || rows.some((a) => a.id === editId);
-  const tab = (t?: string) => { const s = new URLSearchParams({ ...(t ? { type: t } : {}), ...(q ? { q } : {}) }).toString(); return '/quan-tri/khach-hang' + (s ? '?' + s : ''); };
+  const active = Object.fromEntries(Object.entries({ don: filter.orders, 'tham-gia': filter.joined, nhom: filter.group, han: filter.term }).filter((e): e is [string, string] => !!e[1]));
+  const href = (o: Record<string, string | undefined>) => { const s = new URLSearchParams(Object.entries(o).filter((e): e is [string, string] => !!e[1])).toString(); return '/quan-tri/khach-hang' + (s ? '?' + s : ''); };
+  // Đổi tab giữ từ khoá và bộ lọc chung; bộ lọc nhóm chỉ có ở tab Đại lý.
+  const tab = (t?: string) => href({ type: t, q, don: filter.orders, 'tham-gia': filter.joined });
+  const Filter = ({ name, label, options }: { name: string; label: string; options: [string, string][] }) => (
+    <select name={name} aria-label={label} class={active[name] ? 'on' : ''}><option value="">{label}: tất cả</option>{options.map(([v, l]) => <option value={v} selected={active[name] === v}>{l}</option>)}</select>
+  );
   return (
     <AdminLayout title="Khách hàng" staff={staff} nav="customers">
       <div class="ad-head"><h1>Khách hàng <small>({total})</small></h1>{canEdit && <button type="button" class="btn primary" data-dialog="customer-new">+ Tạo khách hàng</button>}</div>
@@ -1002,19 +1008,26 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
           </form>
         </dialog>
       )}
-      <form class="ad-search" method="get" action="/quan-tri/khach-hang">
-        {type && <input type="hidden" name="type" value={type} />}
-        <input name="q" type="search" value={q ?? ''} placeholder="Tìm tên, email, SĐT, công ty" aria-label="Tìm khách hàng" /><button class="btn">Tìm</button>
-      </form>
       <div class="tabs">
         <a href={tab()} class={!type ? 'on' : ''}>Tất cả</a>
         <a href={tab('retail')} class={type === 'retail' ? 'on' : ''}>Khách lẻ</a>
         <a href={tab('dealer')} class={type === 'dealer' ? 'on' : ''}>Đại lý</a>
       </div>
+      <form method="get" action="/quan-tri/khach-hang" class="customer-filter" data-autosubmit>
+        {type && <input type="hidden" name="type" value={type} />}
+        <div class="ad-search"><input name="q" type="search" value={q ?? ''} placeholder="Tìm tên, email, SĐT, công ty" aria-label="Tìm khách hàng" /><button class="btn">Tìm</button></div>
+        <div class="filters">
+          <Filter name="don" label="Đơn hàng" options={[['co', 'Đã có đơn'], ['chua', 'Chưa có đơn']]} />
+          <Filter name="tham-gia" label="Tham gia" options={[['30', '30 ngày qua'], ['90', '90 ngày qua'], ['365', '1 năm qua']]} />
+          {type === 'dealer' && <Filter name="nhom" label="Nhóm" options={[['none', 'Chưa có nhóm'], ...groups.map((g): [string, string] => [g.id, g.name])]} />}
+          {type === 'dealer' && <Filter name="han" label="Hạn nhóm" options={[['con', 'Còn hạn'], ['sap', 'Hết hạn trong 30 ngày'], ['het', 'Đã hết hạn']]} />}
+          {Object.keys(active).length > 0 && <a href={href({ type, q })}>Xoá bộ lọc</a>}
+        </div>
+      </form>
       <div class="table-wrap cards customer-cards"><table>
         <thead><tr><th>Khách</th><th>Loại</th><th>Công ty / MST</th><th>Liên hệ / địa chỉ</th><th>Nhóm</th><th class="num">Số đơn</th><th>Tham gia</th>{canEdit && <th></th>}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colspan={canEdit ? 8 : 7} class="muted">{q || type ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng.'}</td></tr>}
+          {rows.length === 0 && <tr><td colspan={canEdit ? 8 : 7} class="muted">{q || type || Object.keys(active).length > 0 ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng.'}</td></tr>}
           {rows.map((a) => {
             const editing = a.id === editId;
             const saved: Record<string, string> = { type: a.type, company_name: a.company_name ?? '', tax_code: a.tax_code ?? '', contact_name: a.contact_name ?? '', contact_phone: a.contact_phone ?? '', address: a.address ?? '', group_id: a.group_id ?? '', starts_on: a.group_starts_at ? vnDay(a.group_starts_at) : '', ends_on: a.group_ends_at ? vnDay(a.group_ends_at) : '' };
@@ -1048,7 +1061,7 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
           })}
         </tbody>
       </table></div>
-      <Pager base="/quan-tri/khach-hang" q={q} type={type} page={page} pages={pages} />
+      <Pager base="/quan-tri/khach-hang" q={q} extra={{ ...(type ? { type } : {}), ...active }} page={page} pages={pages} />
     </AdminLayout>
   );
 }

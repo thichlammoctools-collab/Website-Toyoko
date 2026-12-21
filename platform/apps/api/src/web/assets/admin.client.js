@@ -54,3 +54,8 @@
   function reopen() { document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); d.showModal(); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reopen); else reopen();
 })();
+
+// Bộ lọc: form data-autosubmit gửi ngay khi đổi một ô chọn (không có JS thì bấm nút Tìm).
+document.addEventListener('change', function (e) {
+  if (e.target.tagName === 'SELECT' && e.target.form && e.target.form.hasAttribute('data-autosubmit')) e.target.form.submit();
+});

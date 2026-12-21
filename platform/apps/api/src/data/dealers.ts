@@ -5,11 +5,30 @@ import { dayRange } from './groups';
 
 export interface AccountRow { id: string; email: string; name: string | null; type: 'retail' | 'dealer'; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; created_at: number; last_login_at: number | null; orders: number; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }
 const PAGE = 30;
+const DAY = 86_400_000;
+
+/** Bộ lọc danh sách khách; group và term (hạn nhóm) chỉ áp dụng khi đang xem đại lý. */
+export interface AccountFilter { orders?: 'co' | 'chua'; joined?: '30' | '90' | '365'; group?: string; term?: 'con' | 'sap' | 'het' }
+const oneOf = <T extends string>(v: string | undefined, allowed: readonly T[]) => allowed.find((x) => x === v);
+export const parseAccountFilter = (get: (k: string) => string | undefined, type?: string): AccountFilter => ({
+  orders: oneOf(get('don'), ['co', 'chua'] as const),
+  joined: oneOf(get('tham-gia'), ['30', '90', '365'] as const),
+  ...(type === 'dealer' ? { group: get('nhom')?.slice(0, 64) || undefined, term: oneOf(get('han'), ['con', 'sap', 'het'] as const) } : {}),
+});
 
 /** Danh sách tài khoản khách (đăng ký bằng email/Google) để quản trị viên đánh dấu đại lý. */
-export async function listAccounts(db: D1Database, f: { q?: string; type?: string; page: number }) {
+export async function listAccounts(db: D1Database, f: { q?: string; type?: string; page: number } & AccountFilter, now = Date.now()) {
   const where: string[] = []; const args: unknown[] = [];
   if (f.type === 'retail' || f.type === 'dealer') { where.push('a.type = ?'); args.push(f.type); }
+  if (f.orders) where.push(`${f.orders === 'chua' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM orders o WHERE lower(o.customer_email) = a.email)`);
+  if (f.joined) { where.push('a.created_at >= ?'); args.push(now - Number(f.joined) * DAY); }
+  if (f.type === 'dealer') {
+    if (f.group === 'none') where.push('a.group_id IS NULL');
+    else if (f.group) { where.push('a.group_id = ?'); args.push(f.group); }
+    if (f.term === 'con') { where.push('a.group_id IS NOT NULL AND (a.group_starts_at IS NULL OR a.group_starts_at <= ?) AND (a.group_ends_at IS NULL OR a.group_ends_at >= ?)'); args.push(now, now); }
+    if (f.term === 'sap') { where.push('a.group_id IS NOT NULL AND a.group_ends_at BETWEEN ? AND ?'); args.push(now, now + 30 * DAY); }
+    if (f.term === 'het') { where.push('a.group_id IS NOT NULL AND a.group_ends_at < ?'); args.push(now); }
+  }
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(a.email LIKE ? OR a.name LIKE ? OR a.company_name LIKE ? OR a.tax_code LIKE ? OR a.contact_name LIKE ? OR a.contact_phone LIKE ? OR a.address LIKE ?)'); args.push(like, like, like, like, like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total] = await Promise.all([
