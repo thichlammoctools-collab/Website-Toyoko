@@ -296,3 +296,23 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
 .warranty-form:not(:has(option[value=dealer]:checked)) .warranty-dealer{display:none!important}
 .btn-scan{width:100%}
 .warranty-form>.btn-scan,.narrow .btn+.btn{margin-top:8px}
+/* Chân trang: điện thoại gập các nhóm liên kết, bấm tiêu đề để mở (ô checkbox ẩn, không cần JS) */
+.ftr-sec{position:relative}
+.ftr-sec>input{display:none}
+@media (max-width:639px){
+  .ftr{padding-top:18px;margin-top:24px}
+  .ftr-grid{gap:0}
+  .ftr-about{padding-bottom:12px}.ftr-about p{margin:8px 0 0}
+  .ftr-sec{border-top:1px solid #2b2f37}
+  .ftr-sec>input{display:block;position:absolute;top:14px;right:0;margin:0;opacity:0;pointer-events:none}
+  .ftr-sec h2{margin:0}
+  .ftr-sec label{display:flex;justify-content:space-between;align-items:center;min-height:46px;cursor:pointer}
+  .ftr-sec label::after{content:"";width:8px;height:8px;margin-right:4px;border:solid #9aa0aa;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+  .ftr-sec>input:checked~h2 label::after{transform:translateY(2px) rotate(225deg)}
+  .ftr-sec>input:focus-visible~h2 label{outline:2px solid #fff;outline-offset:2px}
+  .ftr-sec ul{display:none;gap:0;padding-bottom:10px}
+  .ftr-sec>input:checked~ul{display:grid}
+  .ftr-sec li a{display:block;padding:9px 0}
+  .ftr-sec+div:not(.ftr-sec){border-top:1px solid #2b2f37;padding-top:12px}
+  .ftr-bottom{margin-top:12px;padding-top:10px}
+}
