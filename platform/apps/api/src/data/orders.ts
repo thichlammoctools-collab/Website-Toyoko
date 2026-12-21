@@ -5,7 +5,7 @@ import {
 import { ApiError, notFound } from '../lib/errors';
 import { outstandingFor, type Terms } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
-import { ensureRefundRequest } from './payments';
+import { ensureRefundRequest, PAID_SUM } from './payments';
 import { promotionsByIds, saleSql } from './promotions';
 import { deductStatements, restockStatements } from './stock';
 
@@ -381,7 +381,8 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
   if (to === 'delivered') { // COD: khách đã trả tiền mặt cho shipper
     stmts.push(
       db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ? WHERE order_id = ? AND provider = 'cod' AND status = 'pending'").bind(now, order.id),
-      db.prepare("UPDATE orders SET payment_status = 'paid', delivered_at = ? WHERE id = ? AND payment_method = 'cod'").bind(now, order.id),
+      // Đơn chuyển khoản mới thu một phần thì phần còn lại cũng được thu lúc giao
+      db.prepare(`UPDATE orders AS o SET payment_status = 'paid' WHERE o.id = ? AND o.payment_status = 'unpaid' AND (o.payment_method = 'cod' OR ${PAID_SUM} >= o.total)`).bind(order.id),
       db.prepare("UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL").bind(now, order.id),
     );
   }
@@ -405,7 +406,8 @@ export async function cancelOrderByCustomer(db: D1Database, code: string, phone:
   const o = await findOrder(db, code, phone);
   if (!o) throw notFound('Không tìm thấy đơn hàng');
   if (o.status !== 'pending_payment' && o.status !== 'pending_confirm') throw new ApiError(409, 'cannot_cancel', 'Đơn đã được xử lý, vui lòng gọi hotline để được hỗ trợ huỷ đơn');
-  if (o.payment_status !== 'unpaid') throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');
+  const got = await db.prepare("SELECT 1 AS x FROM payments WHERE order_id = ? AND status = 'succeeded'").bind(o.id).first();
+  if (o.payment_status !== 'unpaid' || got) throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');
   await transitionOrder(db, o, 'cancelled', { type: 'customer' }, 'Khách huỷ đơn');
 }
 

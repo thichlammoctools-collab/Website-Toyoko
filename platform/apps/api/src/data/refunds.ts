@@ -16,7 +16,7 @@ export async function searchRefundable(db: D1Database, q?: string): Promise<Refu
   const like = q ? `%${q.replace(/[%_]/g, '')}%` : '%';
   const { results } = await db.prepare(`SELECT * FROM (
       SELECT o.code, o.customer_name, o.customer_phone, o.total, o.created_at, ${REFUNDABLE} AS refundable
-      FROM orders o WHERE o.on_credit = 0 AND o.payment_status IN ('paid','partially_refunded') AND (o.code LIKE ?1 OR o.customer_phone LIKE ?1 OR o.customer_name LIKE ?1)
+      FROM orders o WHERE o.on_credit = 0 AND (o.code LIKE ?1 OR o.customer_phone LIKE ?1 OR o.customer_name LIKE ?1)
     ) WHERE refundable > 0 ORDER BY created_at DESC LIMIT 20`).bind(like).all<RefundableOrder>();
   return results;
 }

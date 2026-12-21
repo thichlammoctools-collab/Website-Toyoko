@@ -2,12 +2,13 @@ import type { OrderStatus } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 import { cancelGhnOrder, createGhnOrder, mapGhnStatus, resolveAddress, type GhnConfig } from '../lib/ghn';
 import { transitionOrder, type Actor } from './orders';
+import { PAID_SUM } from './payments';
 
 export type Carrier = 'store' | 'ghn';
-interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null }
+interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; on_credit: number; paid: number; total: number; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null }
 
 const load = async (db: D1Database, code: string) => {
-  const o = await db.prepare('SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, shipping_address, customer_note FROM orders WHERE code = ?').bind(code).first<OrderRow>();
+  const o = await db.prepare(`SELECT o.id, o.code, o.status, o.payment_method, o.payment_status, o.on_credit, ${PAID_SUM} AS paid, o.total, o.customer_name, o.customer_phone, o.shipping_address, o.customer_note FROM orders o WHERE o.code = ?`).bind(code).first<OrderRow>();
   if (!o) throw notFound('Không tìm thấy đơn hàng');
   return o;
 };
@@ -24,7 +25,8 @@ export async function createShipment(db: D1Database, ghn: GhnConfig | null, code
   const o = await load(db, code);
   if (o.status !== 'packing') throw new ApiError(409, 'bad_state', 'Chỉ giao cho hãng vận chuyển được khi đơn đang đóng gói');
   if (await db.prepare("SELECT 1 AS x FROM shipments WHERE order_id = ? AND status NOT IN ('cancelled')").bind(o.id).first()) throw new ApiError(409, 'shipment_exists', 'Đơn đã có vận đơn');
-  const cod = o.payment_method === 'cod' ? o.total : 0;
+  // Thu hộ đúng phần còn thiếu; đơn ghi công nợ thu sau nên không thu hộ
+  const cod = o.on_credit || o.payment_status !== 'unpaid' ? 0 : Math.max(0, o.total - o.paid);
   const weightG = Math.max(100, Math.min(input.weightG ?? 1000, 50000));
   let tracking = (input.trackingCode ?? '').trim() || null; let fee: number | null = null; let raw: unknown = null;
 

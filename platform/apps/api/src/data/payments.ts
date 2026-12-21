@@ -12,9 +12,24 @@ export async function refundableAmount(db: D1Database, orderId: string): Promise
   return r?.n ?? 0;
 }
 
-/** Tạo yêu cầu hoàn tiền cho phần tiền đã nhận mà chưa hoàn/chưa có yêu cầu. Trả về số tiền yêu cầu (0 nếu không cần). */
-export async function ensureRefundRequest(db: D1Database, orderId: string, reason: string, now = Date.now()): Promise<number> {
-  const amount = await refundableAmount(db, orderId);
+/** Tổng tiền đã nhận của đơn `o`. */
+export const PAID_SUM = "COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.id AND status = 'succeeded'), 0)";
+
+/**
+ * Cập nhật trạng thái thanh toán theo số tiền đã nhận, và khoản chờ thu bằng đúng phần còn thiếu.
+ * Phần còn thiếu luôn chờ ở dạng thu khi giao hàng (provider 'cod'), giao xong thì tính là đã thu.
+ */
+export const settleStatements = (db: D1Database, orderId: string, now: number): D1PreparedStatement[] => [
+  db.prepare(`UPDATE orders AS o SET updated_at = ?2, payment_status = CASE WHEN ${PAID_SUM} >= o.total THEN 'paid' ELSE 'unpaid' END WHERE o.id = ?1 AND o.payment_status IN ('unpaid','paid')`).bind(orderId, now),
+  db.prepare("DELETE FROM payments WHERE order_id = ? AND provider = 'cod' AND status = 'pending'").bind(orderId),
+  db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(orderId),
+  db.prepare(`INSERT INTO payments (id, order_id, provider, amount, status, created_at)
+    SELECT ?2, o.id, 'cod', o.total - ${PAID_SUM}, 'pending', ?3 FROM orders o WHERE o.id = ?1 AND o.status != 'cancelled' AND o.total > ${PAID_SUM}`).bind(orderId, crypto.randomUUID(), now),
+];
+
+/** Tạo yêu cầu hoàn tiền cho phần tiền đã nhận mà chưa hoàn/chưa có yêu cầu, chừa lại `keep`. Trả về số tiền yêu cầu (0 nếu không cần). */
+export async function ensureRefundRequest(db: D1Database, orderId: string, reason: string, now = Date.now(), keep = 0): Promise<number> {
+  const amount = (await refundableAmount(db, orderId)) - keep;
   if (amount <= 0) return 0;
   const pay = await db.prepare("SELECT id FROM payments WHERE order_id = ? AND status = 'succeeded' ORDER BY paid_at DESC LIMIT 1").bind(orderId).first<{ id: string }>();
   await db.prepare('INSERT INTO refund_requests (id, order_id, payment_id, amount, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -78,8 +93,14 @@ export async function handlePayosWebhook(db: D1Database, cfg: PayosConfig, body:
     db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ?, raw = ? WHERE id = ?").bind(now, JSON.stringify(body), pay.id),
     db.prepare("UPDATE orders SET payment_status = 'paid', updated_at = ? WHERE id = ?").bind(now, order.id),
   ]);
+  await db.batch(settleStatements(db, order.id, now)); // khách trả đủ qua PayOS thì không còn khoản chờ thu khi giao
   if (order.status === 'pending_payment') {
     try { await transitionOrder(db, order, 'pending_confirm', { type: 'webhook' }, 'Đã nhận thanh toán PayOS', now); return 'paid'; } catch (e) { console.error('payos transition failed', order.id, e); }
+  }
+  const cur = await db.prepare('SELECT status, total FROM orders WHERE id = ?').bind(order.id).first<{ status: OrderStatus; total: number }>();
+  if (cur && !['cancelled', 'returned', 'returning', 'pending_payment'].includes(cur.status)) {
+    // Nhân viên đã ghi nhận tiền trước đó rồi khách vẫn trả qua PayOS → chỉ hoàn phần trả dư
+    return (await ensureRefundRequest(db, order.id, 'Khách trả dư: đã ghi nhận tiền trước khi PayOS báo về', now, cur.total)) > 0 ? 'refund_requested' : 'paid';
   }
   // Đơn đã huỷ/quá hạn (hoặc vừa bị huỷ cùng lúc) mà tiền vẫn về → phải hoàn
   await ensureRefundRequest(db, order.id, 'Tiền về sau khi đơn đã huỷ hoặc quá hạn thanh toán', now);
