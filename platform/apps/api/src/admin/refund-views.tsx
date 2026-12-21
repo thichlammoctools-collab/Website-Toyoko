@@ -19,7 +19,7 @@ export function RefundPickPage({ staff, rows, q, err }: { staff: Staff; rows: Re
       {rows.map((r) => (
         <section class="ad-card">
           <p><strong>{r.code}</strong> · {r.customer_name} · {r.customer_phone}<br /><span class="muted">Đặt lúc {fmtTime(r.created_at)} · Tổng đơn {formatVnd(r.total)}</span><br />Còn hoàn được <strong>{formatVnd(r.refundable)}</strong></p>
-          <a class="btn primary" href={`/quan-tri/hoan-tien/tao?don=${r.code}`}>Chọn đơn này</a>
+          <p class="right"><a class="btn primary" href={`/quan-tri/hoan-tien/tao?don=${r.code}`}>Chọn đơn này</a></p>
         </section>
       ))}
     </AdminLayout>
@@ -45,7 +45,7 @@ export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; orde
             <label>Số tiền hoàn (đồng)<input name="amount" inputmode="numeric" autocomplete="off" value={v.amount} required /></label>
             <label>Lý do<input name="reason" value={v.reason} placeholder="Ví dụ: khách trả hàng, giao thiếu hàng" required minlength={3} maxlength={300} /></label>
             <label>Tài khoản nhận tiền của khách (không bắt buộc)<input name="account" value={v.account} placeholder="Ngân hàng, số tài khoản, tên" autocomplete="off" maxlength={150} /></label>
-            <button class="btn primary">Tạo yêu cầu</button>
+            <p class="right"><button class="btn primary">Tạo yêu cầu</button></p>
             <p class="muted">Tạo yêu cầu chưa chuyển tiền và không đổi trạng thái đơn hay tồn kho. Người có quyền duyệt sẽ chuyển tiền rồi bấm "Đã hoàn".</p>
           </form>
         ) : o.on_credit ? <p>Đơn này bán công nợ, chưa thu tiền theo đơn nên không tạo yêu cầu hoàn tiền được. Vui lòng điều chỉnh ở mục Công nợ.</p> : <p>Đơn này không còn khoản tiền nào để hoàn: chưa nhận tiền, đã hoàn hết, hoặc đang có yêu cầu chờ xử lý.</p>}

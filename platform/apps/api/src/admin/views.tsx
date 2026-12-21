@@ -34,7 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=8" />
+        <link rel="stylesheet" href="/assets/admin.css?v=9" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=2" defer></script>
       </head>
@@ -264,7 +264,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
             {['handed_over', 'shipping', 'delivered', 'completed', 'returning', 'returned', 'cancelled'].includes(status) && <span class="muted">Không còn thao tác thủ công ở trạng thái này.</span>}
           </div>
           {o.payment_status === 'paid' && <p class="muted">Huỷ đơn đã thanh toán sẽ tự tạo yêu cầu hoàn tiền.</p>}
-          {!o.on_credit && ['paid', 'partially_refunded'].includes(o.payment_status) && <p><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
+          {!o.on_credit && ['paid', 'partially_refunded'].includes(o.payment_status) && <p class="right"><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
         </section>
       )}
       {(shipments.length > 0 || (sw && ['confirmed', 'packing', 'handed_over', 'shipping', 'delivered', 'returning'].includes(status))) && (
@@ -316,13 +316,13 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
       {flash?.err && <p class="err" role="alert">{flash.err}</p>}
       <h1>Yêu cầu hoàn tiền chờ xử lý <small>({pending.length})</small></h1>
       <p class="muted">Chuyển tiền lại cho khách bằng ngân hàng của công ty, sau đó bấm "Đã hoàn" để ghi nhận. Mỗi yêu cầu chỉ ghi nhận một lần.</p>
-      {canRequestRefund(staff) && <p><a class="btn primary" href="/quan-tri/hoan-tien/tao">+ Tạo yêu cầu hoàn tiền</a></p>}
+      {canRequestRefund(staff) && <p class="right"><a class="btn primary" href="/quan-tri/hoan-tien/tao">+ Tạo yêu cầu hoàn tiền</a></p>}
       {pending.length === 0 && <p class="ad-card">Không có yêu cầu nào.</p>}
       {pending.map((r) => (
         <section class="ad-card">
           <p><OrderCode staff={staff} code={r.code} /> · {r.customer_name} · {r.customer_phone}<br />Cần hoàn <strong>{formatVnd(r.amount)}</strong> · {fmtTime(r.created_at)}<br /><span class="muted">{r.reason}</span></p>
           {canDo ? (
-            <form method="post" action={`/quan-tri/hoan-tien/${r.id}/hoan-xong`} class="inline">
+            <form method="post" action={`/quan-tri/hoan-tien/${r.id}/hoan-xong`} class="inline refund-done">
               <input type="hidden" name="_csrf" value={staff.csrf} />
               <select name="method"><option value="bank_transfer">Chuyển khoản</option><option value="cash">Tiền mặt</option><option value="payos">Qua PayOS</option></select>
               <input name="note" placeholder="Ghi chú (mã giao dịch hoàn…)" maxlength={300} />
@@ -330,7 +330,7 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
             </form>
           ) : <p class="muted">Bạn không có quyền duyệt hoàn tiền.</p>}
           {r.created_by && (
-            <div class="muted">Người tạo: {r.created_by_name}{(canDo || r.created_by === staff.id) && <> <form method="post" action={`/quan-tri/hoan-tien/${r.id}/huy`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm danger">Huỷ yêu cầu</button></form></>}</div>
+            <div class="right muted"><span class="grow">Người tạo: {r.created_by_name}</span>{(canDo || r.created_by === staff.id) && <form method="post" action={`/quan-tri/hoan-tien/${r.id}/huy`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm danger">Huỷ yêu cầu</button></form>}</div>
           )}
         </section>
       ))}
