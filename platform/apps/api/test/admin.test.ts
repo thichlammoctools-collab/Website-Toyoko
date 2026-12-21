@@ -159,6 +159,14 @@ describe('quản trị: nhân viên và phân quyền', () => {
     expect((await call('/quan-tri/phan-quyen/role_sales/xoa', form([['_csrf', csrf]]))).status).toBe(409); // còn nhân viên dùng
     expect((await call(`/quan-tri/phan-quyen/${role.id}/xoa`, form([['_csrf', csrf]]))).status).toBe(303);
   });
+  it('thêm nhân viên không mặc định vai trò chủ cửa hàng, xoá vai trò phải xác nhận', async () => {
+    const html = await (await call('/quan-tri/nhan-vien', { headers: { cookie } })).text();
+    expect(html).toContain('Chọn vai trò');
+    expect(html).toContain('(mọi quyền)');
+    const rolesHtml = await (await call('/quan-tri/phan-quyen', { headers: { cookie } })).text();
+    expect(rolesHtml).toContain('data-confirm');
+    expect((await call('/quan-tri/nhan-vien', form([['_csrf', csrf], ['name', 'Chưa Vai'], ['email', 'chuavai@toyoko.vn'], ['password', 'mat-khau-dai-123'], ['roleId', '']]))).status).toBe(422);
+  });
   it('tạo nhân viên: email trùng, mật khẩu yếu bị từ chối; tạo xong đăng nhập được', async () => {
     const mkStaff = (email: string, password: string) => call('/quan-tri/nhan-vien', form([['_csrf', csrf], ['name', 'Kho Một'], ['email', email], ['password', password], ['roleId', 'role_warehouse']]));
     expect((await mkStaff('kho@toyoko.vn', 'ngan')).status).toBe(422);

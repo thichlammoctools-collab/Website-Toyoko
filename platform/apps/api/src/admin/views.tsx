@@ -33,7 +33,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=7" />
         <script src="/assets/pwa.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=1" defer></script>
+        <script src="/assets/admin.js?v=2" defer></script>
       </head>
       <body>
         {staff ? (
@@ -354,7 +354,7 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
           <label>Họ tên<input name="name" required /></label>
           <label>Email đăng nhập<input name="email" type="email" required /></label>
           <label>Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
-          <label>Vai trò<select name="roleId">{roles.map((ro) => <option value={ro.id}>{ro.name}</option>)}</select></label>
+          <label>Vai trò<select name="roleId" required><option value="" selected>Chọn vai trò</option>{roles.map((ro) => <option value={ro.id}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}</select></label>
           <button class="btn primary">Tạo tài khoản</button>
         </form>
         <p class="muted">Mật khẩu do anh chị đặt và đưa trực tiếp cho nhân viên; đổi vai trò, khoá hoặc đặt lại mật khẩu đều buộc nhân viên đăng nhập lại.</p>
@@ -390,7 +390,7 @@ export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRo
               <button class="btn primary">Lưu vai trò</button>
             </form>
           )}
-          {!r.is_owner && <form method="post" action={`/quan-tri/phan-quyen/${r.id}/xoa`} class="inline">{csrf}<button class="btn sm danger">Xoá vai trò</button></form>}
+          {!r.is_owner && <form method="post" action={`/quan-tri/phan-quyen/${r.id}/xoa`} class="inline" data-confirm={`Xoá vai trò "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá vai trò</button></form>}
         </section>
       ))}
       <section class="ad-card">
@@ -444,7 +444,7 @@ export function CategoriesPage({ staff, rows, flash }: { staff: Staff; rows: Adm
                     <button class="btn sm primary">Lưu</button>
                   </form>
                 </details>
-                <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="inline" style="margin-top:6px">{csrf}<button class="btn sm danger">Xoá</button></form>
+                <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="inline" style="margin-top:6px" data-confirm={`Xoá danh mục "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá</button></form>
               </td>
             )}
           </tr>
@@ -519,12 +519,12 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
   );
 }
 
-export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff; p: AdminProduct; categories: AdminCategory[]; flash?: Flash }) {
+export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { staff: Staff; p: AdminProduct; categories: AdminCategory[]; flash?: Flash; siteOrigin?: string }) {
   const canEdit = can(staff, 'products.write');
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   return (
     <AdminLayout title={p.name} staff={staff} nav="products">
-      <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a> · <a href={`/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></p>
+      <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a> · <a href={`${siteOrigin ?? ''}/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></p>
       <FlashMsg f={flash} />
       <form method="post" action={`/quan-tri/san-pham/${p.id}`} class="ad-card">
         {csrf}
@@ -577,7 +577,7 @@ export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff;
             <div style="margin-top:12px">
               <p class="muted">Xoá phiên bản (chỉ xoá được khi chưa phát sinh đơn hàng, tồn kho hoặc bảo hành):</p>
               <div class="inline">{p.variants.map((v) => (
-                <form method="post" action={`/quan-tri/san-pham/${p.id}/phien-ban/${v.id}/xoa`} class="inline">{csrf}<button class="btn sm danger">Xoá {v.sku}</button></form>
+                <form method="post" action={`/quan-tri/san-pham/${p.id}/phien-ban/${v.id}/xoa`} class="inline" data-confirm={`Xoá phiên bản ${v.sku}? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá {v.sku}</button></form>
               ))}</div>
             </div>
           )}
@@ -595,7 +595,7 @@ export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff;
                 <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/alt`} class="inline">{csrf}<input name="alt" value={im.alt ?? ''} placeholder="Mô tả ảnh (alt SEO)" maxlength={200} /><button class="btn sm">Lưu alt</button></form>
                 <div class="inline">
                   {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline">{csrf}<button class="btn sm">Làm đại diện</button></form>}
-                  <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline">{csrf}<button class="btn sm">Xoá</button></form>
+                  <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline" data-confirm="Xoá ảnh này? Hành động này không hoàn tác được.">{csrf}<button class="btn sm">Xoá</button></form>
                 </div>
               </>
             )}
@@ -614,7 +614,7 @@ export function ProductEditPage({ staff, p, categories, flash }: { staff: Staff;
         <div class="ad-card">
           <h2>Xoá sản phẩm</h2>
           <p class="muted">Chỉ xoá được sản phẩm chưa có đơn hàng, tồn kho hoặc bảo hành. Nếu sản phẩm đã phát sinh dữ liệu, hãy đổi trạng thái sang Ẩn hoặc Ngừng kinh doanh.</p>
-          <form method="post" action={`/quan-tri/san-pham/${p.id}/xoa`}>{csrf}<button class="btn danger">Xoá sản phẩm</button></form>
+          <form method="post" action={`/quan-tri/san-pham/${p.id}/xoa`} data-confirm={`Xoá sản phẩm "${p.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá sản phẩm</button></form>
         </div>
       )}
     </AdminLayout>
@@ -752,7 +752,7 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { st
   );
 }
 
-export function NotifyPage({ staff, emails, rows, channels, flash }: { staff: Staff; emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; flash?: Flash }) {
+export function NotifyPage({ staff, emails, rows, channels, flash, envRecipient }: { staff: Staff; emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; flash?: Flash; envRecipient?: boolean }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const ST: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };
   return (
@@ -760,6 +760,7 @@ export function NotifyPage({ staff, emails, rows, channels, flash }: { staff: St
       <h1>Thông báo đơn hàng</h1>
       <FlashMsg f={flash} />
       <p>Email gửi cho khách: {channels.email ? 'đang bật' : 'chưa bật (chưa cấu hình Cloudflare Email Sending)'}. Telegram cho admin: {channels.telegram ? 'đang bật' : 'chưa bật'}.</p>
+      {emails.length === 0 && !envRecipient && <p class="alert" role="alert">Chưa có email nào nhận thông báo đơn mới. Đơn mới sẽ không được báo qua email cho tới khi anh chị thêm ít nhất một email ở ô bên dưới{channels.telegram ? ' (Telegram vẫn đang nhận thông báo)' : ''}.</p>}
       <section class="ad-card">
         <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
         <form method="post" action="/quan-tri/thong-bao" class="stack">{csrf}

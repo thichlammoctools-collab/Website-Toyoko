@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { activateWarranty } from '../src/data/admin-extra';
+import { activateWarranty, addMonthsVn } from '../src/data/admin-extra';
 
 const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
@@ -43,6 +43,12 @@ describe('bảo hành điện tử', () => {
     expect(html).toContain(r.code);
     expect(html).toContain('SN-0001');
   });
+  it('hạn bảo hành cộng tháng lịch theo giờ Việt Nam, không trôi giờ', () => {
+    // 21/12/2026 10:30 giờ VN = 03:30 UTC; cộng 12 tháng phải ra đúng 21/12/2027 10:30 giờ VN.
+    expect(addMonthsVn(Date.UTC(2026, 11, 21, 3, 30), 12)).toBe(Date.UTC(2027, 11, 21, 3, 30));
+    // 31/01 cộng 1 tháng kẹp về cuối tháng 2, giữ nguyên giờ.
+    expect(addMonthsVn(Date.UTC(2027, 0, 31, 3, 30), 1)).toBe(Date.UTC(2027, 1, 28, 3, 30));
+  });
   it('từ chối serial trùng, sản phẩm không bảo hành, SKU lạ, số điện thoại sai', async () => {
     await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-0001', sku: 'D1', phone: '0938895934' })).rejects.toMatchObject({ code: 'serial_taken' });
     await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-0002', sku: 'D2', phone: '0938895934' })).rejects.toMatchObject({ code: 'no_warranty' });
@@ -66,10 +72,13 @@ describe('nhật ký thao tác', () => {
 
 describe('cài đặt thông báo', () => {
   it('chỉ chủ lưu được email nhận; email sai bị từ chối', async () => {
+    const before = await (await call('/quan-tri/thong-bao', { headers: { cookie: ownerCk } })).text();
+    expect(before).toContain('Chưa có email nào nhận thông báo đơn mới');
     expect((await post('/quan-tri/thong-bao', salesCk, { emails: 'a@x.vn' })).status).toBe(403);
     expect((await post('/quan-tri/thong-bao', ownerCk, { emails: 'sai' })).status).toBe(422);
     expect((await post('/quan-tri/thong-bao', ownerCk, { emails: 'a@x.vn, b@x.vn' })).status).toBe(303);
     const html = await (await call('/quan-tri/thong-bao', { headers: { cookie: ownerCk } })).text();
     expect(html).toContain('a@x.vn, b@x.vn');
+    expect(html).not.toContain('Chưa có email nào nhận thông báo đơn mới');
   });
 });
