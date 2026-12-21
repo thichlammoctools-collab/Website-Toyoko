@@ -8,7 +8,7 @@ beforeAll(async () => {
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO categories (id, slug, name, description, meta_title, meta_description, created_at, updated_at) VALUES ('cw','may-mai','Máy mài','Máy mài góc Toyoko chính hãng','Máy mài Toyoko giá tốt','Tổng hợp máy mài góc Toyoko chính hãng, bảo hành điện tử.',?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pw','may-mai-t100','Máy mài góc T100 <b>','cw',12,?,?)").bind(now, now),
-    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, barcode, price_retail, is_default, created_at, updated_at) VALUES ('vw','pw','T100','8930000000012',890000,1,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, barcode, price_retail, is_default, allow_backorder, created_at, updated_at) VALUES ('vw','pw','T100','8930000000012',890000,1,0,?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO product_specs (id, product_id, name, value) VALUES ('sw','pw','Công suất','850W')"),
     env.DB.prepare("INSERT OR IGNORE INTO product_images (id, product_id, r2_key, alt, sort_order) VALUES ('imw1','pw','products/t100.webp','Máy mài T100 mặt trước',0)"),
     env.DB.prepare("INSERT OR IGNORE INTO warehouses (id, code, name, is_default, created_at) VALUES ('ww','KHO-WEB','Kho web',0,?)").bind(now),
