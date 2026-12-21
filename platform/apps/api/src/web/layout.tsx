@@ -69,7 +69,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=9" />
+        <link rel="stylesheet" href="/assets/app.css?v=10" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -121,6 +121,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
               <ul>
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
+                <li><a href="/dai-ly">Đăng ký đại lý</a></li>
+                <li><a href="/lien-he">Liên hệ</a></li>
                 <li><a href="/chinh-sach/doi-tra">Chính sách đổi trả</a></li>
                 <li><a href="/chinh-sach/van-chuyen">Chính sách vận chuyển</a></li>
               </ul>

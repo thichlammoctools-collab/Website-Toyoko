@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx';
+import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
@@ -774,7 +775,7 @@ export function NotifyPage({ staff, emails, rows, channels, flash, envRecipient 
       <h1>Thông báo đơn hàng</h1>
       <FlashMsg f={flash} />
       <p>Email gửi cho khách: {channels.email ? 'đang bật' : 'chưa bật (chưa cấu hình Cloudflare Email Sending)'}. Telegram cho admin: {channels.telegram ? 'đang bật' : 'chưa bật'}.</p>
-      {emails.length === 0 && !envRecipient && <p class="alert" role="alert">Chưa có email nào nhận thông báo đơn mới. Đơn mới sẽ không được báo qua email cho tới khi anh chị thêm ít nhất một email ở ô bên dưới{channels.telegram ? ' (Telegram vẫn đang nhận thông báo)' : ''}.</p>}
+      {emails.length === 0 && !envRecipient && <p class="alert" role="alert">Chưa cài email nhận thông báo đơn mới. Hệ thống đang gửi về địa chỉ mặc định {DEFAULT_ADMIN_EMAIL} cho tới khi anh chị thêm email ở ô bên dưới.</p>}
       <section class="ad-card">
         <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
         <form method="post" action="/quan-tri/thong-bao" class="stack">{csrf}
