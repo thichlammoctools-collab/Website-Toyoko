@@ -1,4 +1,5 @@
 import { ApiError, notFound } from '../lib/errors';
+import { readImageFile, toWebp } from './admin-catalog';
 
 const PAGE = 30;
 const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
@@ -17,7 +18,7 @@ export async function listAudit(db: D1Database, f: { q?: string; page: number })
 }
 
 // ───────────── Bảo hành điện tử ─────────────
-export interface WarrantyRow { id: string; code: string; serial: string; phone: string; source: string; activated_at: number; expires_at: number; product_name: string; sku: string; dealer_name: string | null }
+export interface WarrantyRow { id: string; code: string; serial: string; phone: string; source: string; activated_at: number; expires_at: number; product_name: string; sku: string; dealer_name: string | null; images: string | null }
 /** Tên hiển thị của đại lý: ưu tiên tên công ty, rồi tên người liên hệ, cuối cùng là email. */
 const DEALER_NAME = "COALESCE(NULLIF(a.company_name, ''), NULLIF(a.name, ''), a.email)";
 export interface DealerOption { id: string; name: string }
@@ -25,11 +26,26 @@ export interface DealerOption { id: string; name: string }
 export async function listDealerOptions(db: D1Database): Promise<DealerOption[]> {
   return (await db.prepare(`SELECT a.id, ${DEALER_NAME} AS name FROM customer_accounts a WHERE a.type = 'dealer' ORDER BY name COLLATE NOCASE`).all<DealerOption>()).results;
 }
+export interface SkuOption { sku: string; name: string }
+/** Mã SKU gợi ý khi kích hoạt: chỉ sản phẩm có bảo hành. */
+export async function listWarrantySkus(db: D1Database): Promise<SkuOption[]> {
+  return (await db.prepare('SELECT v.sku, p.name FROM product_variants v JOIN products p ON p.id = v.product_id WHERE p.warranty_months > 0 ORDER BY v.sku').all<SkuOption>()).results;
+}
+/** Danh sách khoá ảnh lưu trong cột warranties.images. */
+export const imageKeys = (json: string | null): string[] => (json ? (JSON.parse(json) as string[]) : []);
+/** Lấy một ảnh của phiếu bảo hành; ảnh có thể chứa thông tin khách nên chỉ gọi sau khi đã kiểm tra quyền. */
+export async function getWarrantyImage(db: D1Database, bucket: R2Bucket, id: string, index: number): Promise<R2ObjectBody> {
+  const w = await db.prepare('SELECT images FROM warranties WHERE id = ?').bind(id).first<{ images: string | null }>();
+  const key = imageKeys(w?.images ?? null)[index];
+  const obj = key ? await bucket.get(key) : null;
+  if (!obj) throw notFound('Không tìm thấy ảnh');
+  return obj;
+}
 export async function listWarranties(db: D1Database, f: { q?: string; page: number }) {
   const like = likeOf(f.q);
   const where = like ? 'WHERE w.code LIKE ?1 OR w.serial LIKE ?1 OR w.phone LIKE ?1 OR a.company_name LIKE ?1 OR a.name LIKE ?1' : '';
   const total = (await (like ? db.prepare(`SELECT COUNT(*) AS n FROM warranties w LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where}`).bind(like) : db.prepare('SELECT COUNT(*) AS n FROM warranties w')).first<{ n: number }>())!.n;
-  const st = db.prepare(`SELECT w.id, w.code, w.serial, w.phone, w.source, w.activated_at, w.expires_at, p.name AS product_name, v.sku, ${DEALER_NAME} AS dealer_name FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where} ORDER BY w.created_at DESC LIMIT 30 OFFSET ${like ? '?2' : '?1'}`);
+  const st = db.prepare(`SELECT w.id, w.code, w.serial, w.phone, w.source, w.activated_at, w.expires_at, p.name AS product_name, v.sku, ${DEALER_NAME} AS dealer_name, w.images FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where} ORDER BY w.created_at DESC LIMIT 30 OFFSET ${like ? '?2' : '?1'}`);
   const { results } = await (like ? st.bind(like, (f.page - 1) * PAGE) : st.bind((f.page - 1) * PAGE)).all<WarrantyRow>();
   return { rows: results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
@@ -45,7 +61,10 @@ export function addMonthsVn(now: number, months: number): number {
   target.setUTCDate(Math.min(day, lastDay));
   return target.getTime() - VN_OFFSET;
 }
-export async function activateWarranty(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now()) {
+/** Ảnh khi mua nằm ở hai ô image1, image2 nên mỗi phiếu tối đa 2 ảnh; ô để trống thì bỏ qua. */
+const WARRANTY_IMAGE_FIELDS = ['image1', 'image2'];
+const WARRANTY_IMAGE_SIDE = 1280;
+export async function activateWarranty(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now(), media?: { bucket: R2Bucket; images?: ImagesBinding }) {
   const serial = String(f.serial ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9._\/-]{4,40}$/.test(serial)) throw new ApiError(422, 'bad_serial', 'Số serial gồm 4 đến 40 ký tự chữ, số');
   const phone = String(f.phone ?? '').replace(/[\s.]/g, '');
@@ -59,17 +78,26 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
   const dealerId = source === 'dealer' ? String(f.dealer_id ?? '').trim() : null;
   if (dealerId === '') throw new ApiError(422, 'need_dealer', 'Chọn đại lý đã bán sản phẩm');
   if (dealerId && !(await db.prepare("SELECT 1 AS x FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(dealerId).first())) throw new ApiError(422, 'bad_dealer', 'Không tìm thấy đại lý này');
+  const files = media ? WARRANTY_IMAGE_FIELDS.map((k) => f[k]).filter((x) => x instanceof File && x.size > 0) : [];
+  const photos = await Promise.all(files.map(readImageFile));
   const id = crypto.randomUUID();
   const code = 'BH' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
   const expires = addMonthsVn(now, v.warranty_months);
+  const keys: string[] = [];
   try {
+    for (const p of photos) {
+      const out = await toWebp(media!.images, p.bytes, p.kind, WARRANTY_IMAGE_SIDE);
+      const key = `warranty/${crypto.randomUUID()}.${out.ext}`;
+      await media!.bucket.put(key, out.bytes, { httpMetadata: { contentType: out.type } });
+      keys.push(key);
+    }
     await db.batch([
       db.prepare("INSERT INTO serials (serial, variant_id, status, sold_at) VALUES (?, ?, 'sold', ?) ON CONFLICT(serial) DO UPDATE SET status = 'sold', sold_at = excluded.sold_at"
       ).bind(serial, v.id, now),
-      db.prepare('INSERT INTO warranties (id, code, serial, variant_id, phone, source, dealer_id, activated_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, code, serial, v.id, phone, source, dealerId, now, expires, now),
-      db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), actor, 'warranty.activate', 'warranty', id, JSON.stringify({ code, serial, sku, phone, source, dealer_id: dealerId, expires }), now),
+      db.prepare('INSERT INTO warranties (id, code, serial, variant_id, phone, source, dealer_id, images, activated_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, code, serial, v.id, phone, source, dealerId, keys.length ? JSON.stringify(keys) : null, now, expires, now),
+      db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), actor, 'warranty.activate', 'warranty', id, JSON.stringify({ code, serial, sku, phone, source, dealer_id: dealerId, images: keys, expires }), now),
     ]);
-  } catch (e) { if (String(e).includes('UNIQUE')) throw new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành'); throw e; }
+  } catch (e) { if (keys.length) await media!.bucket.delete(keys); if (String(e).includes('UNIQUE')) throw new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành'); throw e; }
   return { code, expires };
 }
 export { notFound };
@@ -101,10 +129,10 @@ export async function submitClaim(db: D1Database, serialRaw: unknown, phoneRaw: 
 }
 
 // ───────────── Xử lý yêu cầu (nhân viên) ─────────────
-export interface ClaimRow { id: string; description: string; status: string; resolution: string | null; created_at: number; updated_at: number; code: string; serial: string; phone: string; product_name: string; sku: string }
+export interface ClaimRow { id: string; description: string; status: string; resolution: string | null; created_at: number; updated_at: number; code: string; serial: string; phone: string; product_name: string; sku: string; warranty_id: string; images: string | null }
 export async function listClaims(db: D1Database, status?: string) {
   const ok = ['received', 'repairing', 'done', 'rejected'].includes(String(status));
-  const st = db.prepare(`SELECT c.id, c.description, c.status, c.resolution, c.created_at, c.updated_at, w.code, w.serial, w.phone, p.name AS product_name, v.sku
+  const st = db.prepare(`SELECT c.id, c.description, c.status, c.resolution, c.created_at, c.updated_at, w.code, w.serial, w.phone, p.name AS product_name, v.sku, w.id AS warranty_id, w.images
     FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id
     ${ok ? 'WHERE c.status = ?' : ''} ORDER BY CASE c.status WHEN 'received' THEN 0 WHEN 'repairing' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 100`);
   return (await (ok ? st.bind(status) : st).all<ClaimRow>()).results;

@@ -94,6 +94,42 @@ describe('bảo hành mua qua đại lý', () => {
   });
 });
 
+describe('ảnh khi mua của phiếu bảo hành', () => {
+  const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3])], 'a.png', { type: 'image/png' });
+  const media = { bucket: env.MEDIA };
+  const row = (serial: string) => env.DB.prepare('SELECT id, images FROM warranties WHERE serial = ?').bind(serial).first<{ id: string; images: string | null }>();
+  const stored = async () => (await env.MEDIA.list({ prefix: 'warranty/' })).objects.length;
+  it('lưu tối đa 2 ảnh, chỉ nhân viên có quyền xem được, không lộ qua /media', async () => {
+    await activateWarranty(env.DB, 'x1', { serial: 'SN-IMG-1', sku: 'D1', phone: '0912345678', image1: png(), image2: png(), image3: png() }, now, media);
+    const w = (await row('SN-IMG-1'))!;
+    const keys = JSON.parse(w.images!) as string[];
+    expect(keys).toHaveLength(2);
+    const res = await call(`/quan-tri/bao-hanh/${w.id}/anh/0`, { headers: { cookie: salesCk } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await res.arrayBuffer();
+    expect((await call(`/quan-tri/bao-hanh/${w.id}/anh/0`)).status).toBe(302);
+    expect((await call(`/media/${keys[0]}`)).status).toBe(404);
+    expect(await (await call('/quan-tri/bao-hanh?q=SN-IMG-1', { headers: { cookie: salesCk } })).text()).toContain(`/quan-tri/bao-hanh/${w.id}/anh/1`);
+  });
+  it('gửi qua form nhiều phần: ô ảnh trống thì bỏ qua', async () => {
+    const html = await (await call('/quan-tri/bao-hanh', { headers: { cookie: salesCk } })).text();
+    expect(html).toContain('<option value="D1">Máy khoan D1</option>');
+    expect(html).not.toContain('<option value="D2">');
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ _csrf: /name="_csrf" value="([^"]+)"/.exec(html)![1]!, serial: 'SN-IMG-2', sku: 'D1', phone: '0912345678', source: 'store' })) fd.set(k, v);
+    fd.set('image1', png()); fd.set('image2', new File([], ''));
+    expect((await call('/quan-tri/bao-hanh', { method: 'POST', headers: { cookie: salesCk, origin: 'https://shop.test' }, body: fd })).status).toBe(303);
+    expect(JSON.parse((await row('SN-IMG-2'))!.images!)).toHaveLength(1);
+  });
+  it('file không phải ảnh thì từ chối, không tạo phiếu và không để lại ảnh thừa', async () => {
+    const before = await stored();
+    await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-IMG-3', sku: 'D1', phone: '0912345678', image1: png(), image2: new File(['<script>'], 'x.png') }, now, media)).rejects.toMatchObject({ code: 'bad_type' });
+    expect(await row('SN-IMG-3')).toBeNull();
+    expect(await stored()).toBe(before);
+  });
+});
+
 describe('nhật ký thao tác', () => {
   it('chỉ chủ xem được và có ghi việc kích hoạt bảo hành', async () => {
     expect((await call('/quan-tri/nhat-ky', { headers: { cookie: salesCk } })).status).toBe(403);
