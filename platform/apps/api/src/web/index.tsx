@@ -7,7 +7,8 @@ import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
 import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
-import { legacyImage, mediaUrl } from './format';
+import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
+import { raw } from 'hono/html';
 import { buildProductDescription, buildProductTitle, cleanText, itemListJsonLd, productJsonLd, truncateSeo, websiteJsonLd, xmlEsc } from './seo';
 
 const HTML_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
@@ -178,8 +179,25 @@ web.get('/tai-khoan', (c) => render(c, { title: 'Tài khoản | Toyoko Quang Ph�
 web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
 web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
 
+web.get('/lien-he', async (c) => {
+  const site = await getSite(c.env.DB);
+  const phone = site.footer?.phone || DEFAULT_PHONE;
+  return render(c, { title: 'Liên hệ | Toyoko Quang Phú', canonical: '/lien-he', description: 'Liên hệ Toyoko Quang Phú: hotline, Zalo, email, địa chỉ trụ sở và kho, giờ làm việc.' },
+    <SimplePage title="Liên hệ">
+      <p class="muted">Cần tư vấn sản phẩm, đặt hàng hoặc hỗ trợ bảo hành, anh chị liên hệ Toyoko Quang Phú theo thông tin dưới đây.</p>
+      <ul class="contact">
+        <li>Hotline: <a href={telHref(phone)}>{phone}</a></li>
+        <li>Zalo: <a href={zaloHref(phone)} target="_blank" rel="noopener">Nhắn Zalo {phone}</a></li>
+        {site.footer?.email && <li>Email: <a href={`mailto:${site.footer.email}`}>{site.footer.email}</a></li>}
+        {site.footer?.address && <li>Địa chỉ: {raw(site.footer.address)}</li>}
+        {site.footer?.hours && <li>Giờ làm việc: {site.footer.hours}</li>}
+      </ul>
+      <p><a href="/tra-cuu-don">Tra cứu đơn hàng</a> · <a href="/bao-hanh">Bảo hành điện tử</a></p>
+    </SimplePage>);
+});
+
 const COMING: Record<string, string> = {
-  '/tin-tuc': 'Tin tức', '/lien-he': 'Liên hệ', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
+  '/tin-tuc': 'Tin tức', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
 };
 for (const [path, title] of Object.entries(COMING)) {
   web.get(path, (c) => render(c, { title: `${title} | Toyoko Quang Phú`, canonical: path, noindex: true },
@@ -214,6 +232,7 @@ web.get('/sitemap.xml', async (c) => {
     { loc: '/', lastmod: latestMod },
     { loc: '/san-pham', lastmod: latestMod },
     { loc: '/bao-hanh' },
+    { loc: '/lien-he' },
     ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
     ...prods.map((p) => ({
       loc: `/san-pham/${p.slug}`,
