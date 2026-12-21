@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { receiveStock, setStock, createCoupon } from '../src/data/admin-catalog';
+import { listStock, receiveStock, setStock, createCoupon } from '../src/data/admin-catalog';
 
 const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
@@ -61,6 +61,28 @@ describe('quản trị: tồn kho', () => {
     expect(await onHand('vc1')).toBe(15);
     const bad = await post('/quan-tri/ton-kho/vc1/nhap', wareCk, { qty: 'abc' });
     expect(bad.status).toBe(422);
+    // Ô trống không được hiểu là 0 rồi xoá sạch tồn.
+    expect((await post('/quan-tri/ton-kho/vc1/kiem-ke', wareCk, { qty: '' })).status).toBe(422);
+    expect(await onHand('vc1')).toBe(15);
+  });
+  it('lọc theo tình trạng, số đếm trên từng mục và quay lại đúng bộ lọc sau khi lưu', async () => {
+    const v = (id: string, sku: string) => env.DB.prepare('INSERT INTO product_variants (id, product_id, sku, price_retail, created_at, updated_at) VALUES (?, ?, ?, 1000, ?, ?)').bind(id, 'pc1', sku, now, now);
+    await env.DB.batch([env.DB.prepare("UPDATE products SET status = 'active' WHERE id = 'pc1'"), v('vlow', 'KHO-LOW'), v('vout', 'KHO-OUT'), v('vnone', 'KHO-NONE')]);
+    await setStock(env.DB, 'w1', 'vlow', 3);
+    await setStock(env.DB, 'w1', 'vout', 0);
+    const list = async (loc?: 'can-nhap' | 'du-hang' | 'chua-theo-doi') => { const r = await listStock(env.DB, { q: 'KHO-', page: 1, loc }); return { skus: r.rows.map((x) => x.sku), total: r.total, counts: r.counts }; };
+    expect((await list()).counts).toEqual({ all: 3, 'can-nhap': 2, 'du-hang': 0, 'chua-theo-doi': 1 });
+    expect(await list('can-nhap')).toMatchObject({ skus: ['KHO-OUT', 'KHO-LOW'], total: 2 }); // ít nhất lên trước
+    expect((await list('chua-theo-doi')).skus).toEqual(['KHO-NONE']);
+
+    const r = await post('/quan-tri/ton-kho/vout/nhap?loc=can-nhap&q=KHO-', wareCk, { qty: '9' });
+    const to = new URL(r.headers.get('location')!, 'https://shop.test');
+    expect([to.pathname, to.searchParams.get('loc'), to.searchParams.get('q'), to.hash]).toEqual(['/quan-tri/ton-kho', 'can-nhap', 'KHO-', '#v-vout']);
+    expect(to.searchParams.get('ok')).toContain('tồn hiện tại 9');
+    const d = await post('/quan-tri/ton-kho/vout/kiem-ke?ve=chi-tiet', wareCk, { qty: '8' });
+    expect(d.headers.get('location')).toMatch(/^\/quan-tri\/ton-kho\/vout\?ok=/);
+    // Trang vượt quá số trang (danh sách vừa ngắn lại) thì lùi về trang cuối.
+    expect(await (await call('/quan-tri/ton-kho?q=KHO-&page=9', { headers: { cookie: wareCk } })).text()).toContain('KHO-NONE');
   });
 });
 

@@ -338,18 +338,34 @@ export async function deleteProduct(db: D1Database, bucket: R2Bucket, actor: str
 }
 
 // ───────────── Tồn kho ─────────────
-export interface StockRow { variant_id: string; sku: string; name: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
+export interface StockRow { variant_id: string; sku: string; name: string; variant_name: string | null; image_key: string | null; status: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
 
-export async function listStock(db: D1Database, f: { q?: string; page: number }) {
+/** Có thể bán từ mức này trở xuống thì coi là cần nhập thêm (khớp số "Sắp hết hàng" ở Tổng quan). */
+export const LOW_STOCK = 3;
+export const STOCK_FILTERS = ['can-nhap', 'du-hang', 'chua-theo-doi'] as const;
+export type StockFilter = (typeof STOCK_FILTERS)[number];
+const STOCK_COND: Record<StockFilter, string> = {
+  'can-nhap': `(i.on_hand - i.reserved <= ${LOW_STOCK} AND p.status = 'active')`,
+  'du-hang': `(i.on_hand - i.reserved > ${LOW_STOCK})`,
+  'chua-theo-doi': '(i.on_hand IS NULL)',
+};
+const STOCK_COLS = `v.id AS variant_id, v.sku, p.name, p.status, v.name AS variant_name, i.on_hand, i.reserved, v.allow_backorder,
+  (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key`;
+const STOCK_FROM = 'FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id AND i.warehouse_id = ?1';
+
+export async function listStock(db: D1Database, f: { q?: string; page: number; loc?: StockFilter }) {
   const like = likeOf(f.q);
-  const where = like ? 'WHERE p.name LIKE ?1 OR v.sku LIKE ?1' : '';
-  const args = like ? [like] : [];
+  const search = like ? '(p.name LIKE ?2 OR v.sku LIKE ?2)' : '1';
   const wh = await defaultWarehouse(db);
-  const [rows, total] = await Promise.all([
-    db.prepare(`SELECT v.id AS variant_id, v.sku, p.name, i.on_hand, i.reserved, v.allow_backorder FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id AND i.warehouse_id = '${wh?.id ?? ''}' ${where} ORDER BY p.name, v.sku LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<StockRow>(),
-    db.prepare(`SELECT COUNT(*) AS n FROM product_variants v JOIN products p ON p.id = v.product_id ${where}`).bind(...args).first<{ n: number }>(),
+  const args = [wh?.id ?? '', ...(like ? [like] : [])];
+  const order = f.loc === 'can-nhap' ? 'i.on_hand - i.reserved, p.name, v.sku' : 'p.name, v.sku';
+  const [rows, n] = await Promise.all([
+    db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE ${search} AND ${f.loc ? STOCK_COND[f.loc] : '1'} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<StockRow>(),
+    db.prepare(`SELECT COUNT(*) AS "all", ${STOCK_FILTERS.map((k) => `COALESCE(SUM(${STOCK_COND[k]}), 0) AS "${k}"`).join(', ')} ${STOCK_FROM} WHERE ${search}`).bind(...args).first<Record<StockFilter | 'all', number>>(),
   ]);
-  return { rows: rows.results, warehouse: wh, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+  const counts = n!;
+  const total = counts[f.loc ?? 'all'];
+  return { rows: rows.results, warehouse: wh, counts, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
 export async function defaultWarehouse(db: D1Database) {
@@ -392,11 +408,13 @@ export async function setStock(db: D1Database, staffId: string, variantId: strin
   await mv(db, variantId, wh.id, delta, 'stocktake', staffId, now).run();
 }
 
+export interface StockMove { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null; order_code: string | null }
 export async function stockHistory(db: D1Database, variantId: string) {
-  const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<{ delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null }>();
-  const v = await db.prepare('SELECT v.sku, p.name FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?').bind(variantId).first<{ sku: string; name: string }>();
-  if (!v) throw notFound('Không tìm thấy sản phẩm');
-  return { variant: v, rows: results };
+  const wh = await defaultWarehouse(db);
+  const stock = await db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE v.id = ?2`).bind(wh?.id ?? '', variantId).first<StockRow>();
+  if (!stock) throw notFound('Không tìm thấy sản phẩm');
+  const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name, o.code AS order_code FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id LEFT JOIN orders o ON m.ref_type = 'order' AND o.id = m.ref_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<StockMove>();
+  return { stock, rows: results };
 }
 
 // ───────────── Mã giảm giá ─────────────

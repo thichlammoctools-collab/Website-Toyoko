@@ -17,13 +17,14 @@ import { completeRefund } from '../data/payments';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
+import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, STOCK_FILTERS, stockHistory, type StockFilter, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { StockHistoryPage, StockPage, stockQuery } from './stock-views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -240,20 +241,40 @@ imgRoute('/san-pham/:id/anh/:img/alt', 'Đã lưu mô tả ảnh', (c, f) => upd
 imgRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 imgRoute('/san-pham/:id/anh/:img/dau', 'Đã đặt làm ảnh đại diện', (c) => makeFirstImage(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 
-const stockPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
-  const q = qOf(c); const page = pageNo(c);
-  return c.html(<StockPage staff={c.get('staff')} {...(await listStock(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+const stockView = (c: Context<AppEnv>) => {
+  const loc = c.req.query('loc') as StockFilter;
+  return { q: qOf(c), page: pageNo(c), loc: STOCK_FILTERS.includes(loc) ? loc : undefined };
 };
+const stockPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const v = stockView(c);
+  let r = await listStock(c.env.DB, v);
+  // Vừa nhập xong mã cuối của trang cuối thì danh sách lọc ngắn lại: lùi về trang còn dữ liệu.
+  if (v.page > r.pages) { v.page = r.pages; r = await listStock(c.env.DB, v); }
+  return c.html(<StockPage staff={c.get('staff')} {...r} view={v} flash={flash} />, status);
+};
+const stockHistoryPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<StockHistoryPage staff={c.get('staff')} h={await stockHistory(c.env.DB, c.req.param('id')!)} flash={flash} />, status);
 admin.get('/ton-kho', requireStaff('inventory.read'), (c) => stockPage(c, flashOf(c)));
-admin.get('/ton-kho/:id', requireStaff('inventory.read'), async (c) => c.html(<StockHistoryPage staff={c.get('staff')} h={await stockHistory(c.env.DB, c.req.param('id')!)} />));
-const stockAct = (path: string, ok: string, fn: (c: Context<AppEnv>, qty: number) => Promise<void>) =>
+admin.get('/ton-kho/:id', requireStaff('inventory.read'), (c) => stockHistoryPage(c, flashOf(c)));
+/** Gửi từ trang chi tiết (?ve=chi-tiet) thì quay lại đó; gửi từ danh sách thì giữ nguyên bộ lọc và vị trí dòng. */
+const stockAct = (path: string, ok: (qty: number) => string, fn: (c: Context<AppEnv>, qty: number) => Promise<void>) =>
   admin.post(path, requireStaff('inventory.write'), async (c) => {
-    const qty = Number(String((await c.req.parseBody()).qty ?? '').trim());
-    try { await fn(c, qty); return c.redirect(`/quan-tri/ton-kho?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return stockPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+    const id = c.req.param('id')!;
+    const detail = c.req.query('ve') === 'chi-tiet';
+    const raw = String((await c.req.parseBody()).qty ?? '').trim();
+    const qty = raw === '' ? NaN : Number(raw);
+    try {
+      await fn(c, qty);
+      const { stock } = await stockHistory(c.env.DB, id);
+      const msg = `${stock.sku}: ${ok(qty)}, tồn hiện tại ${stock.on_hand}`;
+      return c.redirect(detail ? `/quan-tri/ton-kho/${id}?ok=${encodeURIComponent(msg)}` : `/quan-tri/ton-kho${stockQuery({ ...stockView(c), ok: msg })}#v-${id}`, 303);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status === 404) throw e;
+      return (detail ? stockHistoryPage : stockPage)(c, { err: e.message }, e.status === 409 ? 409 : 422);
+    }
   });
-stockAct('/ton-kho/:id/nhap', 'Đã nhập kho', (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
-stockAct('/ton-kho/:id/kiem-ke', 'Đã cập nhật tồn kho theo số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
+stockAct('/ton-kho/:id/nhap', (n) => `đã nhập thêm ${n}`, (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
+stockAct('/ton-kho/:id/kiem-ke', () => 'đã lưu số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 
 const couponsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
   c.html(<CouponsPage staff={c.get('staff')} rows={await listCoupons(c.env.DB)} flash={flash} />, status);
