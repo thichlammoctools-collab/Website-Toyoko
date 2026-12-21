@@ -1,6 +1,7 @@
 import { raw } from 'hono/html';
 import type { Category, ProductCard, ProductDetail, SiteConfig } from '../data/catalog';
 import { Breadcrumbs, Grid, Pagination } from './components';
+import { PromoNote } from './promo';
 import { legacyImage, mediaUrl, telHref, vnd, zaloHref, DEFAULT_PHONE } from './format';
 
 export function HomePage({ site, categories, covers, newest, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; total: number }) {
@@ -132,6 +133,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
             {v?.price_compare && v.price_compare > v.price_retail && <s>{vnd(v.price_compare)}</s>}
             {v && <span class="unit">/ {v.unit}</span>}
           </div>
+          {v?.promotion && <PromoNote p={v.promotion} />}
           {p.variants.length > 1 && (
             <div class="pd-variants" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
               {p.variants.map((vr) => (

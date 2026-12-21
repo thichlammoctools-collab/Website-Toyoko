@@ -125,6 +125,65 @@ describe('quản trị: hoàn tiền và phân quyền', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM refunds WHERE note = ?').bind('GD 123').first()).toEqual({ n: 1 });
     expect(await env.DB.prepare("SELECT payment_status FROM orders WHERE id = (SELECT order_id FROM refund_requests WHERE id = ?)").bind(id).first()).toEqual({ payment_status: 'refunded' });
   });
+  it('tạo yêu cầu hoàn một phần: chặn quá số tiền, bấm hai lần chỉ tạo một, huỷ được khi tạo nhầm', async () => {
+    const o = await mk(6, 'bank_transfer');
+    const sc = await csrfOf(salesCookie);
+    const form = (extra: Record<string, string> = {}) => ({ _csrf: sc, requestId: crypto.randomUUID(), code: o.code, amount: '200.000', reason: 'Giao thiếu phụ kiện', ...extra });
+    const send = (f: Record<string, string>, ck = salesCookie) => post('/quan-tri/hoan-tien/tao', ck, f);
+    const requests = async () => (await env.DB.prepare('SELECT id, amount, status, reason FROM refund_requests WHERE order_id = (SELECT id FROM orders WHERE code = ?) ORDER BY rowid').bind(o.code).all<{ id: string; amount: number; status: string; reason: string }>()).results;
+    const pick = async () => (await call('/quan-tri/hoan-tien/tao?q=' + o.code, { headers: { cookie: salesCookie } })).text();
+
+    expect(await pick()).not.toContain(`don=${o.code}`); // chưa nhận tiền
+    expect((await send(form())).status).toBe(409);
+    await post(`/quan-tri/don-hang/${o.code}/da-nhan-tien`, cookie, { _csrf: csrf });
+    expect(await pick()).toContain(`don=${o.code}`);
+
+    expect((await send(form({ amount: '0' }))).status).toBe(422);
+    expect((await send(form({ amount: '-5000' }))).status).toBe(422);
+    expect((await send(form({ reason: ' ' }))).status).toBe(422);
+    expect((await send(form({ amount: String(o.total + 1) }))).status).toBe(409);
+    expect(await requests()).toEqual([]);
+
+    const f = form({ account: 'VCB 0123' });
+    expect((await send(f)).status).toBe(303);
+    expect((await send(f)).status).toBe(303);
+    expect(await requests()).toEqual([{ id: f.requestId, amount: 200000, status: 'pending', reason: 'Giao thiếu phụ kiện · Hoàn về: VCB 0123' }]);
+    expect((await send(form({ amount: String(o.total - 200000 + 1) }))).status).toBe(409); // phần đang chờ cũng tính
+
+    const page = await (await call('/quan-tri/hoan-tien', { headers: { cookie } })).text();
+    expect(page).toContain('Người tạo: Nhân viên bán');
+    expect((await post(`/quan-tri/hoan-tien/${f.requestId}/huy`, salesCookie, { _csrf: sc })).status).toBe(303);
+    expect((await post(`/quan-tri/hoan-tien/${f.requestId}/huy`, salesCookie, { _csrf: sc })).status).toBe(409);
+
+    const g = form();
+    expect((await send(g)).status).toBe(303);
+    expect((await post(`/quan-tri/hoan-tien/${g.requestId}/hoan-xong`, cookie, { _csrf: csrf, method: 'cash' })).status).toBe(303);
+    expect(await env.DB.prepare('SELECT payment_status FROM orders WHERE code = ?').bind(o.code).first()).toEqual({ payment_status: 'partially_refunded' });
+    expect((await requests()).map((r) => r.status)).toEqual(['rejected', 'done']);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_type = 'refund_request' AND entity_id IN (?, ?)").bind(f.requestId, g.requestId).first()).toEqual({ n: 3 });
+  });
+  it('hai yêu cầu cùng lúc không vượt quá tiền đã nhận', async () => {
+    const o = await mk(7, 'bank_transfer');
+    await post(`/quan-tri/don-hang/${o.code}/da-nhan-tien`, cookie, { _csrf: csrf });
+    const rs = await Promise.all([1, 2].map(() => post('/quan-tri/hoan-tien/tao', cookie, { _csrf: csrf, requestId: crypto.randomUUID(), code: o.code, amount: String(o.total), reason: 'Khách trả hàng' })));
+    expect(rs.map((r) => r.status).sort()).toEqual([303, 409]);
+  });
+  it('không huỷ được yêu cầu hệ thống tự tạo; đơn công nợ không tạo được; kho không có quyền tạo', async () => {
+    const o = await mk(8, 'bank_transfer');
+    await post(`/quan-tri/don-hang/${o.code}/da-nhan-tien`, cookie, { _csrf: csrf });
+    await post(`/quan-tri/don-hang/${o.code}/huy`, cookie, { _csrf: csrf, reason: 'Hết hàng' });
+    const id = (await env.DB.prepare('SELECT id FROM refund_requests WHERE order_id = (SELECT id FROM orders WHERE code = ?)').bind(o.code).first<{ id: string }>())!.id;
+    expect((await post(`/quan-tri/hoan-tien/${id}/huy`, cookie, { _csrf: csrf })).status).toBe(409);
+
+    const d = await mk(9, 'bank_transfer');
+    await post(`/quan-tri/don-hang/${d.code}/da-nhan-tien`, cookie, { _csrf: csrf });
+    await env.DB.prepare('UPDATE orders SET on_credit = 1 WHERE code = ?').bind(d.code).run();
+    expect((await post('/quan-tri/hoan-tien/tao', cookie, { _csrf: csrf, requestId: crypto.randomUUID(), code: d.code, amount: '1000', reason: 'Khách trả hàng' })).status).toBe(409);
+
+    await env.DB.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES ('s-kho-hoan','kho-hoan@toyoko.vn','Kho','" + (await hashPassword('mat-khau-kho-789')) + "','role_warehouse',?,?)").bind(now, now).run();
+    const wh = await session('kho-hoan@toyoko.vn', 'mat-khau-kho-789', '2.2.2.4');
+    expect((await call('/quan-tri/hoan-tien/tao', { headers: { cookie: wh } })).status).toBe(403);
+  });
   it('đăng xuất thì phiên không dùng lại được', async () => {
     const c2 = await session('chu@toyoko.vn', 'mat-khau-dai-123', '2.2.2.9');
     const cs = await csrfOf(c2);

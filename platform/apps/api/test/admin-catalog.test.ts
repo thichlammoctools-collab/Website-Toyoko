@@ -149,6 +149,11 @@ describe('quản trị: sản phẩm', () => {
     expect(editHtml).toContain('href="https://quangphugroup.com/san-pham/may-mai-goc-dia-100mm"');
     expect(editHtml).toContain(`action="/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa" class="inline" data-confirm=`);
     expect(editHtml).toContain(`action="/quan-tri/san-pham/${pid}/xoa" data-confirm=`);
+    // Nút xoá phiên bản và ô thêm phiên bản nằm trong form chính nhưng phải gửi về form riêng
+    expect(editHtml).toContain(`form="xoa-${v2!.id}"`);
+    expect(editHtml).toMatch(/<input name="sku" form="vf"/);
+    expect(editHtml).toContain('/assets/product-form.js');
+    expect((await call('/assets/product-form.js')).status).toBe(200);
 
     // Trang sản phẩm cho phép chọn phiên bản thứ 2 qua ?sku=
     const pubHtml = await (await call('/san-pham/may-mai-goc-dia-100mm?sku=MG-100-PIN')).text();
@@ -237,7 +242,7 @@ describe('quản trị: SEO sản phẩm', () => {
   it('sửa SEO: slug tự tạo redirect 301, chặn slug trùng/sai, lưu meta và alt ảnh', async () => {
     await env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, created_at, updated_at) VALUES ('pc2','khoan-c2','Máy khoan C2','cc',?,?)").bind(now, now).run();
     const editHtml = await (await call('/quan-tri/san-pham/pc1', { headers: { cookie: ownerCk } })).text();
-    expect(editHtml).toContain('Tối ưu SEO');
+    expect(editHtml).toContain('Hiển thị trên Google');
     expect(editHtml).toContain('name="slug"');
     expect(editHtml).toContain('name="meta_title"');
     expect(editHtml).toContain('name="meta_description"');
