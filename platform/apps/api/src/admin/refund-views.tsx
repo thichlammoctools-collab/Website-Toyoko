@@ -1,0 +1,55 @@
+import { ORDER_STATUS_LABEL, formatVnd, type OrderStatus } from '@toyoko/shared';
+import type { Staff } from './auth';
+import type { RefundableOrder, getRefundable } from '../data/refunds';
+import { AdminLayout, fmtTime } from './views';
+
+/** Bước 1: chọn đơn. */
+export function RefundPickPage({ staff, rows, q, err }: { staff: Staff; rows: RefundableOrder[]; q?: string; err?: string }) {
+  return (
+    <AdminLayout title="Tạo yêu cầu hoàn tiền" staff={staff} nav="refunds">
+      <p><a href="/quan-tri/hoan-tien">← Hoàn tiền</a></p>
+      <h1>Tạo yêu cầu hoàn tiền</h1>
+      {err && <p class="err" role="alert">{err}</p>}
+      <p class="muted">Chọn đơn cần hoàn. Danh sách chỉ gồm đơn đã nhận tiền và còn tiền để hoàn.</p>
+      <form class="ad-search" method="get">
+        <input name="q" type="search" value={q ?? ''} placeholder="Mã đơn, số điện thoại hoặc tên khách" aria-label="Tìm đơn cần hoàn tiền" />
+        <button class="btn">Tìm</button>
+      </form>
+      {rows.length === 0 && <p class="ad-card">{q ? 'Không tìm thấy đơn nào còn tiền để hoàn.' : 'Chưa có đơn nào đã nhận tiền.'}</p>}
+      {rows.map((r) => (
+        <section class="ad-card">
+          <p><strong>{r.code}</strong> · {r.customer_name} · {r.customer_phone}<br /><span class="muted">Đặt lúc {fmtTime(r.created_at)} · Tổng đơn {formatVnd(r.total)}</span><br />Còn hoàn được <strong>{formatVnd(r.refundable)}</strong></p>
+          <a class="btn primary" href={`/quan-tri/hoan-tien/tao?don=${r.code}`}>Chọn đơn này</a>
+        </section>
+      ))}
+    </AdminLayout>
+  );
+}
+
+export interface RefundFormValues { requestId: string; amount: string; reason: string; account: string }
+
+/** Bước 2: nhập số tiền và lý do. */
+export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; order: Awaited<ReturnType<typeof getRefundable>>; v: RefundFormValues; err?: string }) {
+  return (
+    <AdminLayout title="Tạo yêu cầu hoàn tiền" staff={staff} nav="refunds">
+      <p><a href="/quan-tri/hoan-tien/tao">← Chọn đơn khác</a></p>
+      <h1>Tạo yêu cầu hoàn tiền</h1>
+      {err && <p class="err" role="alert">{err}</p>}
+      <section class="ad-card">
+        <p><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a> <span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status as OrderStatus]}</span><br />{o.customer_name} · {o.customer_phone}<br />Tổng đơn {formatVnd(o.total)} · Còn hoàn được <strong>{formatVnd(Math.max(0, o.refundable))}</strong></p>
+        {o.refundable > 0 ? (
+          <form method="post" action="/quan-tri/hoan-tien/tao" class="stack">
+            <input type="hidden" name="_csrf" value={staff.csrf} />
+            <input type="hidden" name="requestId" value={v.requestId} />
+            <input type="hidden" name="code" value={o.code} />
+            <label>Số tiền hoàn (đồng)<input name="amount" inputmode="numeric" autocomplete="off" value={v.amount} required /></label>
+            <label>Lý do<input name="reason" value={v.reason} placeholder="Ví dụ: khách trả hàng, giao thiếu hàng" required minlength={3} maxlength={300} /></label>
+            <label>Tài khoản nhận tiền của khách (không bắt buộc)<input name="account" value={v.account} placeholder="Ngân hàng, số tài khoản, tên" autocomplete="off" maxlength={150} /></label>
+            <button class="btn primary">Tạo yêu cầu</button>
+            <p class="muted">Tạo yêu cầu chưa chuyển tiền và không đổi trạng thái đơn hay tồn kho. Người có quyền duyệt sẽ chuyển tiền rồi bấm "Đã hoàn".</p>
+          </form>
+        ) : o.on_credit ? <p>Đơn này bán công nợ, chưa thu tiền theo đơn nên không tạo yêu cầu hoàn tiền được. Vui lòng điều chỉnh ở mục Công nợ.</p> : <p>Đơn này không còn khoản tiền nào để hoàn: chưa nhận tiền, đã hoàn hết, hoặc đang có yêu cầu chờ xử lý.</p>}
+      </section>
+    </AdminLayout>
+  );
+}

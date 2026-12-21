@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx';
+import { canRequestRefund } from '../data/refunds';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
@@ -247,6 +248,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
             {['handed_over', 'shipping', 'delivered', 'completed', 'returning', 'returned', 'cancelled'].includes(status) && <span class="muted">Không còn thao tác thủ công ở trạng thái này.</span>}
           </div>
           {o.payment_status === 'paid' && <p class="muted">Huỷ đơn đã thanh toán sẽ tự tạo yêu cầu hoàn tiền.</p>}
+          {!o.on_credit && ['paid', 'partially_refunded'].includes(o.payment_status) && <p><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
         </section>
       )}
       {(shipments.length > 0 || (sw && ['confirmed', 'packing', 'handed_over', 'shipping', 'delivered', 'returning'].includes(status))) && (
@@ -297,6 +299,7 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
       {flash?.err && <p class="err" role="alert">{flash.err}</p>}
       <h1>Yêu cầu hoàn tiền chờ xử lý <small>({pending.length})</small></h1>
       <p class="muted">Chuyển tiền lại cho khách bằng ngân hàng của công ty, sau đó bấm "Đã hoàn" để ghi nhận. Mỗi yêu cầu chỉ ghi nhận một lần.</p>
+      {canRequestRefund(staff) && <p><a class="btn primary" href="/quan-tri/hoan-tien/tao">+ Tạo yêu cầu hoàn tiền</a></p>}
       {pending.length === 0 && <p class="ad-card">Không có yêu cầu nào.</p>}
       {pending.map((r) => (
         <section class="ad-card">
@@ -309,6 +312,9 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
               <button class="btn primary">Đã hoàn</button>
             </form>
           ) : <p class="muted">Bạn không có quyền duyệt hoàn tiền.</p>}
+          {r.created_by && (
+            <div class="muted">Người tạo: {r.created_by_name}{(canDo || r.created_by === staff.id) && <> <form method="post" action={`/quan-tri/hoan-tien/${r.id}/huy`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm danger">Huỷ yêu cầu</button></form></>}</div>
+          )}
         </section>
       ))}
       <h2>Đã hoàn gần đây</h2>

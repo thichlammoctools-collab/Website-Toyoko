@@ -2,7 +2,7 @@
 export const PERMISSION_GROUPS: { title: string; items: { key: string; label: string }[] }[] = [
   { title: 'Đơn hàng', items: [
     { key: 'orders.read', label: 'Xem đơn hàng' },
-    { key: 'orders.write', label: 'Xác nhận, đóng gói, huỷ đơn, ghi chú' },
+    { key: 'orders.write', label: 'Xác nhận, đóng gói, huỷ đơn, ghi chú, tạo yêu cầu hoàn tiền' },
     { key: 'refunds.write', label: 'Duyệt hoàn tiền' },
     { key: 'payments.read', label: 'Xem thanh toán' },
   ] },
