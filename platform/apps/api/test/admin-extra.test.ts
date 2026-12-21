@@ -71,7 +71,8 @@ describe('bảo hành mua qua đại lý', () => {
     expect(html).toContain('<option value="dlbh1">Điện máy Ba Miền</option>');
     expect(html).toContain('<option value="dlbh2">Chị Tư</option>');
     expect(html).not.toContain('Khách lẻ BH');
-    expect(html).toContain('<details class="ad-card warranty-new">'); // mặc định đóng
+    expect(html).toContain('data-dialog="warranty-new"');
+    expect(html).not.toMatch(/<dialog id="warranty-new"[^>]* open/); // mặc định đóng
   });
   it('lưu đại lý đã chọn, hiện trong danh sách và tìm được theo tên đại lý', async () => {
     expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-01', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: 'dlbh1' })).status).toBe(303);
@@ -87,7 +88,7 @@ describe('bảo hành mua qua đại lý', () => {
     const html = await r.text();
     expect(html).toContain('Chọn đại lý đã bán sản phẩm');
     expect(html).toContain('value="SN-DL-02"');
-    expect(html).toMatch(/<details class="ad-card warranty-new" open/);
+    expect(html).toMatch(/<dialog id="warranty-new"[^>]* open/);
     expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-02', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: 'lebh' })).status).toBe(422);
   });
   it('nguồn khác đại lý thì không ghi đại lý', async () => {

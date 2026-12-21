@@ -32,9 +32,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=7" />
+        <link rel="stylesheet" href="/assets/admin.css?v=8" />
         <script src="/assets/pwa.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=2" defer></script>
+        <script src="/assets/admin.js?v=3" defer></script>
       </head>
       <body>
         {staff ? (
@@ -749,11 +749,14 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, skus
   return (
     <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
       <h1>Bảo hành điện tử <small>({total})</small></h1>
-      <FlashMsg f={flash} />
+      {!form && <FlashMsg f={flash} />}
       <p><a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
       {can(staff, 'warranty.write') && (
-        <details class="ad-card warranty-new" open={!!form}>
-          <summary class="btn primary">+ Kích hoạt bảo hành</summary>
+        <>
+        <p><button type="button" class="btn primary" data-dialog="warranty-new">+ Kích hoạt bảo hành</button></p>
+        <dialog id="warranty-new" class="ad-dialog" aria-labelledby="warranty-new-title" open={!!form}>
+          <div class="ad-dialog-head"><h2 id="warranty-new-title">Kích hoạt bảo hành</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+          {form && <FlashMsg f={flash} />}
           <form method="post" action="/quan-tri/bao-hanh" class="stack warranty-form" enctype="multipart/form-data" data-webp="1280">{csrf}
             <label>Số serial<input name="serial" value={v('serial')} required /></label>
             <label>Mã SKU sản phẩm<input name="sku" value={v('sku')} list="warranty-skus" autocomplete="off" placeholder="Gõ mã hoặc tên sản phẩm rồi chọn" required /></label>
@@ -769,7 +772,8 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, skus
             <p class="muted">Tối đa 2 ảnh, tự nén trước khi tải lên.{form ? ' Nếu đã chọn ảnh, vui lòng chọn lại.' : ''}</p>
             <button class="btn">Kích hoạt</button>
           </form>
-        </details>
+        </dialog>
+        </>
       )}
       <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
       <div class="table-wrap"><table>
