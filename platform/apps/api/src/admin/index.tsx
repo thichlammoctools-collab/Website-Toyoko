@@ -19,13 +19,14 @@ import { RefundFormPage, RefundPickPage } from './refund-views';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
+import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
 
@@ -293,19 +294,7 @@ const stockAct = (path: string, ok: string, fn: (c: Context<AppEnv>, qty: number
 stockAct('/ton-kho/:id/nhap', 'Đã nhập kho', (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 stockAct('/ton-kho/:id/kiem-ke', 'Đã cập nhật tồn kho theo số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 
-const couponsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<CouponsPage staff={c.get('staff')} rows={await listCoupons(c.env.DB)} flash={flash} />, status);
-admin.get('/ma-giam-gia', requireStaff('coupons.write'), (c) => couponsPage(c, flashOf(c)));
-admin.post('/ma-giam-gia', requireStaff('coupons.write'), async (c) => {
-  try { await createCoupon(c.env.DB, c.get('staff').id, await c.req.parseBody()); return c.redirect(`/quan-tri/ma-giam-gia?ok=${encodeURIComponent('Đã tạo mã giảm giá')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
-});
-for (const [name, active, ok] of [['tat', false, 'Đã tắt mã'], ['bat', true, 'Đã bật mã']] as const) {
-  admin.post(`/ma-giam-gia/:id/${name}`, requireStaff('coupons.write'), async (c) => {
-    try { await setCouponActive(c.env.DB, c.get('staff').id, c.req.param('id')!, active); return c.redirect(`/quan-tri/ma-giam-gia?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, 422); throw e; }
-  });
-}
+admin.route('/', promo);
 
 // ── Khách hàng / đại lý ──
 const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {

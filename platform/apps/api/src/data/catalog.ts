@@ -1,4 +1,5 @@
 import type { ProductListQuery } from '@toyoko/shared';
+import { promotionsByIds, saleSql } from './promotions';
 
 export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; description?: string | null; meta_title?: string | null; meta_description?: string | null; image_key: string | null; product_count?: number }
 export interface ProductCard {
@@ -8,7 +9,9 @@ export interface ProductCard {
   /** Phiên bản rẻ nhất còn bán, để nút thêm giỏ nhanh trên thẻ sản phẩm dùng đúng giá price_min. */
   variant_id: string | null; variant_sku: string | null;
 }
-export interface Variant { id: string; sku: string; barcode: string | null; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number }
+export interface Variant { id: string; sku: string; barcode: string | null; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number;
+  /** Chương trình khuyến mãi đang áp dụng: price_retail đã là giá sau giảm, price_compare là giá trước giảm. */
+  promotion: { name: string; ends_at: number | null } | null }
 export interface ProductDetail extends Record<string, unknown> {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
   short_description: string | null; description_html: string | null; warranty_months: number;
@@ -37,7 +40,13 @@ export async function listCategoryCovers(db: D1Database): Promise<Record<string,
   return Object.fromEntries(results.map((r) => [r.category_id, r.r2_key]));
 }
 
-export async function listProducts(db: D1Database, q: ProductListQuery): Promise<{ data: ProductCard[]; total: number }> {
+/** Giá gạch: ưu tiên giá gạch đã nhập, nếu không có thì dùng giá trước khuyến mãi. */
+const compareAt = (compare: number | null, before: number, now: number) => (now < before ? Math.max(compare ?? 0, before) : compare);
+
+/** Giá trên website là giá khách lẻ, đã trừ chương trình khuyến mãi đang chạy. */
+const retailSale = (v: string, productId: string, categoryId: string, now: number) => saleSql({ price: `${v}.price_retail`, productId, categoryId, now, type: 'retail' });
+
+export async function listProducts(db: D1Database, q: ProductListQuery, opts: { onSale?: boolean } = {}, now = Date.now()): Promise<{ data: ProductCard[]; total: number }> {
   const where: string[] = ["p.status = 'active'"];
   const params: unknown[] = [];
   if (q.category) { where.push('cat.slug = ?'); params.push(q.category); }
@@ -53,6 +62,9 @@ export async function listProducts(db: D1Database, q: ProductListQuery): Promise
     params.push(like, like, ...tokens.map((t) => `%${t}%`));
   }
   const having: string[] = [];
+  const sale = `(v.price_retail - ${retailSale('v', 'p.id', 'p.category_id', now).off})`;
+  const cheapest = `ORDER BY v2.price_retail - ${retailSale('v2', 'p.id', 'p.category_id', now).off} ASC, v2.is_default DESC, v2.sort_order LIMIT 1`;
+  if (opts.onSale) having.push('price_min < price_before');
   if (q.minPrice != null) { having.push('price_min >= ?'); params.push(q.minPrice); }
   if (q.maxPrice != null) { having.push('price_min <= ?'); params.push(q.maxPrice); }
   const order = { newest: 'p.created_at DESC', price_asc: '(price_min = 0) ASC, price_min ASC', price_desc: 'price_min DESC', name: 'p.name ASC' }[q.sort];
@@ -66,35 +78,36 @@ export async function listProducts(db: D1Database, q: ProductListQuery): Promise
     ${having.length ? 'HAVING ' + having.join(' AND ') : ''}`;
   const sql = `
     SELECT p.id, p.slug, p.name, p.brand, cat.slug AS category_slug, cat.name AS category_name, p.short_description, p.created_at,
-           MIN(v.price_retail) AS price_min, MAX(v.price_compare) AS price_compare,
+           MIN(${sale}) AS price_min, MIN(v.price_retail) AS price_before, MAX(v.price_compare) AS price_compare,
            COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, MAX(v.allow_backorder) AS allow_backorder,
-           (SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ORDER BY v2.price_retail ASC, v2.is_default DESC, v2.sort_order LIMIT 1) AS variant_id,
-           (SELECT v2.sku FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ORDER BY v2.price_retail ASC, v2.is_default DESC, v2.sort_order LIMIT 1) AS variant_sku,
+           (SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ${cheapest}) AS variant_id,
+           (SELECT v2.sku FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ${cheapest}) AS variant_sku,
            (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key
     ${base} ORDER BY ${order} LIMIT ? OFFSET ?`;
-  const countSql = `SELECT COUNT(*) AS n FROM (SELECT p.id, MIN(v.price_retail) AS price_min ${base})`;
+  const countSql = `SELECT COUNT(*) AS n FROM (SELECT p.id, MIN(${sale}) AS price_min, MIN(v.price_retail) AS price_before ${base})`;
   const [list, count] = await db.batch([
     db.prepare(sql).bind(...params, q.limit, (q.page - 1) * q.limit),
     db.prepare(countSql).bind(...params),
   ]);
-  const rows = (list?.results ?? []) as Omit<ProductCard, 'in_stock'>[];
+  const rows = (list?.results ?? []) as (Omit<ProductCard, 'in_stock'> & { price_before: number })[];
   return {
-    data: rows.map((r) => ({ ...r, in_stock: r.available > 0 })),
+    data: rows.map(({ price_before, ...r }) => ({ ...r, price_compare: compareAt(r.price_compare, price_before, r.price_min), in_stock: r.available > 0 })),
     total: (count?.results[0] as { n: number } | undefined)?.n ?? 0,
   };
 }
 
-export async function getProduct(db: D1Database, slug: string): Promise<ProductDetail | null> {
+export async function getProduct(db: D1Database, slug: string, now = Date.now()): Promise<ProductDetail | null> {
   const product = await db.prepare(
     `SELECT p.*, cat.slug AS category_slug, cat.name AS category_name
      FROM products p LEFT JOIN categories cat ON cat.id = p.category_id
      WHERE p.slug = ? AND p.status = 'active'`,
   ).bind(slug).first<ProductDetail>();
   if (!product) return null;
+  const sale = retailSale('v', 'v.product_id', '(SELECT category_id FROM products WHERE id = v.product_id)', now);
   const [variants, specs, images, faqs] = await db.batch([
     db.prepare(
       `SELECT v.id, v.sku, v.barcode, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
-              COALESCE(SUM(i.on_hand - i.reserved), 0) AS available
+              COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, ${sale.off} AS sale_off, ${sale.id} AS promotion_id
        FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
        WHERE v.product_id = ? AND v.is_active = 1 GROUP BY v.id ORDER BY v.is_default DESC, v.sort_order`,
     ).bind(product.id),
@@ -103,9 +116,15 @@ export async function getProduct(db: D1Database, slug: string): Promise<ProductD
     db.prepare('SELECT question, answer FROM product_faqs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
   ]);
   delete (product as Record<string, unknown>).legacy_id;
+  const rows = (variants?.results ?? []) as (Omit<Variant, 'promotion'> & { sale_off: number; promotion_id: string | null })[];
+  const promos = await promotionsByIds(db, rows.map((r) => r.promotion_id));
   return {
     ...product,
-    variants: (variants?.results ?? []) as Variant[],
+    variants: rows.map(({ sale_off, promotion_id, ...v }) => {
+      const pr = promotion_id ? promos.get(promotion_id) : undefined;
+      const price = v.price_retail - sale_off;
+      return { ...v, price_retail: price, price_compare: compareAt(v.price_compare, v.price_retail, price), promotion: pr ? { name: pr.name, ends_at: pr.ends_at } : null };
+    }),
     specs: (specs?.results ?? []) as ProductDetail['specs'],
     images: (images?.results ?? []) as ProductDetail['images'],
     faqs: (faqs?.results ?? []) as ProductDetail['faqs'],

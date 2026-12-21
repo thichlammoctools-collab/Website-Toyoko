@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import appCss from './assets/app.css';
 import adminCss from './assets/admin.css';
+import promoCss from './assets/admin-promo.css';
+import promoJs from './assets/admin-promo.client.js';
 import appJs from './assets/app.client.js';
 import adminJs from './assets/admin.client.js';
 import pwaJs from './assets/pwa.client.js';
@@ -13,6 +15,8 @@ import logo512 from './assets/logo-512.png';
 const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'app.css': { body: appCss, type: 'text/css; charset=utf-8' },
   'admin.css': { body: adminCss, type: 'text/css; charset=utf-8' },
+  'admin-promo.css': { body: promoCss, type: 'text/css; charset=utf-8' },
+  'admin-promo.js': { body: promoJs, type: 'text/javascript; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
