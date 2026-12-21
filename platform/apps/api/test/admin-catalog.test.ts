@@ -127,6 +127,11 @@ describe('quản trị: sản phẩm', () => {
     expect(editHtml).toContain('href="https://quangphugroup.com/san-pham/may-mai-goc-dia-100mm"');
     expect(editHtml).toContain(`action="/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa" class="inline" data-confirm=`);
     expect(editHtml).toContain(`action="/quan-tri/san-pham/${pid}/xoa" data-confirm=`);
+    // Nút xoá phiên bản và ô thêm phiên bản nằm trong form chính nhưng phải gửi về form riêng
+    expect(editHtml).toContain(`form="xoa-${v2!.id}"`);
+    expect(editHtml).toMatch(/<input name="sku" form="vf"/);
+    expect(editHtml).toContain('/assets/product-form.js');
+    expect((await call('/assets/product-form.js')).status).toBe(200);
 
     // Trang sản phẩm cho phép chọn phiên bản thứ 2 qua ?sku=
     const pubHtml = await (await call('/san-pham/may-mai-goc-dia-100mm?sku=MG-100-PIN')).text();

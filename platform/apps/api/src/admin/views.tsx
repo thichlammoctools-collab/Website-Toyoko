@@ -33,9 +33,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=8" />
+        <link rel="stylesheet" href="/assets/admin.css?v=9" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/admin.js?v=2" defer></script>
+        <script src="/assets/admin.js?v=3" defer></script>
       </head>
       <body>
         {staff ? (
@@ -518,34 +518,68 @@ export function ProductsPage({ staff, rows, total, page, pages, q, flash }: { st
   );
 }
 
+/** Ba ô giá dùng chung cho thêm sản phẩm, thêm phiên bản và sửa từng phiên bản. */
+function PriceFields({ names, retail, dealer, compare, form }: { names: [string, string, string]; retail: string; dealer: string; compare: string; form?: string }) {
+  return (
+    <div data-prices>
+      <div class="f3">
+        <label>Giá bán lẻ (đ)<input name={names[0]} form={form} data-money="retail" inputmode="numeric" autocomplete="off" value={retail} placeholder="0 = Liên hệ" required /></label>
+        <label>Giá đại lý (đ)<input name={names[1]} form={form} data-money="dealer" inputmode="numeric" autocomplete="off" value={dealer} placeholder="= giá lẻ" /></label>
+        <label>Giá gạch (đ)<input name={names[2]} form={form} data-money="compare" inputmode="numeric" autocomplete="off" value={compare} placeholder="Không có" /></label>
+      </div>
+      <p class="hint" data-price-hint></p>
+    </div>
+  );
+}
+
+const CategoryOptions = ({ categories, value }: { categories: AdminCategory[]; value?: string | null }) => (
+  <><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === value}>{c.name}</option>)}</>
+);
+const StatusOptions = ({ value }: { value: string }) => <>{Object.entries(STATUS_VI).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</>;
+const ProductScript = () => <script src="/assets/product-form.js?v=1" defer></script>;
+
 export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
   const vals = values ?? {};
   const v = (k: string, def = '') => (typeof vals[k] === 'string' ? vals[k] as string : def);
   return (
     <AdminLayout title="Thêm sản phẩm" staff={staff} nav="products">
       <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a></p>
+      <h1>Thêm sản phẩm mới</h1>
       <FlashMsg f={flash} />
-      <form method="post" action="/quan-tri/san-pham/moi" class="ad-card">
+      <form method="post" action="/quan-tri/san-pham/moi" id="pf" data-new>
         <input type="hidden" name="_csrf" value={staff.csrf} />
-        <h1>Thêm sản phẩm mới</h1>
-        <label>Tên sản phẩm<input name="name" value={v('name')} required minlength={3} maxlength={200} /></label>
-        <label>Slug (để trống sẽ tự tạo theo tên)<input name="slug" value={v('slug')} maxlength={100} placeholder="may-khoan-toyoko-12v" /></label>
-        <label>Danh mục<select name="category_id"><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={v('category_id') === c.id}>{c.name}</option>)}</select></label>
-        <label>Thương hiệu<input name="brand" value={v('brand', 'Toyoko')} maxlength={100} /></label>
-        <label>Trạng thái<select name="status">{Object.entries(STATUS_VI).map(([k, lb]) => <option value={k} selected={v('status', 'draft') === k}>{lb}</option>)}</select></label>
-        <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={v('warranty_months', '6')} /></label>
-        <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{v('short_description')}</textarea></label>
-        <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={4} maxlength={20000}>{v('description_html')}</textarea></label>
-        <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!vals.is_featured} /> Sản phẩm nổi bật</label>
-        <h2>Phiên bản mặc định (SKU)</h2>
-        <label>Mã SKU<input name="sku" value={v('sku')} required maxlength={60} placeholder="TYK-001" /></label>
-        <label>Tên phiên bản (tuỳ chọn)<input name="variant_name" value={v('variant_name')} maxlength={100} placeholder="Bộ tiêu chuẩn" /></label>
-        <label>Giá bán lẻ (đ)<input name="price_retail" inputmode="numeric" value={v('price_retail', '0')} required /></label>
-        <label>Giá đại lý (đ, để trống = giá lẻ)<input name="price_dealer" inputmode="numeric" value={v('price_dealer')} /></label>
-        <label>Giá gạch (đ, tuỳ chọn)<input name="price_compare" inputmode="numeric" value={v('price_compare')} /></label>
-        <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={values ? !!vals.allow_backorder : true} /> Cho đặt khi hết hàng</label>
-        <button class="btn primary">Tạo sản phẩm</button>
+        <section class="ad-card">
+          <h2>Thông tin chính</h2>
+          <label>Tên sản phẩm<input name="name" value={v('name')} required minlength={3} maxlength={200} placeholder="Máy khoan pin Toyoko T21100G – 21V" /></label>
+          <p class="hint">Gõ tên có mã máy, hệ thống tự điền danh mục, mã SKU và đường dẫn. Bạn vẫn sửa lại được.</p>
+          <div class="f2">
+            <label>Danh mục<select name="category_id"><CategoryOptions categories={categories} value={v('category_id')} /></select></label>
+            <label>Trạng thái<select name="status"><StatusOptions value={v('status', 'draft')} /></select></label>
+          </div>
+        </section>
+        <section class="ad-card">
+          <h2>Mã SKU và giá</h2>
+          <div class="f2">
+            <label>Mã SKU<input name="sku" value={v('sku')} required maxlength={60} placeholder="T21100G" autocapitalize="characters" autocomplete="off" /></label>
+            <label>Tên phiên bản<input name="variant_name" value={v('variant_name')} maxlength={100} placeholder="Không bắt buộc" /></label>
+          </div>
+          <PriceFields names={['price_retail', 'price_dealer', 'price_compare']} retail={v('price_retail')} dealer={v('price_dealer')} compare={v('price_compare')} />
+          <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={values ? !!vals.allow_backorder : true} /> Cho đặt khi hết hàng</label>
+        </section>
+        <details class="ad-card fold" open={!!(v('short_description') || v('description_html'))}>
+          <summary><h2>Mô tả và chi tiết khác</h2><span class="muted">Không bắt buộc</span></summary>
+          <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{v('short_description')}</textarea></label>
+          <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={5} maxlength={20000}>{v('description_html')}</textarea></label>
+          <div class="f2">
+            <label>Thương hiệu<input name="brand" value={v('brand', 'Toyoko')} maxlength={100} /></label>
+            <label>Bảo hành (tháng)<input name="warranty_months" type="number" inputmode="numeric" min="0" max="120" value={v('warranty_months', '6')} /></label>
+          </div>
+          <label>Đường dẫn (để trống sẽ tự tạo theo tên)<input name="slug" value={v('slug')} maxlength={100} placeholder="may-khoan-toyoko-12v" autocapitalize="none" /></label>
+          <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!vals.is_featured} /> Sản phẩm nổi bật</label>
+        </details>
       </form>
+      <div class="savebar" data-savebar><span>Tạo xong sẽ thêm ảnh ở bước sau</span><button class="btn primary" form="pf">Tạo sản phẩm</button></div>
+      <ProductScript />
     </AdminLayout>
   );
 }
@@ -579,93 +613,118 @@ function ProductViewPage({ staff, p, category, siteOrigin }: { staff: Staff; p: 
 export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { staff: Staff; p: AdminProduct; categories: AdminCategory[]; flash?: Flash; siteOrigin?: string }) {
   if (!can(staff, 'products.write')) return <ProductViewPage staff={staff} p={p} category={categories.find((c) => c.id === p.category_id)?.name} siteOrigin={siteOrigin} />;
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const base = `/quan-tri/san-pham/${p.id}`;
+  const money = (n: number | null) => (n == null ? '' : String(n));
+  const first = p.variants[0];
   return (
     <AdminLayout title={p.name} staff={staff} nav="products">
       <p><a href="/quan-tri/san-pham">← Danh sách sản phẩm</a> · <a href={`${siteOrigin ?? ''}/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></p>
+      <h1>Sửa sản phẩm</h1>
       <FlashMsg f={flash} />
-      <form method="post" action={`/quan-tri/san-pham/${p.id}`} class="ad-card">
-        {csrf}
-        <h1>Sửa sản phẩm</h1>
-        <label>Tên sản phẩm<input name="name" value={p.name} required minlength={3} maxlength={200} /></label>
-        <label>Danh mục<select name="category_id"><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === p.category_id}>{c.name}</option>)}</select></label>
-        <label>Thương hiệu<input name="brand" value={p.brand} maxlength={100} /></label>
-        <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{p.short_description ?? ''}</textarea></label>
-        <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={4} maxlength={20000}>{p.description_html ?? ''}</textarea></label>
-        <label>Trạng thái<select name="status">{Object.entries(STATUS_VI).map(([k, v]) => <option value={k} selected={k === p.status}>{v}</option>)}</select></label>
-        <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={p.warranty_months} /></label>
-        <label class="radio"><input type="checkbox" name="is_featured" checked={!!p.is_featured} /> Sản phẩm nổi bật</label>
-        <h2>Tối ưu SEO</h2>
-        <label>Đường dẫn (URL: /san-pham/...)<input name="slug" value={p.slug} required minlength={2} maxlength={120} pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label>
-        <p class="muted">Chỉ gồm chữ thường không dấu, số và dấu gạch ngang. Đổi đường dẫn sẽ tự tạo chuyển hướng 301 từ URL cũ.</p>
-        <label>Tiêu đề SEO (Meta Title)<input name="meta_title" value={p.meta_title ?? ''} maxlength={160} placeholder={`${p.name} | Toyoko Quang Phú`} /></label>
-        <p class="muted">Khuyến nghị 50–60 ký tự; để trống sẽ tự tạo.</p>
-        <label>Mô tả SEO (Meta Description)<textarea name="meta_description" rows={3} maxlength={320}>{p.meta_description ?? ''}</textarea></label>
-        <p class="muted">Khuyến nghị 120–160 ký tự; để trống sẽ tự tạo từ mô tả ngắn và thông số.</p>
-        <h2>Phiên bản và giá</h2>
-        <div class="table-wrap"><table>
-          <thead><tr><th>SKU</th><th>Giá bán lẻ (đ)</th><th>Giá đại lý (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
-          <tbody>{p.variants.map((v) => (
-            <tr>
-              <td>{v.sku}{v.name && <div class="muted">{v.name}</div>}</td>
-              <td><input name={`price_${v.id}`} inputmode="numeric" value={String(v.price_retail)} required /></td>
-              <td><input name={`dealer_${v.id}`} inputmode="numeric" value={v.price_dealer == null ? '' : String(v.price_dealer)} placeholder="= giá lẻ" /></td>
-              <td><input name={`compare_${v.id}`} inputmode="numeric" value={v.price_compare == null ? '' : String(v.price_compare)} /></td>
-              <td><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} /></td>
-              <td><input type="checkbox" name={`active_${v.id}`} checked={!!v.is_active} /></td>
-            </tr>
-          ))}</tbody>
-        </table></div>
-        <p class="muted">Giá bằng 0 sẽ hiển thị "Liên hệ" và không đặt hàng được. Sản phẩm đã có tồn kho nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
-        <button class="btn primary">Lưu thay đổi</button>
-      </form>
-      <div class="ad-card">
-        <h2>Thêm phiên bản (SKU)</h2>
-        <form method="post" action={`/quan-tri/san-pham/${p.id}/phien-ban`} class="stack">{csrf}
-          <label>Mã SKU<input name="sku" required maxlength={60} placeholder="TYK-002" /></label>
-          <label>Tên phiên bản (tuỳ chọn)<input name="variant_name" maxlength={100} /></label>
-          <label>Giá bán lẻ (đ)<input name="price_retail" inputmode="numeric" value="0" required /></label>
-          <label>Giá đại lý (đ, tuỳ chọn)<input name="price_dealer" inputmode="numeric" /></label>
-          <label>Giá gạch (đ, tuỳ chọn)<input name="price_compare" inputmode="numeric" /></label>
-          <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked /> Cho đặt khi hết hàng</label>
-          <button class="btn primary">Thêm phiên bản</button>
-        </form>
-        {p.variants.length > 1 && (
-          <div style="margin-top:12px">
-            <p class="muted">Xoá phiên bản (chỉ xoá được khi chưa phát sinh đơn hàng, tồn kho hoặc bảo hành):</p>
-            <div class="inline">{p.variants.map((v) => (
-              <form method="post" action={`/quan-tri/san-pham/${p.id}/phien-ban/${v.id}/xoa`} class="inline" data-confirm={`Xoá phiên bản ${v.sku}? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá {v.sku}</button></form>
-            ))}</div>
-          </div>
-        )}
-      </div>
-      <div class="ad-card">
+
+      <section class="ad-card" id="anh">
         <h2>Ảnh sản phẩm <small>({p.images.length}/12)</small></h2>
-        {p.images.length === 0 && <p class="muted">Chưa có ảnh.</p>}
-        <div class="imgs">{p.images.map((im, i) => (
-          <div class="img-item">
-            <img src={`/media/${im.r2_key}`} alt={im.alt ?? ''} loading="lazy" width="120" height="120" />
-            {i === 0 && <span class="badge">Ảnh đại diện</span>}
-            <>
-              <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/alt`} class="inline">{csrf}<input name="alt" value={im.alt ?? ''} placeholder="Mô tả ảnh (alt SEO)" maxlength={200} /><button class="btn sm">Lưu alt</button></form>
-              <div class="inline">
-                {i > 0 && <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/dau`} class="inline">{csrf}<button class="btn sm">Làm đại diện</button></form>}
-                <form method="post" action={`/quan-tri/san-pham/${p.id}/anh/${im.id}/xoa`} class="inline" data-confirm="Xoá ảnh này? Hành động này không hoàn tác được.">{csrf}<button class="btn sm">Xoá</button></form>
+        <div class="pics">
+          {p.images.map((im, i) => (
+            <details class="pic">
+              <summary aria-label={`Ảnh ${i + 1}: sửa mô tả, đặt đại diện hoặc xoá`}>
+                <img src={`/media/${im.r2_key}`} alt={im.alt ?? ''} loading="lazy" width="120" height="120" />
+                {i === 0 && <span class="badge">Ảnh đại diện</span>}
+              </summary>
+              <div class="pic-edit">
+                <form method="post" action={`${base}/anh/${im.id}/alt`} data-partial="Đã lưu mô tả ảnh">{csrf}
+                  <label>Mô tả ảnh cho Google<input name="alt" value={im.alt ?? ''} maxlength={200} /></label>
+                  <button class="btn">Lưu mô tả</button>
+                </form>
+                {i > 0 && <form method="post" action={`${base}/anh/${im.id}/dau`} data-partial="Đã đặt làm ảnh đại diện">{csrf}<button class="btn">Làm đại diện</button></form>}
+                <form method="post" action={`${base}/anh/${im.id}/xoa`} data-partial="Đã xoá ảnh" data-confirm="Xoá ảnh này? Hành động này không hoàn tác được.">{csrf}<button class="btn danger">Xoá ảnh</button></form>
               </div>
-            </>
+            </details>
+          ))}
+          {p.images.length < 12 && (
+            <form method="post" action={`${base}/anh`} enctype="multipart/form-data" class="pic-add">{csrf}
+              <label><span aria-hidden="true">+</span><span data-upload-state>Thêm ảnh</span><input type="file" name="image" accept="image/png,image/jpeg,image/webp" multiple data-upload={12 - p.images.length} required /></label>
+              <button class="btn primary no-js">Tải lên</button>
+            </form>
+          )}
+        </div>
+        <p class="hint">{p.images.length ? 'Chạm vào ảnh để sửa mô tả, đặt làm đại diện hoặc xoá.' : 'Chưa có ảnh. Chọn được nhiều ảnh một lần, ảnh tự nén khi tải lên.'}</p>
+      </section>
+
+      <form method="post" action={base} id="pf">
+        {csrf}
+        <section class="ad-card">
+          <h2>Thông tin chính</h2>
+          <label>Tên sản phẩm<textarea name="name" rows={2} required minlength={3} maxlength={200} class="oneline">{p.name}</textarea></label>
+          <div class="f2">
+            <label>Danh mục<select name="category_id"><CategoryOptions categories={categories} value={p.category_id} /></select></label>
+            <label>Trạng thái<select name="status"><StatusOptions value={p.status} /></select></label>
+            <label>Thương hiệu<input name="brand" value={p.brand} maxlength={100} /></label>
+            <label>Bảo hành (tháng)<input name="warranty_months" type="number" inputmode="numeric" min="0" max="120" value={p.warranty_months} /></label>
           </div>
-        ))}</div>
-        <form method="post" action={`/quan-tri/san-pham/${p.id}/anh`} enctype="multipart/form-data" data-webp>
-          {csrf}
-          <label>Thêm ảnh (PNG, JPG, WebP; tự nén sang WebP)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required /></label>
-          <label>Mô tả ảnh (tuỳ chọn)<input name="alt" maxlength={200} /></label>
-          <button class="btn primary">Tải lên</button>
-        </form>
+          <label class="radio"><input type="checkbox" name="is_featured" checked={!!p.is_featured} /> Sản phẩm nổi bật</label>
+        </section>
+
+        <section class="ad-card">
+          <h2>Phiên bản và giá</h2>
+          <div class={p.variants.length > 1 ? 'many' : ''} data-variants>
+            {p.variants.map((v) => (
+              <div class={v.is_active ? 'variant' : 'variant off'} id={`v-${v.id}`} data-variant>
+                <div class="variant-head">
+                  <div><strong>{v.sku}</strong>{v.name && <div class="muted">{v.name}</div>}</div>
+                  <label class="radio"><input type="checkbox" name={`active_${v.id}`} checked={!!v.is_active} /> Đang bán</label>
+                </div>
+                <PriceFields names={[`price_${v.id}`, `dealer_${v.id}`, `compare_${v.id}`]} retail={money(v.price_retail)} dealer={money(v.price_dealer)} compare={money(v.price_compare)} />
+                <div class="variant-foot">
+                  <label class="radio"><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} /> Cho đặt khi hết hàng</label>
+                  <button class="btn sm danger" form={`xoa-${v.id}`} aria-label={`Xoá phiên bản ${v.sku}`}>Xoá</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <details class="variant-new" id="them-phien-ban">
+            <summary class="btn block">+ Thêm phiên bản</summary>
+            <div class="f2">
+              <label>Mã SKU mới<input name="sku" form="vf" required maxlength={60} placeholder={first ? `${first.sku}-2` : 'TYK-002'} autocapitalize="characters" autocomplete="off" /></label>
+              <label>Tên phiên bản<input name="variant_name" form="vf" maxlength={100} placeholder="Ví dụ: Kèm 2 pin" /></label>
+            </div>
+            <PriceFields form="vf" names={['price_retail', 'price_dealer', 'price_compare']} retail={money(first?.price_retail ?? null)} dealer={money(first?.price_dealer ?? null)} compare={money(first?.price_compare ?? null)} />
+            <label class="radio"><input type="checkbox" name="allow_backorder" value="1" form="vf" checked={first ? !!first.allow_backorder : true} /> Cho đặt khi hết hàng</label>
+            <button class="btn primary" form="vf">Thêm phiên bản này</button>
+          </details>
+          <p class="hint">Đã nhập tồn kho thì nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
+        </section>
+
+        <details class="ad-card fold" open={!p.short_description && !p.description_html}>
+          <summary><h2>Mô tả</h2><span class="muted">{p.short_description || p.description_html ? 'Đã có' : 'Chưa có'}</span></summary>
+          <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{p.short_description ?? ''}</textarea></label>
+          <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={6} maxlength={20000}>{p.description_html ?? ''}</textarea></label>
+        </details>
+
+        <details class="ad-card fold" data-seo>
+          <summary><h2>Hiển thị trên Google</h2><span class="muted">{p.meta_title || p.meta_description ? 'Tự đặt' : 'Tự động'}</span></summary>
+          <div class="g-prev"><small data-g-url>{`/san-pham/${p.slug}`}</small><strong data-g-title>{p.meta_title || p.name}</strong><span data-g-desc>{p.meta_description || p.short_description}</span></div>
+          <label>Tiêu đề<input name="meta_title" value={p.meta_title ?? ''} maxlength={160} placeholder={`${p.name} | Toyoko Quang Phú`} /></label>
+          <p class="hint" data-count="meta_title" data-max="60">Nên 50–60 ký tự; để trống sẽ tự tạo.</p>
+          <label>Mô tả<textarea name="meta_description" rows={3} maxlength={320}>{p.meta_description ?? ''}</textarea></label>
+          <p class="hint" data-count="meta_description" data-max="160">Nên 120–160 ký tự; để trống sẽ tự tạo.</p>
+          <label>Đường dẫn<input name="slug" value={p.slug} required minlength={2} maxlength={120} pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none" title="Chữ thường không dấu, số và dấu gạch ngang" /></label>
+          <p class="hint">Chữ thường không dấu, số và dấu gạch ngang. Đổi đường dẫn thì link cũ tự chuyển sang link mới.</p>
+        </details>
+      </form>
+
+      <form method="post" action={`${base}/phien-ban`} id="vf" data-partial="Đã thêm phiên bản">{csrf}</form>
+      <div id="xoa-phien-ban">
+        {p.variants.map((v) => <form method="post" action={`${base}/phien-ban/${v.id}/xoa`} class="inline" data-confirm={`Xoá phiên bản ${v.sku}? Hành động này không hoàn tác được.`} data-partial="Đã xoá phiên bản" id={`xoa-${v.id}`}>{csrf}</form>)}
       </div>
-      <div class="ad-card">
-        <h2>Xoá sản phẩm</h2>
+
+      <details class="ad-card fold">
+        <summary><h2>Xoá sản phẩm</h2></summary>
         <p class="muted">Chỉ xoá được sản phẩm chưa có đơn hàng, tồn kho hoặc bảo hành. Nếu sản phẩm đã phát sinh dữ liệu, hãy đổi trạng thái sang Ẩn hoặc Ngừng kinh doanh.</p>
-        <form method="post" action={`/quan-tri/san-pham/${p.id}/xoa`} data-confirm={`Xoá sản phẩm "${p.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá sản phẩm</button></form>
-      </div>
+        <form method="post" action={`${base}/xoa`} data-confirm={`Xoá sản phẩm "${p.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá sản phẩm</button></form>
+      </details>
+      <div class="savebar" data-savebar><span data-save-state></span><button class="btn primary" form="pf">Lưu thay đổi</button></div>
+      <ProductScript />
     </AdminLayout>
   );
 }
