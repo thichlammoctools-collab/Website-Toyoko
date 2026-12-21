@@ -34,7 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=10" />
+        <link rel="stylesheet" href="/assets/admin.css?v=11" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=3" defer></script>
       </head>
@@ -797,7 +797,7 @@ export function NotifyPage({ staff, emails, rows, channels, flash, envRecipient 
         <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
         <form method="post" action="/quan-tri/thong-bao" class="stack">{csrf}
           <label>Các email (cách nhau bằng dấu phẩy hoặc xuống dòng)<textarea name="emails" rows={3}>{emails.join(', ')}</textarea></label>
-          <button class="btn">Lưu</button>
+          <button class="btn primary">Lưu</button>
         </form>
       </section>
       <h2>30 thông báo gần nhất</h2>
@@ -824,7 +824,7 @@ export function ExportPage({ staff, flash }: { staff: Staff; flash?: Flash }) {
           <label>Loại file<select name="type"><option value="ban-hang">Bán hàng (từng dòng hàng)</option><option value="khach-hang">Khách hàng</option><option value="hang-hoa">Danh mục hàng hoá</option></select></label>
           <label>Từ ngày<input name="from" type="date" value={first} required /></label>
           <label>Đến ngày<input name="to" type="date" value={today} required /></label>
-          <button class="btn">Tải file</button>
+          <button class="btn primary">Tải file</button>
         </form>
       </section>
     </AdminLayout>
