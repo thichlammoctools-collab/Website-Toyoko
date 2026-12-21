@@ -1,6 +1,6 @@
 import { ApiError, notFound } from '../lib/errors';
 import { hashPassword } from '../lib/password';
-import { ALL_PERMISSIONS } from '../admin/permissions';
+import { ALL_PERMISSIONS, withRequiredReads } from '../admin/permissions';
 
 export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number }
 export interface RoleRow { id: string; name: string; permissions: string[]; staff_count: number; is_owner: boolean }
@@ -82,7 +82,7 @@ export async function resetStaffPassword(db: D1Database, actor: string, staffId:
 }
 
 function cleanPerms(input: string[]): string[] {
-  const set = new Set(input.filter((k) => ALL_PERMISSIONS.includes(k)));
+  const set = new Set(withRequiredReads(input.filter((k) => ALL_PERMISSIONS.includes(k))));
   return ALL_PERMISSIONS.filter((k) => set.has(k));
 }
 const checkRoleName = (n: string) => { const v = n.trim(); if (v.length < 2 || v.length > 60) throw new ApiError(422, 'bad_name', 'Tên vai trò từ 2 đến 60 ký tự'); return v; };
