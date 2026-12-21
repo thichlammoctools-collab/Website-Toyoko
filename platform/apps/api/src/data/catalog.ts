@@ -5,6 +5,8 @@ export interface ProductCard {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
   short_description: string | null; price_min: number; price_compare: number | null; image_key: string | null;
   available: number; in_stock: boolean; created_at: number;
+  /** Phiên bản rẻ nhất còn bán, để nút thêm giỏ nhanh trên thẻ sản phẩm dùng đúng giá price_min. */
+  variant_id: string | null; variant_sku: string | null;
 }
 export interface Variant { id: string; sku: string; barcode: string | null; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number }
 export interface ProductDetail extends Record<string, unknown> {
@@ -54,6 +56,8 @@ export async function listProducts(db: D1Database, q: ProductListQuery): Promise
     SELECT p.id, p.slug, p.name, p.brand, cat.slug AS category_slug, cat.name AS category_name, p.short_description, p.created_at,
            MIN(v.price_retail) AS price_min, MAX(v.price_compare) AS price_compare,
            COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, MAX(v.allow_backorder) AS allow_backorder,
+           (SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ORDER BY v2.price_retail ASC, v2.is_default DESC, v2.sort_order LIMIT 1) AS variant_id,
+           (SELECT v2.sku FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ORDER BY v2.price_retail ASC, v2.is_default DESC, v2.sort_order LIMIT 1) AS variant_sku,
            (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key
     ${base} ORDER BY ${order} LIMIT ? OFFSET ?`;
   const countSql = `SELECT COUNT(*) AS n FROM (SELECT p.id, MIN(v.price_retail) AS price_min ${base})`;

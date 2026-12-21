@@ -85,6 +85,12 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
     { name: p.name },
   ];
   const canBuy = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
+  // Giới hạn số lượng đặt được: còn tồn thì không quá tồn, nhận đặt trước thì tối đa 99 như giỏ hàng.
+  const maxQty = v && v.allow_backorder !== 1 ? Math.max(1, Math.min(99, v.available)) : 99;
+  const stockText = !v || v.price_retail <= 0 ? null
+    : v.available > 0 ? 'Còn hàng'
+    : v.allow_backorder === 1 ? 'Nhận đặt hàng trước'
+    : 'Tạm hết hàng';
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key) }) : '';
   const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
   return (
@@ -129,16 +135,20 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
             </div>
           )}
           {p.short_description && <p class="pd-short">{p.short_description}</p>}
+          {stockText && <p class={canBuy ? 'stock in' : 'stock oos'} data-stock-status>{stockText}</p>}
           {canBuy ? (
+            <>
             <div class="pd-buy">
               <div class="qty" data-qty>
                 <button type="button" data-qty-dec aria-label="Giảm">−</button>
-                <input type="number" min="1" max="99" value="1" aria-label="Số lượng" data-qty-input />
+                <input type="number" min="1" max={maxQty} value="1" aria-label="Số lượng" data-qty-input data-max-qty={maxQty} />
                 <button type="button" data-qty-inc aria-label="Tăng">+</button>
               </div>
               <button type="button" class="btn btn-ghost" data-add-to-cart={cartItem}>Thêm vào giỏ</button>
               <button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay</button>
             </div>
+            <p class="error" data-qty-error role="alert" hidden></p>
+            </>
           ) : (
             <div class="pd-buy"><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Liên hệ đặt hàng qua Zalo</a></div>
           )}
@@ -229,6 +239,7 @@ export function CheckoutPage({ provinces }: { provinces: { code: string; name: s
           <h2>Đơn hàng</h2>
           <div data-checkout-lines></div>
           <div class="coupon"><input name="couponCode" placeholder="Mã giảm giá" autocomplete="off" /><button type="button" class="btn" data-apply-coupon>Áp dụng</button></div>
+          <p class="coupon-msg" data-coupon-msg role="alert" hidden></p>
           <div class="row"><span>Tạm tính</span><span data-q-subtotal>0đ</span></div>
           <div class="row"><span>Giảm giá</span><span data-q-discount>0đ</span></div>
           <div class="row"><span>Vận chuyển</span><span data-q-shipping>Chọn tỉnh/thành</span></div>

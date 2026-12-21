@@ -10,9 +10,12 @@
   function add(item, qty) {
     var items = read();
     var found = items.find(function (i) { return i.variantId === item.variantId; });
-    if (found) found.quantity = Math.min(99, found.quantity + qty);
+    var next = (found ? found.quantity : 0) + qty;
+    if (next > 99) return 'Giỏ hàng tối đa 99 sản phẩm cho mỗi mặt hàng. Bạn đang có ' + (found ? found.quantity : 0) + ' trong giỏ.';
+    if (found) found.quantity = next;
     else items.push(Object.assign({}, item, { quantity: qty }));
     write(items);
+    return '';
   }
   function renderCount() {
     var n = read().reduce(function (s, i) { return s + i.quantity; }, 0);
@@ -22,16 +25,44 @@
     var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2200);
   }
-  function qtyValue() { var i = document.querySelector('[data-qty-input]'); var n = i ? parseInt(i.value, 10) : 1; return n >= 1 && n <= 99 ? n : 1; }
+  function qtyError(msg) {
+    var box = document.querySelector('[data-qty-error]');
+    if (box) { box.textContent = msg; box.hidden = !msg; }
+    if (msg) toast(msg);
+  }
+  /* Số lượng khách gõ: sai thì báo rõ và trả về 0 để dừng, không tự đổi ngầm thành 1.
+     Trang danh sách (thêm giỏ nhanh) không có ô số lượng thì mặc định 1. */
+  function qtyValue() {
+    var i = document.querySelector('[data-qty-input]');
+    if (!i) return 1;
+    var max = parseInt(i.getAttribute('data-max-qty'), 10) || 99;
+    var raw = String(i.value).trim();
+    var n = /^[0-9]+$/.test(raw) ? parseInt(raw, 10) : NaN;
+    if (!n || n < 1) { qtyError('Số lượng phải từ 1 trở lên.'); i.focus(); return 0; }
+    if (n > max) { qtyError(max < 99 ? 'Sản phẩm chỉ còn ' + max + ' trong kho, bạn giảm số lượng giúp nhé.' : 'Số lượng tối đa là 99 cho mỗi mặt hàng.'); i.focus(); return 0; }
+    qtyError('');
+    return n;
+  }
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-add-to-cart],[data-buy-now],[data-qty-inc],[data-qty-dec],[data-gallery-thumb],[data-cart-remove],[data-cart-inc],[data-cart-dec]');
     if (!t) return;
-    if (t.hasAttribute('data-add-to-cart')) { add(JSON.parse(t.getAttribute('data-add-to-cart')), qtyValue()); toast('Đã thêm vào giỏ hàng'); }
-    else if (t.hasAttribute('data-buy-now')) { add(JSON.parse(t.getAttribute('data-buy-now')), qtyValue()); location.href = '/gio-hang'; }
+    if (t.hasAttribute('data-add-to-cart') || t.hasAttribute('data-buy-now')) {
+      var qty = qtyValue(); if (!qty) return;
+      var err = add(JSON.parse(t.getAttribute(t.hasAttribute('data-buy-now') ? 'data-buy-now' : 'data-add-to-cart')), qty);
+      if (err) { qtyError(err); return; }
+      if (t.hasAttribute('data-buy-now')) location.href = '/thanh-toan';
+      else toast('Đã thêm vào giỏ hàng');
+    }
     else if (t.hasAttribute('data-qty-inc') || t.hasAttribute('data-qty-dec')) {
       var input = document.querySelector('[data-qty-input]');
-      input.value = Math.max(1, Math.min(99, qtyValue() + (t.hasAttribute('data-qty-inc') ? 1 : -1)));
+      var max = parseInt(input.getAttribute('data-max-qty'), 10) || 99;
+      var cur = parseInt(input.value, 10);
+      if (!cur || cur < 1) cur = 1;
+      var nextQty = cur + (t.hasAttribute('data-qty-inc') ? 1 : -1);
+      if (nextQty > max) { qtyError(max < 99 ? 'Sản phẩm chỉ còn ' + max + ' trong kho.' : 'Số lượng tối đa là 99 cho mỗi mặt hàng.'); return; }
+      qtyError('');
+      input.value = Math.max(1, nextQty);
     } else if (t.hasAttribute('data-gallery-thumb')) {
       var main = document.querySelector('[data-gallery-main]'); if (main) { main.src = t.getAttribute('data-gallery-thumb'); main.alt = t.getAttribute('data-gallery-alt') || main.alt; }
       document.querySelectorAll('[data-gallery-thumb]').forEach(function (b) { b.classList.toggle('on', b === t); });
@@ -39,6 +70,7 @@
       var id = t.getAttribute('data-id'); var items = read();
       var it = items.find(function (i) { return i.variantId === id; }); if (!it) return;
       if (t.hasAttribute('data-cart-remove')) items = items.filter(function (i) { return i !== it; });
+      else if (t.hasAttribute('data-cart-inc') && it.quantity >= 99) { toast('Số lượng tối đa là 99 cho mỗi mặt hàng.'); return; }
       else it.quantity = Math.max(1, Math.min(99, it.quantity + (t.hasAttribute('data-cart-inc') ? 1 : -1)));
       write(items); renderCart();
     }
@@ -53,11 +85,28 @@
       return '<div class="cart-item"><a href="' + href + '"><img src="' + esc(i.image) + '" alt=""></a>' +
         '<div><h3><a href="' + href + '">' + esc(i.name) + '</a></h3><div class="price">' + fmt(i.price) + '</div>' +
         '<button class="rm" data-cart-remove data-id="' + esc(i.variantId) + '">Xoá</button></div>' +
-        '<div class="qty"><button data-cart-dec data-id="' + esc(i.variantId) + '" aria-label="Giảm">−</button><input value="' + i.quantity + '" readonly aria-label="Số lượng"><button data-cart-inc data-id="' + esc(i.variantId) + '" aria-label="Tăng">+</button></div></div>';
+        '<div class="qty"><button data-cart-dec data-id="' + esc(i.variantId) + '" aria-label="Giảm">−</button><input type="number" min="1" max="99" value="' + i.quantity + '" data-cart-qty data-id="' + esc(i.variantId) + '" aria-label="Số lượng"><button data-cart-inc data-id="' + esc(i.variantId) + '" aria-label="Tăng">+</button></div></div>';
     }).join('');
     summary.hidden = false;
     document.querySelector('[data-cart-subtotal]').textContent = fmt(items.reduce(function (s, i) { return s + i.price * i.quantity; }, 0));
   }
+
+  /* Gõ số lượng trực tiếp trong giỏ: sai thì báo rõ và giữ số cũ, không đổi ngầm thành 1. */
+  document.addEventListener('change', function (e) {
+    var input = e.target.closest ? e.target.closest('[data-cart-qty]') : null;
+    if (!input) return;
+    var items = read();
+    var it = items.find(function (i) { return i.variantId === input.getAttribute('data-id'); });
+    if (!it) return;
+    var raw = String(input.value).trim();
+    var n = /^[0-9]+$/.test(raw) ? parseInt(raw, 10) : NaN;
+    if (!n || n < 1 || n > 99) {
+      toast(!n || n < 1 ? 'Số lượng phải từ 1 trở lên. Muốn bỏ mặt hàng này, bạn bấm Xoá nhé.' : 'Số lượng tối đa là 99 cho mỗi mặt hàng.');
+      input.value = it.quantity;
+      return;
+    }
+    it.quantity = n; write(items); renderCart();
+  });
 
   renderCount(); renderCart();
   window.addEventListener('storage', function (e) { if (e.key === KEY) { renderCount(); renderCart(); } });
@@ -86,7 +135,15 @@
     var errBox = $('[data-checkout-error]');
     var idemKey = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, '');
     var coupon = '';
+    var couponInvalid = false;
     var showErr = function (m) { errBox.textContent = m; errBox.hidden = !m; };
+    var couponMsg = $('[data-coupon-msg]');
+    var showCoupon = function (m, ok) {
+      if (!couponMsg) return;
+      couponMsg.textContent = m || '';
+      couponMsg.className = 'coupon-msg ' + (ok ? 'ok' : 'err');
+      couponMsg.hidden = !m;
+    };
     if (!items.length) { form.hidden = true; $('[data-checkout-empty]').hidden = false; }
     else {
       var refresh = function () {
@@ -104,16 +161,27 @@
           if (q.credit) {
             $('[data-pay-debt-text]').textContent = 'Ghi công nợ (' + (q.credit.mode === 'monthly' ? 'chốt cuối tháng, thanh toán sau ' + q.credit.days + ' ngày' : 'thanh toán sau ' + q.credit.days + ' ngày kể từ khi giao') + (q.credit.remaining != null ? ', hạn mức còn ' + fmt(q.credit.remaining) : '') + ')';
           } else if (debt.querySelector('input').checked) { form.querySelector('[name=paymentMethod][value=cod]').checked = true; }
+          /* Mã giảm giá sai phải báo rõ cho khách, máy chủ đã trả lý do trong q.coupon. */
+          couponInvalid = !!(coupon && q.coupon && !q.coupon.applied);
+          if (couponInvalid) showCoupon(q.coupon.message || 'Mã giảm giá không hợp lệ.', false);
+          else if (coupon && q.coupon && q.coupon.applied) showCoupon('Đã áp dụng mã ' + q.coupon.code + (q.discount ? ', giảm ' + fmt(q.discount) : '') + '.', true);
+          else showCoupon('', false);
           showErr('');
         }).catch(function (e) { showErr(e.message); });
       };
       form.provinceCode.addEventListener('change', refresh);
-      $('[data-apply-coupon]').addEventListener('click', function () { coupon = form.couponCode.value.trim(); refresh(); });
+      $('[data-apply-coupon]').addEventListener('click', function () {
+        coupon = form.couponCode.value.trim();
+        if (!coupon) { showCoupon('Bạn nhập mã giảm giá trước rồi bấm Áp dụng nhé.', false); form.couponCode.focus(); return; }
+        refresh();
+      });
+      form.couponCode.addEventListener('input', function () { showCoupon('', false); });
       refresh();
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var btn = $('[data-checkout-submit]');
         if (btn.disabled) return;
+        if (couponInvalid) { showCoupon('Mã giảm giá đang không hợp lệ. Bạn sửa hoặc xoá mã rồi đặt hàng lại nhé.', false); form.couponCode.focus(); return; }
         var f = form.elements;
         var email = f.email.value.trim();
         var body = {

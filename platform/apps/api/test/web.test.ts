@@ -8,9 +8,11 @@ beforeAll(async () => {
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO categories (id, slug, name, description, meta_title, meta_description, created_at, updated_at) VALUES ('cw','may-mai','Máy mài','Máy mài góc Toyoko chính hãng','Máy mài Toyoko giá tốt','Tổng hợp máy mài góc Toyoko chính hãng, bảo hành điện tử.',?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pw','may-mai-t100','Máy mài góc T100 <b>','cw',12,?,?)").bind(now, now),
-    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, barcode, price_retail, is_default, created_at, updated_at) VALUES ('vw','pw','T100','8930000000012',890000,1,?,?)").bind(now, now),
+    env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, barcode, price_retail, is_default, allow_backorder, created_at, updated_at) VALUES ('vw','pw','T100','8930000000012',890000,1,0,?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO product_specs (id, product_id, name, value) VALUES ('sw','pw','Công suất','850W')"),
     env.DB.prepare("INSERT OR IGNORE INTO product_images (id, product_id, r2_key, alt, sort_order) VALUES ('imw1','pw','products/t100.webp','Máy mài T100 mặt trước',0)"),
+    env.DB.prepare("INSERT OR IGNORE INTO warehouses (id, code, name, is_default, created_at) VALUES ('ww','KHO-WEB','Kho web',0,?)").bind(now),
+    env.DB.prepare("INSERT OR IGNORE INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES ('vw','ww',5,0,?)").bind(now),
     env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES ('pw2','may-mai-multi','Máy mài đa phiên bản','cw',6,?,?)").bind(now, now),
     env.DB.prepare("INSERT OR IGNORE INTO product_variants (id, product_id, sku, price_retail, is_default, sort_order, created_at, updated_at) VALUES ('vw2a','pw2','M-BODY',500000,1,0,?,?), ('vw2b','pw2','M-FULL',950000,0,1,?,?)").bind(now, now, now, now),
     env.DB.prepare("INSERT OR REPLACE INTO redirects (from_path, to_path, created_at) VALUES ('/product/may-mai-cu','/san-pham/may-mai-t100',?)").bind(now),
@@ -89,6 +91,18 @@ describe('trang web khách', () => {
     expect((await get('/danh-muc/khong-co')).status).toBe(404);
   });
 
+  it('thẻ sản phẩm hiện còn hàng và nút thêm giỏ nhanh, chi tiết giới hạn số lượng theo tồn', async () => {
+    const list = await (await get('/danh-muc/may-mai')).text();
+    expect(list).toContain('Còn hàng');
+    expect(list).toContain('data-add-to-cart');
+    expect(list).toContain('Thêm vào giỏ');
+    const detail = await (await get('/san-pham/may-mai-t100')).text();
+    expect(detail).toContain('data-stock-status');
+    expect(detail).toContain('Còn hàng');
+    expect(detail).toContain('data-max-qty="5"');
+    expect(detail).toContain('data-qty-error');
+  });
+
   it('chuyển hướng URL cũ 301', async () => {
     const r1 = await get('/product/may-mai-cu');
     expect(r1.status).toBe(301);
@@ -118,8 +132,20 @@ describe('tệp tĩnh', () => {
   it('phục vụ CSS, JS, logo đóng gói trong Worker', async () => {
     const css = await get('/assets/app.css');
     expect(css.headers.get('content-type')).toContain('text/css');
-    expect(await css.text()).toContain('--red');
-    expect((await get('/assets/app.js')).headers.get('content-type')).toContain('javascript');
+    const cssText = await css.text();
+    expect(cssText).toContain('--red');
+    // hidden phải thắng display của form/nhãn thanh toán, nếu không khách lẻ thấy "Ghi công nợ"
+    // và giỏ trống vẫn hiện form đặt hàng.
+    expect(cssText).toContain('[hidden]{display:none!important}');
+    const js = await get('/assets/app.js');
+    expect(js.headers.get('content-type')).toContain('javascript');
+    const jsText = await js.text();
+    // Mua ngay tới thẳng thanh toán, không ghé giỏ hàng.
+    expect(jsText).toContain("location.href = '/thanh-toan'");
+    expect(jsText).not.toContain("location.href = '/gio-hang'");
+    // Số lượng sai và mã giảm giá sai phải báo rõ, không đổi ngầm hay im lặng.
+    expect(jsText).toContain('Số lượng phải từ 1 trở lên');
+    expect(jsText).toContain('data-coupon-msg');
     expect((await get('/assets/logo.png')).headers.get('content-type')).toBe('image/png');
     expect((await get('/assets/khong.css')).status).toBe(404);
   });
@@ -131,6 +157,10 @@ describe('tệp tĩnh', () => {
     const html = await co.text();
     expect(html).toContain('data-checkout');
     expect(html).toContain('Hồ Chí Minh');
+    // Ghi công nợ mặc định ẩn, chỉ hiện khi máy chủ xác nhận đại lý có hạn mức.
+    expect(html).toMatch(/data-pay-debt[^>]*hidden/);
+    expect(html).toContain('data-coupon-msg');
+    expect(html).toMatch(/data-checkout-empty[^>]*hidden/);
     const tr = await get('/tra-cuu-don?code=QP1');
     expect(tr.headers.get('cache-control')).toBe('no-store');
     expect(await tr.text()).toContain('data-track-form');
