@@ -6,6 +6,8 @@ import { submitDealerApplication } from '../data/dealer-applications';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts } from '../data/catalog';
+import { runningPromotions } from '../data/promotions';
+import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
 import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
@@ -22,7 +24,8 @@ const LEGACY: Record<string, string> = {
 };
 
 async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404; q?: string; private?: boolean } = {}) {
-  const [site, categories] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB)]);
+  const [site, categories, promos] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB)]);
+  if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical)) body = <><PromoStrip promos={promos} />{body}</>;
   const origin = new URL(c.req.url).origin;
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
   c.header('Cache-Control', opts.status === 404 || opts.private ? 'no-store' : HTML_CACHE);
@@ -79,10 +82,10 @@ web.get('/', async (c) => {
   }, <HomePage site={site} categories={categories} covers={covers} newest={newest} total={total} />);
 });
 
-async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean }) {
+async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean; onSale?: boolean }) {
   const parsed = productListQuerySchema.safeParse({ ...c.req.query(), category: opts.category, q: opts.q, limit: 24 });
   const q = parsed.success ? parsed.data : productListQuerySchema.parse({ category: opts.category, q: opts.q, limit: 24 });
-  const { data, total } = await listProducts(c.env.DB, q);
+  const { data, total } = await listProducts(c.env.DB, q, { onSale: opts.onSale });
   const pages = Math.max(1, Math.ceil(total / q.limit));
   const base = listingUrl(opts.path, { q: opts.q, sort: q.sort, page: q.page });
   const filtered = q.sort !== 'newest' || q.minPrice != null || q.maxPrice != null || !!q.brand;
@@ -110,6 +113,16 @@ web.get('/san-pham', (c) => listing(c, {
   path: '/san-pham', title: 'Tất cả sản phẩm', crumbs: [{ name: 'Trang chủ', href: '/' }, { name: 'Sản phẩm' }],
   seoTitle: 'Sản phẩm Toyoko chính hãng | Toyoko Quang Phú', description: 'Danh sách máy cầm tay Toyoko: máy khoan, máy bắt vít, máy siết bu lông, máy mài, máy cắt, pin sạc.',
 }));
+
+web.get('/khuyen-mai', async (c) => {
+  const promos = await runningPromotions(c.env.DB);
+  return listing(c, {
+    path: '/khuyen-mai', title: 'Khuyến mãi', onSale: true, noindex: !promos.length,
+    intro: promos.length ? promos.map((p) => p.name + (p.ends_at ? ` (đến hết ${dayMonth(p.ends_at)})` : '')).join(', ') : 'Hiện chưa có chương trình khuyến mãi',
+    crumbs: [{ name: 'Trang chủ', href: '/' }, { name: 'Khuyến mãi' }],
+    seoTitle: 'Khuyến mãi máy cầm tay Toyoko | Toyoko Quang Phú', description: 'Sản phẩm Toyoko chính hãng đang giảm giá tại Toyoko Quang Phú, giao hàng toàn quốc.',
+  });
+});
 
 web.get('/danh-muc/:slug', async (c) => {
   const slug = c.req.param('slug');

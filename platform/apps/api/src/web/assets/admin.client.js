@@ -20,6 +20,7 @@
       img.src = url;
     });
   }
+  window.adminToWebp = toWebp; // trang sửa sản phẩm dùng lại
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form.hasAttribute || !form.hasAttribute('data-webp') || form.__done) return;
