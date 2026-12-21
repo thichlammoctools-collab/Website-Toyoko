@@ -17,7 +17,7 @@ export const PAID_SUM = "COALESCE((SELECT SUM(amount) FROM payments WHERE order_
 
 /**
  * Cập nhật trạng thái thanh toán theo số tiền đã nhận, và khoản chờ thu bằng đúng phần còn thiếu.
- * Phần còn thiếu luôn chờ ở dạng thu khi giao hàng (provider 'cod'), giao xong thì tính là đã thu.
+ * Phần còn thiếu chờ ở dạng thu khi giao hàng (provider 'cod') cho tới khi nhân viên ghi nhận đã nhận tiền.
  */
 export const settleStatements = (db: D1Database, orderId: string, now: number): D1PreparedStatement[] => [
   db.prepare(`UPDATE orders AS o SET updated_at = ?2, payment_status = CASE WHEN ${PAID_SUM} >= o.total THEN 'paid' ELSE 'unpaid' END WHERE o.id = ?1 AND o.payment_status IN ('unpaid','paid')`).bind(orderId, now),

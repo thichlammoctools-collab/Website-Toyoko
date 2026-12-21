@@ -15,7 +15,7 @@ const providerOf = (method: string) => (method === 'cash' ? 'cod' : 'bank_transf
 
 /**
  * Ghi nhận tiền đã nhận của một đơn: nhiều dòng hình thức trong một lần, và ghi được nhiều lần tới khi đủ.
- * Thu một phần thì đơn vẫn đi tiếp, phần còn lại thu khi giao hàng.
+ * Thu một phần thì đơn vẫn đi tiếp, phần còn lại thu khi giao hàng rồi ghi nhận tiếp.
  */
 export async function recordOrderPayment(db: D1Database, code: string, staffId: string, p: PayInput, media?: Media, now = Date.now()): Promise<'recorded' | 'refund_requested'> {
   const o = await load(db, code);

@@ -5,7 +5,7 @@ import {
 import { ApiError, notFound } from '../lib/errors';
 import { outstandingFor, type Terms } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
-import { ensureRefundRequest, PAID_SUM } from './payments';
+import { ensureRefundRequest } from './payments';
 import { promotionsByIds, saleSql } from './promotions';
 import { deductStatements, restockStatements } from './stock';
 
@@ -378,14 +378,8 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
   const stmts = [db.prepare('INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), order.id, order.status, to, actor.type, actor.id ?? null, reason ?? null, now)];
   if (effect === 'deduct') stmts.push(...(await deductStatements(db, order.id, now)));
   if (effect === 'restock') stmts.push(...(await restockStatements(db, order.id, now)));
-  if (to === 'delivered') { // COD: khách đã trả tiền mặt cho shipper
-    stmts.push(
-      db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ? WHERE order_id = ? AND provider = 'cod' AND status = 'pending'").bind(now, order.id),
-      // Đơn chuyển khoản mới thu một phần thì phần còn lại cũng được thu lúc giao
-      db.prepare(`UPDATE orders AS o SET payment_status = 'paid' WHERE o.id = ? AND o.payment_status = 'unpaid' AND (o.payment_method = 'cod' OR ${PAID_SUM} >= o.total)`).bind(order.id),
-      db.prepare("UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL").bind(now, order.id),
-    );
-  }
+  // Giao xong không có nghĩa là đã nhận tiền (shipper còn giữ tiền thu hộ, đơn công nợ trả sau): nhân viên ghi nhận tiền riêng.
+  if (to === 'delivered') stmts.push(db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL').bind(now, order.id));
   if (to === 'cancelled') {
     stmts.push(
       db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),

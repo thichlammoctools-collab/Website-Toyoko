@@ -63,13 +63,13 @@ describe('trừ kho khi giao hàng', () => {
 });
 
 describe('giao hàng thành công và COD', () => {
-  it('COD giao xong: ghi nhận đã thu tiền; hoàn tất đơn', async () => {
+  it('COD giao xong vẫn chưa thanh toán cho tới khi nhân viên ghi nhận tiền; hoàn tất đơn', async () => {
     const code = await place('vs2', 1);
     await createShipment(env.DB, null, code, { carrier: 'store' }, staff);
     await markShipping(env.DB, code, staff);
     await markDelivered(env.DB, code, staff);
     const o = await env.DB.prepare("SELECT status, payment_status, delivered_at, (SELECT status FROM payments WHERE order_id = orders.id) AS pay FROM orders WHERE code = ?").bind(code).first<Record<string, unknown>>();
-    expect(o).toMatchObject({ status: 'delivered', payment_status: 'paid', pay: 'succeeded' });
+    expect(o).toMatchObject({ status: 'delivered', payment_status: 'unpaid', pay: 'pending' });
     expect(o!.delivered_at).toBeTruthy();
     await markCompleted(env.DB, code, staff);
     expect(await status(code)).toBe('completed');

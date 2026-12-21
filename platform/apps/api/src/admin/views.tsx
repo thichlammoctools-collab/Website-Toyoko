@@ -268,10 +268,11 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
           }))} />}
           {!!o.on_credit && credit && <PayList csrf={staff.csrf} rows={credit.payments.map((p) => ({ id: p.id, label: METHOD_LABEL[p.method] ?? p.method, amount: p.amount, when: fmtDay(p.paid_at), staff: p.staff_name, reference: p.reference, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at }))} />}
           {!!o.on_credit && credit && <p class="muted">Đã thu gồm cả phần trừ từ công nợ tổng. <a href={`/quan-tri/cong-no/${credit.accountId}`}>Xem công nợ của đại lý</a></p>}
+          {!o.on_credit && due > 0 && ['delivered', 'completed'].includes(status) && <p class="warn">Đã giao hàng nhưng chưa ghi nhận đủ tiền.</p>}
           {canPay && <p class="right"><button type="button" class="btn primary" data-dialog="pay">Ghi nhận thanh toán</button></p>}
           {canPay && (
             <PayDialog id="pay" action={act('thanh-toan')} csrf={staff.csrf} due={due} prefill={due} methods={o.on_credit ? DEBT_METHODS : ORDER_METHODS} form={payForm} err={flash?.err}>
-              <p class="muted">Đơn {o.code}. Thu một phần cũng được, phần còn lại {o.on_credit ? 'vẫn tính vào công nợ' : 'thu khi giao hàng hoặc ghi nhận sau'}.</p>
+              <p class="muted">Đơn {o.code}. Thu một phần cũng được, phần còn lại {o.on_credit ? 'vẫn tính vào công nợ' : 'thu khi giao hàng rồi ghi nhận tiếp'}.</p>
               {ghnCod && <p class="warn">GHN đang thu hộ {formatVnd(ghnCod)}. Nếu khách đã trả trước, hãy sửa tiền thu hộ trên GHN.</p>}
             </PayDialog>
           )}

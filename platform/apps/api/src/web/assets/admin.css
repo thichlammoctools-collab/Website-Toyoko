@@ -81,9 +81,9 @@ td .inline{margin:2px 0}
 .refund-done{display:flex}.refund-done input[name=note]{flex:1 1 200px}.refund-done .btn{margin-left:auto}
 .ad-dialog-foot{display:flex;justify-content:flex-end}
 /* Ghi nhận thanh toán */
-.pay-form .ad-dialog-foot{position:sticky;bottom:-16px;align-items:center;justify-content:space-between;gap:12px;margin:12px -16px -16px;padding:10px 16px;background:#fff;border-top:1px solid #e3e5ea}.pay-form .ad-dialog-foot .btn{min-height:44px;white-space:nowrap}
+.pay-form .ad-dialog-foot{position:sticky;bottom:-16px;align-items:center;justify-content:space-between;gap:12px;margin:12px -16px -16px;padding:10px 16px;background:#fff;border-top:1px solid #e3e5ea}.pay-form .ad-dialog-foot .btn{white-space:nowrap}
 .pay-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;border:1px solid #e3e5ea;border-radius:10px;padding:2px 12px 6px;margin-bottom:10px}.pay-line label{margin:6px 0}.pay-line label:nth-of-type(n+3){grid-column:1/-1}.pay-line input[type=file]{padding:7px}.pay-line select{padding-left:7px;padding-right:2px}
-.pay-remove{display:none;grid-column:1/-1;justify-self:end;min-height:40px}.many .pay-remove{display:block}.pay-form [data-pay-add]{min-height:44px}.pay-form [hidden]{display:none}
+.pay-remove{display:none;grid-column:1/-1;justify-self:end}.many .pay-remove{display:block}.pay-form [hidden]{display:none}
 @media(max-width:640px){.pay-form input,.pay-form select{font-size:16px;min-height:44px}}
 .pay-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.pay-kpis span{display:block;color:#666;font-size:.82rem}.pay-kpis strong{overflow-wrap:anywhere}.pay-kpis .left strong{color:#c40000}
 .pay-list{list-style:none;margin:8px 0;padding:0}.pay-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eef0f3}.pay-info{min-width:0;overflow-wrap:anywhere}.pay-info .st{margin-left:6px}.pay-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.pay-side form{margin:0}.pay-list .voided .pay-side strong{text-decoration:line-through;color:#777}

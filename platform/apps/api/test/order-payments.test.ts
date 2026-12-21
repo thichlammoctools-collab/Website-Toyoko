@@ -86,8 +86,12 @@ describe('ghi nhận thanh toán đơn hàng', () => {
     await createShipment(env.DB, null, o.code, { carrier: 'store' }, { type: 'staff', id: 'x' });
     expect(await env.DB.prepare('SELECT cod_amount FROM shipments WHERE order_id = ?').bind(id).first()).toEqual({ cod_amount: left });
     await markDelivered(env.DB, o.code, { type: 'staff', id: 'x' });
+    // giao xong không tự thành đã thanh toán; nhận tiền từ shipper rồi mới ghi
+    expect(await order(o.code)).toMatchObject({ status: 'delivered', payment_status: 'unpaid' });
+    expect(await html(`/quan-tri/don-hang/${o.code}`)).toContain('chưa ghi nhận đủ tiền');
+    expect((await pay(o.code, [{ method: 'cash', amount: String(left) }])).status).toBe(303);
     expect(await order(o.code)).toMatchObject({ status: 'delivered', payment_status: 'paid' });
-    expect(await live(o.code)).toEqual([['bank_transfer', 1_000_000, 'succeeded'], ['cod', left, 'succeeded']]);
+    expect(await live(o.code)).toEqual([['bank_transfer', 1_000_000, 'succeeded'], ['cash', left, 'succeeded']]);
   });
 
   it('chặn vượt số còn thiếu, mã tham chiếu trùng, file lạ; lỗi thì mở lại form và không để sót file', async () => {
@@ -190,5 +194,7 @@ describe('đại lý trả theo đơn và theo công nợ tổng', () => {
     await env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, subtotal, total, customer_name, customer_phone, customer_email, customer_type, on_credit, debt_days, debt_mode, shipping_address, created_at, updated_at) VALUES ('c4','OPNO4','web','packing','cod',900000,900000,'ĐL','0938895799','dl-op@test.vn','dealer',1,30,'per_order','{}',?,?)`).bind(now, now).run();
     await createShipment(env.DB, null, 'OPNO4', { carrier: 'store' }, { type: 'staff', id: 'x' });
     expect(await env.DB.prepare("SELECT cod_amount FROM shipments WHERE order_id = 'c4'").first()).toEqual({ cod_amount: 0 });
+    await markDelivered(env.DB, 'OPNO4', { type: 'staff', id: 'x' });
+    expect(await order('OPNO4')).toMatchObject({ status: 'delivered', payment_status: 'unpaid' });
   });
 });
