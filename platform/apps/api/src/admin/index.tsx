@@ -17,7 +17,7 @@ import { completeRefund } from '../data/payments';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { ReportPage } from './report-views';
-import { StaffPage } from './staff-views';
+import { RolesPage, StaffPage } from './staff-views';
 import { setStaffLevel } from '../data/staff-level';
 import { AvatarPage } from './avatar-views';
 import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
@@ -30,7 +30,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
@@ -200,7 +200,7 @@ const flashOf = (c: Context<AppEnv>) => (c.req.query('ok') ? { ok: c.req.query('
 const staffPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
   c.html(<StaffPage staff={c.get('staff')} rows={await listStaff(c.env.DB)} roles={await listRoles(c.env.DB)} flash={flash} />, status);
 const rolesPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
-  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} flash={flash} />, status);
+  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} people={await listStaff(c.env.DB)} flash={flash} />, status);
 
 const run = (base: string, render: typeof staffPage, path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, string | File | (string | File)[]>) => Promise<void>) =>
   admin.post(path, requireStaff(OWNER), async (c) => {

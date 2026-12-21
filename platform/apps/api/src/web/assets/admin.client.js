@@ -106,3 +106,24 @@
     });
   });
 })();
+
+// Phân quyền: tích quyền thao tác thì tự tích quyền xem đi kèm; bỏ quyền xem thì bỏ luôn thao tác (máy chủ vẫn kiểm tra lại).
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form[data-perms]').forEach(function (form) {
+      var boxes = [].slice.call(form.querySelectorAll('input[name=perm]'));
+      form.addEventListener('change', function (e) {
+        var t = e.target;
+        if (t.hasAttribute('data-copy')) {
+          var keys = t.value.split(' ');
+          boxes.forEach(function (b) { b.checked = keys.indexOf(b.value) >= 0; });
+        } else if (t.name === 'perm') {
+          boxes.forEach(function (b) {
+            if (t.checked && b.value === t.dataset.needs) b.checked = true;
+            if (!t.checked && b.dataset.needs === t.value) b.checked = false;
+          });
+        }
+      });
+    });
+  });
+})();

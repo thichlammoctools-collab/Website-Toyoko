@@ -9,3 +9,7 @@
 .sf-form{display:grid;gap:10px;margin:0;padding:12px 0;border-top:1px solid #eef0f3}.sf-form label{margin:0}.sf-form select,.sf-form input,.sf-new select,.sf-new input{min-height:44px}.sf-form .btn{min-height:44px;justify-self:end}
 .sf-edit .right{border-top:1px solid #eef0f3;margin:0;padding:12px 0}.sf-edit .right .btn{min-height:44px;display:inline-flex;align-items:center}
 @media(min-width:700px){.sf-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}.sf-line{margin:0}.sf-edit{grid-column:1/-1}.sf-form{grid-template-columns:repeat(2,minmax(0,260px)) auto;align-items:end;justify-content:start}.sf-form .btn{justify-self:start}}
+
+/* Vai trò và phân quyền */
+.rl-role>summary{-webkit-tap-highlight-color:transparent}.rl-role,.rl-owner,.fold.ad-card{margin:10px 0}.rl-role>summary{margin:-6px 0}.rl-head{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rl-head h2{margin:0}.rl-head span{font-size:.85rem;color:#666;overflow-wrap:anywhere}.rl-owner .hint{margin:6px 0 0}
+.rl-form{margin:12px 0 0}.rl-form label{margin:0 0 10px}.rl-form>label input,.rl-copy select{min-height:44px;max-width:420px}.rl-form fieldset{min-width:0}.rl-form label.radio{min-height:40px;margin:0;align-items:center;gap:10px}.rl-form label.radio input{flex:none;width:20px;height:20px;accent-color:#c40000}.rl-form .right .btn,.rl-role .right .btn{min-height:44px}

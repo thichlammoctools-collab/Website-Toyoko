@@ -1,6 +1,7 @@
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import { DEFAULT_LEVEL, levelLabel, STAFF_LEVELS } from '../data/staff-level';
 import type { Staff } from './auth';
+import { NEEDS, PERMISSION_GROUPS } from './permissions';
 import { AdminLayout, Avatar, FlashMsg, fmtTime, type Flash } from './views';
 
 /** Chọn cấp và người quản lý; admin.js khoá những người không ở cấp cao hơn cấp đang chọn. */
@@ -14,6 +15,77 @@ const LevelFields = ({ rows, self }: { rows: StaffRow[]; self?: StaffRow }) => (
     </select></label>
   </>
 );
+
+/** Hai trang đi cùng nhau: ai làm gì (Nhân viên) và mỗi vai trò được làm gì (Vai trò). */
+const PeopleTabs = ({ on }: { on: 'staff' | 'roles' }) => (
+  <nav class="tabs" aria-label="Nhân viên và phân quyền">
+    <a href="/quan-tri/nhan-vien" class={on === 'staff' ? 'on' : ''} aria-current={on === 'staff' ? 'page' : undefined}>Nhân viên</a>
+    <a href="/quan-tri/phan-quyen" class={on === 'roles' ? 'on' : ''} aria-current={on === 'roles' ? 'page' : undefined}>Vai trò và quyền</a>
+  </nav>
+);
+
+const TOTAL = PERMISSION_GROUPS.reduce((n, g) => n + g.items.length, 0);
+const PermFields = ({ checked }: { checked: string[] }) => (
+  <div class="perms">
+    {PERMISSION_GROUPS.map((g) => (
+      <fieldset class="perm"><legend>{g.title}</legend>
+        {g.items.map((i) => <label class="radio"><input type="checkbox" name="perm" value={i.key} data-needs={NEEDS[i.key]} checked={checked.includes(i.key)} /> {i.label}</label>)}
+      </fieldset>
+    ))}
+  </div>
+);
+
+export function RolesPage({ staff, roles, people, flash }: { staff: Staff; roles: RoleRow[]; people: StaffRow[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const editable = roles.filter((r) => !r.is_owner);
+  return (
+    <AdminLayout title="Phân quyền" staff={staff} nav="roles">
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=1" />
+      <h1>Vai trò và phân quyền</h1>
+      <PeopleTabs on="roles" />
+      <FlashMsg f={flash} />
+      <p class="hint">Mỗi nhân viên có một vai trò. Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay.</p>
+      <details class="ad-card fold" open={!!flash?.err}>
+        <summary><h2>Tạo vai trò mới</h2></summary>
+        <form method="post" action="/quan-tri/phan-quyen" class="rl-form" data-perms>{csrf}
+          <label>Tên vai trò<input name="name" required /></label>
+          <label class="rl-copy">Sao chép quyền từ<select data-copy>
+            <option value="">Không sao chép</option>
+            {editable.map((r) => <option value={r.permissions.join(' ')}>{r.name}</option>)}
+          </select></label>
+          <PermFields checked={[]} />
+          <div class="right"><button class="btn primary">Tạo vai trò</button></div>
+        </form>
+      </details>
+      {roles.map((r) => {
+        const who = people.filter((p) => p.role_id === r.id).map((p) => p.name);
+        const count = r.is_owner ? TOTAL : r.permissions.length;
+        const head = (
+          <div class="rl-head">
+            <h2>{r.name}</h2>
+            <span>{count}/{TOTAL} quyền · {who.length ? who.join(', ') : 'chưa có ai'}</span>
+          </div>
+        );
+        if (r.is_owner) return <section class="ad-card rl-owner">{head}<p class="hint">Luôn có mọi quyền, không sửa hay xoá được.</p></section>;
+        const base = `/quan-tri/phan-quyen/${r.id}`;
+        return (
+          <details class="ad-card fold rl-role">
+            <summary>{head}</summary>
+            <form id={`luu-${r.id}`} method="post" action={base} class="rl-form" data-perms>{csrf}
+              <label>Tên vai trò<input name="name" value={r.name} required /></label>
+              <PermFields checked={r.permissions} />
+            </form>
+            {who.length > 0 && <p class="hint">Muốn xoá vai trò này, hãy chuyển {who.length} người đang dùng sang vai trò khác trước.</p>}
+            <div class="right">
+              {who.length === 0 && <form method="post" action={`${base}/xoa`} class="inline" data-confirm={`Xoá vai trò "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá vai trò</button></form>}
+              <button class="btn primary" form={`luu-${r.id}`}>Lưu vai trò</button>
+            </div>
+          </details>
+        );
+      })}
+    </AdminLayout>
+  );
+}
 
 export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
@@ -66,6 +138,7 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
       <link rel="stylesheet" href="/assets/admin-staff.css?v=1" />
       <h1>Nhân viên <small>({rows.length})</small></h1>
+      <PeopleTabs on="staff" />
       <FlashMsg f={flash} />
       {STAFF_LEVELS.map((l) => {
         const group = rows.filter((r) => r.level === l.level);

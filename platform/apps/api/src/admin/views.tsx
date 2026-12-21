@@ -6,7 +6,6 @@ import type { Staff } from './auth';
 import { can } from './auth';
 import { avatarUrl } from '../data/staff-avatar';
 import type { AdminOrderRow } from '../data/admin-orders';
-import type { RoleRow } from '../data/admin-staff';
 import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
 import type { NotifRow } from '../data/notifications';
 import type { AccountRow } from '../data/dealers';
@@ -15,7 +14,7 @@ import type { Retail } from '../data/retail';
 import type { DealerRow, RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
 import type { AuditRow, ClaimRow, WarrantyRow } from '../data/admin-extra';
-import { PERMISSION_GROUPS, REFUND_VIEW } from './permissions';
+import { REFUND_VIEW } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -362,48 +361,6 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
 
 export type Flash = { ok?: string; err?: string };
 export const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role="status">{f.ok}</p>}{f?.err && <p class="err" role="alert">{f.err}</p>}</>;
-
-export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRow[]; flash?: Flash }) {
-  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
-  const perms = (checked: string[], locked = false) => PERMISSION_GROUPS.map((g) => (
-    <fieldset class="perm"><legend>{g.title}</legend>
-      {g.items.map((i) => <label class="radio"><input type="checkbox" name="perm" value={i.key} checked={locked || checked.includes(i.key)} disabled={locked} /> {i.label}</label>)}
-    </fieldset>
-  ));
-  return (
-    <AdminLayout title="Phân quyền" staff={staff} nav="roles">
-      <h1>Phân quyền theo vai trò</h1>
-      <FlashMsg f={flash} />
-      <p class="muted">Mỗi nhân viên có một vai trò. Quyền của vai trò thay đổi có hiệu lực ngay cho mọi nhân viên thuộc vai trò đó. Quyền thao tác (sửa, duyệt, nhập kho...) tự kèm quyền xem trang tương ứng.</p>
-      {roles.map((r) => (
-        <section class="ad-card">
-          {r.is_owner ? (
-            <>
-              <h2>{r.name} <span class="st">Mọi quyền, không sửa được</span></h2>
-              <p class="muted">{r.staff_count} nhân viên</p>
-            </>
-          ) : (
-            <form method="post" action={`/quan-tri/phan-quyen/${r.id}`}>{csrf}
-              <label>Tên vai trò<input name="name" value={r.name} required /></label>
-              <div class="perms">{perms(r.permissions)}</div>
-              <p class="muted">{r.staff_count} nhân viên đang dùng</p>
-              <button class="btn primary">Lưu vai trò</button>
-            </form>
-          )}
-          {!r.is_owner && <form method="post" action={`/quan-tri/phan-quyen/${r.id}/xoa`} class="inline" data-confirm={`Xoá vai trò "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá vai trò</button></form>}
-        </section>
-      ))}
-      <section class="ad-card">
-        <h2>Tạo vai trò mới</h2>
-        <form method="post" action="/quan-tri/phan-quyen">{csrf}
-          <label>Tên vai trò<input name="name" required /></label>
-          <div class="perms">{perms([])}</div>
-          <button class="btn primary">Tạo vai trò</button>
-        </form>
-      </section>
-    </AdminLayout>
-  );
-}
 
 const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
   <form class="ad-search" method="get" action={action}><input name="q" value={q ?? ''} placeholder={placeholder} /><button class="btn">Tìm</button></form>
