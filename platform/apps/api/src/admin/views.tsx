@@ -47,12 +47,20 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
             <aside class="ad-side">
               <div class="ad-brand">Quản trị Toyoko</div>
               <nav aria-label="Menu quản trị">
-                {navGroups(staff).map((g) => (
-                  <div class="ad-group">
-                    <div class="ad-gt">{g.title}</div>
-                    {g.items.map((i) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''}><span class="ic" aria-hidden="true">{i.icon}</span>{i.label}</a>)}
-                  </div>
-                ))}
+                {navGroups(staff).map((g) => {
+                  const links = g.items.map((i) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''}><span class="ic" aria-hidden="true">{i.icon}</span>{i.label}</a>);
+                  return g.fold ? (
+                    <details class="ad-group ad-fold" open={g.items.some((i) => i.key === nav)}>
+                      <summary class="ad-gt">{g.title}</summary>
+                      {links}
+                    </details>
+                  ) : (
+                    <div class="ad-group">
+                      {g.title && <div class="ad-gt">{g.title}</div>}
+                      {links}
+                    </div>
+                  );
+                })}
               </nav>
               <form method="post" action="/quan-tri/dang-xuat" class="ad-user"><input type="hidden" name="_csrf" value={staff.csrf} /><span class="who">{staff.name}</span><button class="btn sm">Đăng xuất</button></form>
             </aside>
@@ -69,42 +77,44 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
 type NavKey = 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
-function navGroups(staff: Staff): { title: string; items: NavItem[] }[] {
+interface NavGroup { title: string; items: NavItem[]; fold?: boolean }
+function navGroups(staff: Staff): NavGroup[] {
   const owner = can(staff, '*');
-  const groups: { title: string; items: NavItem[] }[] = [
-    { title: 'Tổng quan', items: [
+  const groups: NavGroup[] = [
+    { title: '', items: [
       { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: '🏠', show: true },
-      { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: '🛍️', show: can(staff, 'reports.read') },
     ] },
     { title: 'Bán hàng', items: [
       { key: 'orders', path: 'don-hang', label: 'Đơn hàng', icon: '🧾', show: true },
       { key: 'refunds', path: 'hoan-tien', label: 'Hoàn tiền', icon: '↩️', show: true },
       { key: 'coupons', path: 'ma-giam-gia', label: 'Mã giảm giá', icon: '🏷️', show: can(staff, 'coupons.write') },
     ] },
-    { title: 'Kho và sản phẩm', items: [
+    { title: 'Sản phẩm và kho', items: [
       { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: '📦', show: can(staff, 'products.read') },
-      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: '🗂️', show: can(staff, 'products.read') },
       { key: 'stock', path: 'ton-kho', label: 'Tồn kho', icon: '🏬', show: can(staff, 'inventory.read') },
       { key: 'warranty', path: 'bao-hanh', label: 'Bảo hành', icon: '🛠️', show: can(staff, 'warranty.read') },
     ] },
-    { title: 'Khách hàng', items: [
+    { title: 'Khách hàng và công nợ', items: [
       { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: '👤', show: can(staff, 'customers.read') },
-      { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: '🤝', show: can(staff, 'customers.read') },
-      { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: '👥', show: can(staff, 'customers.read') },
-    ] },
-    { title: 'Tài chính', items: [
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: '💳', show: can(staff, 'debts.read') },
+      { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: '🤝', show: can(staff, 'customers.read') },
+    ] },
+    { title: 'Báo cáo', items: [
+      { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: '🛍️', show: can(staff, 'reports.read') },
       { key: 'report', path: 'bao-cao', label: 'Báo cáo', icon: '📊', show: can(staff, 'reports.read') },
       { key: 'export', path: 'xuat-misa', label: 'Xuất MISA', icon: '📤', show: can(staff, 'exports.write') },
     ] },
-    { title: 'Hệ thống', items: [
+    // Ít dùng: gom vào một nhóm thu gọn ở cuối.
+    { title: 'Cài đặt', fold: true, items: [
+      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: '🗂️', show: can(staff, 'products.read') },
+      { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: '👥', show: can(staff, 'customers.read') },
       { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: '🔔', show: owner },
-      { key: 'audit', path: 'nhat-ky', label: 'Nhật ký', icon: '📜', show: owner },
       { key: 'staff', path: 'nhan-vien', label: 'Nhân viên', icon: '🧑‍💼', show: owner },
       { key: 'roles', path: 'phan-quyen', label: 'Phân quyền', icon: '🔐', show: owner },
+      { key: 'audit', path: 'nhat-ky', label: 'Nhật ký', icon: '📜', show: owner },
     ] },
   ];
-  return groups.map((g) => ({ title: g.title, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
+  return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
 }
 
 export const LoginPage = ({ error }: { error?: string }) => (

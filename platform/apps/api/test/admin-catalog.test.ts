@@ -318,7 +318,7 @@ describe('menu dọc', () => {
   it('nhóm theo chức năng và chỉ hiện mục được phép', async () => {
     const own = await (await call('/quan-tri/don-hang', { headers: { cookie: ownerCk } })).text();
     expect(own).toContain('class="ad-side"');
-    for (const t of ['Bán hàng', 'Kho và sản phẩm', 'Khách hàng', 'Tài chính', 'Hệ thống', 'Phân quyền']) expect(own).toContain(t);
+    for (const t of ['Bán hàng', 'Sản phẩm và kho', 'Khách hàng và công nợ', 'Báo cáo', 'Cài đặt', 'Phân quyền']) expect(own).toContain(t);
     const wh = await (await call('/quan-tri/don-hang', { headers: { cookie: wareCk } })).text();
     expect(wh).not.toContain('Phân quyền');
     expect(wh).not.toContain('Công nợ');
