@@ -2,7 +2,10 @@ import { Hono, type Context } from 'hono';
 import type { Child } from 'hono/jsx';
 import { productListQuerySchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
-import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
+import { submitDealerApplication } from '../data/dealer-applications';
+import { ApiError } from '../lib/errors';
+import { clientIp, rateLimit } from '../lib/ratelimit';
+import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
 import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
@@ -24,8 +27,9 @@ async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
   c.header('Cache-Control', opts.status === 404 || opts.private ? 'no-store' : HTML_CACHE);
   if (seo.noindex) c.header('X-Robots-Tag', 'noindex');
+  // Thiếu doctype thì trình duyệt chạy chế độ cũ (quirks), dư khoảng trống dưới ô tìm kiếm.
   return c.html(
-    <Layout seo={seo} site={site} categories={categories} origin={origin} q={opts.q}>{body}</Layout>,
+    <>{raw('<!DOCTYPE html>')}<Layout seo={seo} site={site} categories={categories} origin={origin} q={opts.q}>{body}</Layout></>,
     opts.status ?? 200,
   );
 }
@@ -60,18 +64,19 @@ web.use('*', async (c, next) => {
 });
 
 web.get('/', async (c) => {
-  const [site, { data: newest }] = await Promise.all([
+  const [site, { data: newest, total }, categories, covers] = await Promise.all([
     getSite(c.env.DB),
     listProducts(c.env.DB, productListQuerySchema.parse({ limit: 12 })),
+    listCategories(c.env.DB),
+    listCategoryCovers(c.env.DB),
   ]);
-  const categories = await listCategories(c.env.DB);
   const origin = new URL(c.req.url).origin;
   return render(c, {
     title: 'Toyoko Quang Phú – Máy khoan, máy mài, máy cầm tay chính hãng',
     description: site.hero?.description || 'Máy khoan pin, máy bắt vít, máy mài, máy cắt Toyoko chính hãng. Giao hàng toàn quốc, bảo hành điện tử.',
     canonical: '/', image: legacyImage(site.hero?.image),
     jsonLd: [websiteJsonLd(origin)],
-  }, <HomePage site={site} categories={categories} newest={newest} />);
+  }, <HomePage site={site} categories={categories} covers={covers} newest={newest} total={total} />);
 });
 
 async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean }) {
@@ -196,6 +201,38 @@ web.get('/lien-he', async (c) => {
     </SimplePage>);
 });
 
+web.get('/dai-ly', (c) => render(c, { title: 'Đăng ký đại lý | Toyoko Quang Phú', canonical: '/dai-ly', description: 'Đăng ký trở thành đại lý Toyoko Quang Phú để được tư vấn chính sách giá và hỗ trợ bán hàng.' },
+  <SimplePage title="Đăng ký đại lý">
+    <p class="muted">Toyoko Quang Phú mời hợp tác với cửa hàng và đơn vị phân phối dụng cụ cầm tay, máy pin trên toàn quốc. Đăng ký để đội ngũ liên hệ tư vấn chính sách đại lý phù hợp với quy mô của anh chị. Bảng giá đại lý không công khai trên website.</p>
+    <ul>
+      <li>Sản phẩm chính hãng Toyoko, bảo hành điện tử tra cứu bằng số điện thoại.</li>
+      <li>Tư vấn kỹ thuật và hỗ trợ chọn mã hàng theo nhu cầu khách tại địa phương.</li>
+      <li>Chính sách giá và điều kiện hợp tác được trao đổi trực tiếp sau khi đăng ký.</li>
+    </ul>
+    {c.req.query('ok') && <p class="ok" role="status">Đã nhận đăng ký. Toyoko Quang Phú sẽ liên hệ lại theo số điện thoại anh chị đã để lại.</p>}
+    {c.req.query('err') && <p class="error" role="alert">{c.req.query('err') === 'nhieu' ? 'Anh chị gửi quá nhiều lần, vui lòng thử lại sau ít phút.' : 'Anh chị điền họ tên và số điện thoại hợp lệ giúp nhé.'}</p>}
+    <form method="post" action="/dai-ly" class="track-form">
+      <label>Họ tên *<input name="name" required maxlength={100} autocomplete="name" /></label>
+      <label>Số điện thoại *<input name="phone" required maxlength={20} inputmode="tel" autocomplete="tel" /></label>
+      <label>Email<input name="email" type="email" maxlength={120} autocomplete="email" /></label>
+      <label>Tên cửa hàng hoặc công ty<input name="company" maxlength={150} autocomplete="organization" /></label>
+      <label>Tỉnh/thành<input name="province" maxlength={80} /></label>
+      <label>Ghi chú<textarea name="note" maxlength={500} rows={3}></textarea></label>
+      <button class="btn btn-primary" type="submit">Gửi đăng ký đại lý</button>
+    </form>
+  </SimplePage>));
+
+web.post('/dai-ly', async (c) => {
+  try {
+    await rateLimit(c.env.DB, 'dealer-apply', clientIp(c.req.raw), 5, 3600);
+    await submitDealerApplication(c.env.DB, c.env, await c.req.parseBody());
+  } catch (e) {
+    if (e instanceof ApiError) return c.redirect(`/dai-ly?err=${e.status === 429 ? 'nhieu' : '1'}`, 303);
+    throw e;
+  }
+  return c.redirect('/dai-ly?ok=1', 303);
+});
+
 const COMING: Record<string, string> = {
   '/tin-tuc': 'Tin tức', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
 };
@@ -233,6 +270,7 @@ web.get('/sitemap.xml', async (c) => {
     { loc: '/san-pham', lastmod: latestMod },
     { loc: '/bao-hanh' },
     { loc: '/lien-he' },
+    { loc: '/dai-ly' },
     ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
     ...prods.map((p) => ({
       loc: `/san-pham/${p.slug}`,

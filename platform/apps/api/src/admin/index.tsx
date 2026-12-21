@@ -2,8 +2,9 @@ import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
-import { ApiError } from '../lib/errors';
+import { ApiError, errorResponse } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
+import { REFUND_VIEW } from './permissions';
 import { safeEqual } from '../lib/payos';
 import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
@@ -24,7 +25,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 
 export const admin = new Hono<AppEnv>();
 
@@ -76,7 +77,7 @@ admin.post('/thiet-lap', async (c) => {
 // ── Tổng quan ──
 admin.get('/tong-quan', requireStaff(), async (c) => {
   const st = c.get('staff');
-  const d = await buildDashboard(c.env.DB, { orders: can(st, 'orders.read'), reports: can(st, 'reports.read'), inventory: can(st, 'inventory.read'), warranty: can(st, 'warranty.read'), refunds: can(st, 'orders.read'), debts: can(st, 'debts.read'), customers: can(st, 'customers.read') });
+  const d = await buildDashboard(c.env.DB, { orders: can(st, 'orders.read'), reports: can(st, 'reports.read'), inventory: can(st, 'inventory.read'), warranty: can(st, 'warranty.read'), refunds: can(st, REFUND_VIEW), debts: can(st, 'debts.read'), customers: can(st, 'customers.read') });
   return c.html(<DashboardPage staff={st} d={d} />);
 });
 
@@ -133,7 +134,7 @@ ship('hoan-tat', 'Đơn đã hoàn tất', (c, code, id) => markCompleted(c.env.
 // ── Hoàn tiền ──
 const refunds = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
   c.html(<RefundsPage staff={c.get('staff')} pending={await listRefundRequests(c.env.DB, 'pending')} done={await listRefundRequests(c.env.DB, 'done')} flash={flash} />, status);
-admin.get('/hoan-tien', requireStaff('orders.read'), (c) => refunds(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
+admin.get('/hoan-tien', requireStaff(REFUND_VIEW), (c) => refunds(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
 admin.post('/hoan-tien/:id/hoan-xong', requireStaff('refunds.write'), async (c) => {
   const f = await c.req.parseBody();
   const method = ['bank_transfer', 'cash', 'payos'].includes(String(f.method)) ? String(f.method) : 'bank_transfer';
@@ -216,8 +217,14 @@ const pageNo = (c: Context<AppEnv>) => Math.max(1, Math.min(1000, Number(c.req.q
 const qOf = (c: Context<AppEnv>) => (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
 type Flash = { ok?: string; err?: string };
 
+/** Trang quản trị chạy trên tên miền riêng (admin.*) nên link xem trang bán hàng phải trỏ về tên miền bán hàng. */
+const siteOriginOf = (c: Context<AppEnv>) => {
+  const u = new URL(c.req.url);
+  if (u.hostname.startsWith('admin.')) return `${u.protocol}//${u.hostname.slice('admin.'.length)}${u.port ? ':' + u.port : ''}`;
+  return c.env.ADMIN_HOST && u.hostname === c.env.ADMIN_HOST && c.env.APP_ENV === 'production' ? 'https://quangphugroup.com' : u.origin;
+};
 const categoriesPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} flash={flash} />, status);
+  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} siteOrigin={siteOriginOf(c)} flash={flash} />, status);
 admin.get('/danh-muc', requireStaff('products.read'), (c) => categoriesPage(c, flashOf(c)));
 const catAct = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<unknown>) =>
   admin.post(path, requireStaff('products.write'), async (c) => {
@@ -246,14 +253,7 @@ admin.post('/san-pham/moi', requireStaff('products.write'), async (c) => {
   }
 });
 const productPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
-  // Trang quản trị chạy trên tên miền riêng (admin.*) nên link xem sản phẩm phải trỏ về tên miền bán hàng.
-  const u = new URL(c.req.url);
-  const siteOrigin = u.hostname.startsWith('admin.')
-    ? `${u.protocol}//${u.hostname.slice('admin.'.length)}${u.port ? ':' + u.port : ''}`
-    : c.env.ADMIN_HOST && u.hostname === c.env.ADMIN_HOST && c.env.APP_ENV === 'production'
-      ? 'https://quangphugroup.com'
-      : u.origin;
-  return c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} categories={await listCategoriesAdmin(c.env.DB)} flash={flash} siteOrigin={siteOrigin} />, status);
+  return c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} categories={await listCategoriesAdmin(c.env.DB)} flash={flash} siteOrigin={siteOriginOf(c)} />, status);
 };
 admin.get('/san-pham/:id', requireStaff('products.read'), (c) => productPage(c, flashOf(c)));
 admin.post('/san-pham/:id', requireStaff('products.write'), async (c) => {
@@ -420,4 +420,11 @@ admin.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) =>
   const f = await c.req.parseBody();
   try { await updateClaim(c.env.DB, c.get('staff').id, c.req.param('id')!, String(f.to ?? ''), String(f.resolution ?? '')); return c.redirect(`/quan-tri/bao-hanh/yeu-cau?ok=${encodeURIComponent('Đã cập nhật yêu cầu bảo hành')}`, 303); }
   catch (e) { if (e instanceof ApiError) return claimsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+
+// ── Lỗi và đường dẫn lạ: hiện trang có menu thay vì chữ trơn hoặc JSON ──
+admin.all('*', async (c) => c.html(<MessagePage staff={(await loadStaff(c)) ?? undefined} title="Không tìm thấy trang" message="Đường dẫn không đúng hoặc nội dung đã bị xoá." />, 404));
+admin.onError(async (e, c) => {
+  if (!(e instanceof ApiError)) return errorResponse(e, c);
+  return c.html(<MessagePage staff={(await loadStaff(c)) ?? undefined} title="Không thực hiện được" message={e.message} />, e.status);
 });

@@ -8,7 +8,9 @@ const PAGE = 25;
 
 export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: string; page: number }) {
   const where: string[] = []; const args: unknown[] = [];
-  if (f.status) { where.push('status = ?'); args.push(f.status); }
+  // Nhận nhiều trạng thái cách nhau bằng dấu phẩy (ô "Cần đóng gói" ở Tổng quan gồm confirmed và packing).
+  const statuses = (f.status ?? '').split(',').filter(Boolean).slice(0, 20);
+  if (statuses.length) { where.push(`status IN (${statuses.map(() => '?').join(',')})`); args.push(...statuses); }
   if (f.type === 'retail' || f.type === 'dealer') { where.push('customer_type = ?'); args.push(f.type); }
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ?)'); args.push(like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';

@@ -26,6 +26,9 @@ export interface Seo {
 export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category[]; origin: string; q?: string; children: Child }) {
   const { seo, site, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
+  const path = seo.canonical.split('?')[0]!;
+  // Trang sản phẩm có thanh mua cố định, trang thanh toán cần tập trung: không hiện thanh điều hướng dưới.
+  const tabs = !path.startsWith('/san-pham/') && path !== '/thanh-toan';
   const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
   const ogImage = abs(seo.image) || origin + '/assets/logo-512.png';
   const org = {
@@ -65,13 +68,13 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <script src="/assets/pwa.js?v=1" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=7" />
+        <script src="/assets/pwa.js?v=2" defer></script>
+        <link rel="stylesheet" href="/assets/app.css?v=10" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
       </head>
-      <body>
+      <body class={[tabs && 'has-tabs', path === '/' && 'home'].filter(Boolean).join(' ')} data-web>
         <a class="skip" href="#main">Bỏ qua tới nội dung</a>
         <header class="hdr">
           <div class="wrap hdr-row">
@@ -80,7 +83,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
               <span>TOYOKO<small>Quang Phú</small></span>
             </a>
             <form class="search" action="/tim-kiem" method="get" role="search">
-              <input type="search" name="q" value={props.q ?? ''} placeholder="Tìm máy khoan, máy mài, mã SKU..." aria-label="Tìm sản phẩm" autocomplete="off" />
+              <input type="search" name="q" value={props.q ?? ''} placeholder="Tìm sản phẩm" aria-label="Tìm sản phẩm" autocomplete="off" />
               <button type="submit" aria-label="Tìm">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10 4a6 6 0 1 0 3.7 10.7l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z" /></svg>
               </button>
@@ -94,13 +97,13 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
               <span class="cart-count" data-cart-count hidden>0</span>
             </a>
           </div>
-          <nav class="cats" aria-label="Danh mục sản phẩm">
-            <div class="wrap cats-row">
-              <a href="/san-pham">Tất cả</a>
-              {categories.filter((c) => (c.product_count ?? 1) > 0).map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}
-            </div>
-          </nav>
         </header>
+        <nav class="cats" aria-label="Danh mục sản phẩm">
+          <div class="wrap cats-row">
+            <a href="/san-pham">Tất cả</a>
+            {categories.filter((c) => (c.product_count ?? 1) > 0).map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}
+          </div>
+        </nav>
         <main id="main">{props.children}</main>
         <footer class="ftr">
           <div class="wrap ftr-grid">
@@ -118,6 +121,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
               <ul>
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
+                <li><a href="/dai-ly">Đăng ký đại lý</a></li>
+                <li><a href="/lien-he">Liên hệ</a></li>
                 <li><a href="/chinh-sach/doi-tra">Chính sách đổi trả</a></li>
                 <li><a href="/chinh-sach/van-chuyen">Chính sách vận chuyển</a></li>
               </ul>
@@ -140,8 +145,33 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
           </a>
         </div>
-        <script src="/assets/app.js?v=13" defer></script>
+        {tabs && <TabBar path={path} phone={phone} />}
+        <script src="/assets/app.js?v=14" defer></script>
       </body>
     </html>
+  );
+}
+
+/** Thanh điều hướng dưới, chỉ hiện trên điện thoại và máy tính bảng (CSS), thay cho hai nút nổi Zalo và Gọi. */
+function TabBar({ path, phone }: { path: string; phone: string }) {
+  const cur = (on: boolean) => (on ? 'page' : undefined);
+  return (
+    <nav class="tabbar" aria-label="Điều hướng nhanh">
+      <a href="/" aria-current={cur(path === '/')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z" /></svg>Trang chủ
+      </a>
+      <a href="/san-pham" aria-current={cur(path === '/san-pham' || path.startsWith('/danh-muc/'))}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z" /></svg>Sản phẩm
+      </a>
+      <a href={zaloHref(phone)} target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.5h-8L7.5 20v-3.5H4zM8 9.2h8M8 12.4h5" /></svg>Chat Zalo
+      </a>
+      <a href={telHref(phone)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3.6l1.6 4.4-2.1 1.7a12 12 0 0 0 5.8 5.8l1.7-2.1 4.4 1.6V19c0 .6-.4 1-1 1A15 15 0 0 1 4 5c0-.6.4-1 1-1z" /></svg>Gọi ngay
+      </a>
+      <a href="/tai-khoan" aria-current={cur(path === '/tai-khoan')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5z" /></svg>Tài khoản
+      </a>
+    </nav>
   );
 }
