@@ -159,10 +159,15 @@ describe('quản trị: nhân viên và phân quyền', () => {
     expect((await call('/quan-tri/phan-quyen/role_sales/xoa', form([['_csrf', csrf]]))).status).toBe(409); // còn nhân viên dùng
     expect((await call(`/quan-tri/phan-quyen/${role.id}/xoa`, form([['_csrf', csrf]]))).status).toBe(303);
   });
-  it('thêm nhân viên không mặc định vai trò chủ cửa hàng, xoá vai trò phải xác nhận', async () => {
+  it('thêm nhân viên mặc định Nhân viên bán hàng, ẩn khoá/đổi vai trò với chủ duy nhất, xoá vai trò phải xác nhận', async () => {
     const html = await (await call('/quan-tri/nhan-vien', { headers: { cookie } })).text();
-    expect(html).toContain('Chọn vai trò');
+    expect(html).toContain('<option value="role_sales" selected="">Nhân viên bán hàng</option>');
+    expect(html).not.toContain('<option value="role_owner" selected="">');
     expect(html).toContain('(mọi quyền)');
+    expect(html).toContain('Chủ duy nhất');
+    const owner = (await env.DB.prepare("SELECT id FROM staff WHERE role_id = 'role_owner'").first<{ id: string }>())!;
+    expect(html).not.toContain(`/quan-tri/nhan-vien/${owner.id}/vai-tro`);
+    expect(html).not.toContain(`/quan-tri/nhan-vien/${owner.id}/khoa`);
     const rolesHtml = await (await call('/quan-tri/phan-quyen', { headers: { cookie } })).text();
     expect(rolesHtml).toContain('data-confirm');
     expect((await call('/quan-tri/nhan-vien', form([['_csrf', csrf], ['name', 'Chưa Vai'], ['email', 'chuavai@toyoko.vn'], ['password', 'mat-khau-dai-123'], ['roleId', '']]))).status).toBe(422);

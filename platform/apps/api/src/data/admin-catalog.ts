@@ -209,7 +209,7 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
   const slug = parseSlug(f.slug, name, 'Slug sản phẩm');
   const brand = String(f.brand ?? '').trim().slice(0, 100) || 'Toyoko';
   const categoryId = await resolveCategoryId(db, f.category_id);
-  const status = String(f.status || 'active');
+  const status = String(f.status || 'draft');
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành', true) ?? 6;
   const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
