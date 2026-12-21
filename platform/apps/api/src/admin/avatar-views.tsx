@@ -1,4 +1,5 @@
 import type { AvatarStaff } from '../data/staff-avatar';
+import { levelLabel } from '../data/staff-level';
 import type { Staff } from './auth';
 import { AdminLayout, Avatar, FlashMsg, type Flash } from './views';
 
@@ -15,7 +16,7 @@ export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarSta
       <FlashMsg f={flash} />
       <section class="ad-card av-card">
         <Avatar name={who.name} avatar={who.avatar} />
-        <div class="av-who"><strong>{who.name}</strong><span>{who.email}</span><span>{who.role}</span></div>
+        <div class="av-who"><strong>{who.name}</strong><span>{who.email}</span><span>{levelLabel(who.level)}, vai trò {who.role}</span>{who.manager && <span>Quản lý trực tiếp: {who.manager}</span>}</div>
         <form method="post" action={action} enctype="multipart/form-data" data-avatar>{csrf}
           <label class="btn primary av-pick"><span data-avatar-state aria-live="polite">{who.avatar ? 'Đổi ảnh' : 'Chọn ảnh'}</span><input type="file" name="image" accept="image/png,image/jpeg,image/webp" required /></label>
           <button class="btn av-send">Lưu ảnh</button>

@@ -92,3 +92,17 @@
     });
   });
 })();
+
+// Cấp bậc nhân sự: chỉ cho chọn quản lý ở cấp cao hơn cấp đang chọn (máy chủ vẫn kiểm tra lại).
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form[data-levels]').forEach(function (form) {
+      var level = form.querySelector('[data-level]'), manager = form.querySelector('[data-manager]');
+      function sync() {
+        [].forEach.call(manager.options, function (o) { if (o.value) o.disabled = o.hidden = +o.dataset.level >= +level.value; });
+        if (manager.selectedOptions[0] && manager.selectedOptions[0].disabled) manager.value = '';
+      }
+      level.addEventListener('change', sync); sync();
+    });
+  });
+})();

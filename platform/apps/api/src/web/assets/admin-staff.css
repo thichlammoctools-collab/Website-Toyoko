@@ -1,0 +1,11 @@
+/* Trang nhân viên, xếp theo cấp bậc */
+.sf-level h2{display:flex;align-items:center;gap:8px;margin:0}.sf-level h2 small{color:#777;font-weight:400}
+.sf-n{background:#1a1a2e;color:#fff;font-size:.75rem;font-weight:600;padding:3px 9px;border-radius:999px}
+.sf-level ul{list-style:none;margin:0;padding:0}.sf-item{padding:14px 0 6px;border-bottom:1px solid #eef0f3}.sf-item:last-child{border:0;padding-bottom:0}
+.sf-head{display:flex;gap:12px;align-items:flex-start}.sf-head .ad-ava{width:46px;height:46px;font-size:1.1rem}.sf-item.locked .sf-head{opacity:.6}
+.sf-who{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}.sf-who>span{color:#666;font-size:.9rem}.sf-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.sf-tags .st{color:#1a1a2e}
+.sf-line{margin:8px 0 0;font-size:.9rem;color:#666}.sf-line b{color:#1a1a2e;font-weight:600}
+.sf-edit>summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:#c40000;list-style:none;-webkit-tap-highlight-color:transparent}.sf-edit>summary::-webkit-details-marker{display:none}.sf-edit>summary::after{content:"";width:7px;height:7px;border:solid;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.sf-edit[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.sf-form{display:grid;gap:10px;margin:0;padding:12px 0;border-top:1px solid #eef0f3}.sf-form label{margin:0}.sf-form select,.sf-form input,.sf-new select,.sf-new input{min-height:44px}.sf-form .btn{min-height:44px;justify-self:end}
+.sf-edit .right{border-top:1px solid #eef0f3;margin:0;padding:12px 0}.sf-edit .right .btn{min-height:44px;display:inline-flex;align-items:center}
+@media(min-width:700px){.sf-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}.sf-line{margin:0}.sf-edit{grid-column:1/-1}.sf-form{grid-template-columns:repeat(2,minmax(0,260px)) auto;align-items:end;justify-content:start}.sf-form .btn{justify-self:start}}

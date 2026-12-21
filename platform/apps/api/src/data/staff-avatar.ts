@@ -5,9 +5,9 @@ const PREFIX = 'staff/';
 /** Ảnh nhân viên chỉ xem được khi đã đăng nhập quản trị, không nằm ở /media công khai. */
 export const avatarUrl = (key: string) => `/quan-tri/anh-nhan-vien/${key.slice(PREFIX.length)}`;
 
-export interface AvatarStaff { id: string; name: string; email: string; role: string; avatar: string | null }
+export interface AvatarStaff { id: string; name: string; email: string; role: string; avatar: string | null; level: number; manager: string | null }
 export async function getAvatarStaff(db: D1Database, id: string): Promise<AvatarStaff> {
-  const s = await db.prepare('SELECT s.id, s.name, s.email, r.name AS role, s.avatar_key AS avatar FROM staff s JOIN roles r ON r.id = s.role_id WHERE s.id = ?').bind(id).first<AvatarStaff>();
+  const s = await db.prepare('SELECT s.id, s.name, s.email, r.name AS role, s.avatar_key AS avatar, s.level, m.name AS manager FROM staff s JOIN roles r ON r.id = s.role_id LEFT JOIN staff m ON m.id = s.manager_id WHERE s.id = ?').bind(id).first<AvatarStaff>();
   if (!s) throw notFound('Không tìm thấy nhân viên');
   return s;
 }

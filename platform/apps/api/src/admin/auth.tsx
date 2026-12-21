@@ -94,7 +94,7 @@ export const requireStaff = (perm?: string | string[]): MiddlewareHandler<AppEnv
 export async function createFirstOwner(db: D1Database, p: { email: string; name: string; password: string }, now = Date.now()): Promise<void> {
   if (p.password.length < 12) throw new ApiError(422, 'weak_password', 'Mật khẩu tối thiểu 12 ký tự');
   const hash = await hashPassword(p.password);
-  const r = await db.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) SELECT ?, ?, ?, ?, 'role_owner', ?, ? WHERE NOT EXISTS (SELECT 1 FROM staff)")
+  const r = await db.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, level, created_at, updated_at) SELECT ?, ?, ?, ?, 'role_owner', 1, ?, ? WHERE NOT EXISTS (SELECT 1 FROM staff)")
     .bind(crypto.randomUUID(), p.email.trim().toLowerCase(), p.name.trim(), hash, now, now).run();
   if (r.meta.changes !== 1) throw new ApiError(409, 'already_setup', 'Hệ thống đã có tài khoản quản trị');
 }

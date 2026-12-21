@@ -3,6 +3,7 @@ import appCss from './assets/app.css';
 import adminCss from './assets/admin.css';
 import promoCss from './assets/admin-promo.css';
 import reportCss from './assets/admin-report.css';
+import staffCss from './assets/admin-staff.css';
 import promoJs from './assets/admin-promo.client.js';
 import appJs from './assets/app.client.js';
 import adminJs from './assets/admin.client.js';
@@ -19,6 +20,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'admin.css': { body: adminCss, type: 'text/css; charset=utf-8' },
   'admin-promo.css': { body: promoCss, type: 'text/css; charset=utf-8' },
   'admin-report.css': { body: reportCss, type: 'text/css; charset=utf-8' },
+  'admin-staff.css': { body: staffCss, type: 'text/css; charset=utf-8' },
   'admin-promo.js': { body: promoJs, type: 'text/javascript; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },

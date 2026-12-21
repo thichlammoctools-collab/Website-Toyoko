@@ -17,6 +17,8 @@ import { completeRefund } from '../data/payments';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { ReportPage } from './report-views';
+import { StaffPage } from './staff-views';
+import { setStaffLevel } from '../data/staff-level';
 import { AvatarPage } from './avatar-views';
 import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
@@ -28,7 +30,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
@@ -210,7 +212,8 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : v ? [str(v)] : []);
 
 admin.get('/nhan-vien', requireStaff(OWNER), (c) => staffPage(c, flashOf(c)));
-run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId) }));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId), level: f.level, managerId: str(f.managerId) }));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/cap-bac', 'Đã lưu cấp bậc', (c, f) => setStaffLevel(c.env.DB, c.get('staff').id, c.req.param('id')!, f.level, str(f.managerId)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/vai-tro', 'Đã đổi vai trò', (c, f) => setStaffRole(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.roleId)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/khoa', 'Đã khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, false));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mo-khoa', 'Đã mở khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, true));
