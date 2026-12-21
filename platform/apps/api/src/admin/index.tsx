@@ -12,7 +12,7 @@ import { createAccount, listAccounts, setAccountType } from '../data/dealers';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail } from '../data/dealer-stats';
-import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup } from '../data/groups';
+import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
@@ -358,9 +358,9 @@ groupSave('/nhom-khach', () => null, 'Đã tạo nhóm');
 groupSave('/nhom-khach/:id', (c) => c.req.param('id')!, 'Đã lưu nhóm');
 
 // ── Công nợ ──
-admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage staff={c.get('staff')} rows={await debtSummary(c.env.DB)} />));
+admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
 const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
-  c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} />, status);
+  c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} />, status);
 admin.get('/cong-no/:id', requireStaff('debts.read'), (c) => debtDetail(c, flashOf(c)));
 admin.post('/cong-no/:id/thanh-toan', requireStaff('debts.write'), async (c) => {
   try { await recordDebtPayment(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody() as { amount: unknown; method: unknown }); return c.redirect(`/quan-tri/cong-no/${c.req.param('id')}?ok=${encodeURIComponent('Đã ghi nhận thanh toán')}`, 303); }

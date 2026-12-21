@@ -79,8 +79,13 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
 export async function debtSummary(db: D1Database, now = Date.now()) {
   const { results } = await db.prepare(`SELECT DISTINCT a.id FROM customer_accounts a JOIN orders o ON lower(o.customer_email) = a.email WHERE o.on_credit = 1`).all<{ id: string }>();
   const rows = [];
-  for (const { id } of results) { const l = await accountLedger(db, id, now); if (l.ledger.owed > 0) rows.push({ ...l.account, owed: l.ledger.owed, overdue: l.ledger.overdue, nextDue: l.ledger.nextDue }); }
+  for (const { id } of results) { const l = await accountLedger(db, id, now); if (l.ledger.owed > 0) rows.push({ ...l.account, owed: l.ledger.owed, overdue: l.ledger.overdue, nextDue: l.ledger.nextDue, overdueSince: l.ledger.lines.find((x) => x.overdue)?.due ?? null }); }
   return rows.sort((a, b) => b.overdue - a.overdue || b.owed - a.owed);
+}
+
+/** Đơn ghi nợ đã đặt nhưng chưa giao: chưa tính vào công nợ phải thu. */
+export async function undeliveredCredit(db: D1Database) {
+  return (await db.prepare("SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS total FROM orders WHERE on_credit = 1 AND status NOT IN ('delivered','completed','cancelled','returned')").first<{ orders: number; total: number }>())!;
 }
 
 export async function recordDebtPayment(db: D1Database, actor: string, accountId: string, f: { amount: unknown; method: unknown; note?: unknown; paid_on?: unknown }, now = Date.now()) {

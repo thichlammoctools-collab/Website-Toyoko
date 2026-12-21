@@ -34,7 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=10" />
+        <link rel="stylesheet" href="/assets/admin.css?v=11" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=3" defer></script>
       </head>
@@ -1045,73 +1045,123 @@ export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRo
   );
 }
 
-export function DebtsPage({ staff, rows }: { staff: Staff; rows: { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null }[] }) {
+type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null };
+const daysPast = (due: number) => Math.max(1, Math.ceil((Date.now() - due) / 86_400_000));
+
+export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Staff; rows: DebtRow[]; pending: { orders: number; total: number }; q?: string; overdueOnly?: boolean }) {
   const total = rows.reduce((s, r) => s + r.owed, 0); const over = rows.reduce((s, r) => s + r.overdue, 0);
+  const late = rows.filter((r) => r.overdue > 0).length;
+  const needle = q?.toLocaleLowerCase('vi');
+  const shown = rows.filter((r) => (!overdueOnly || r.overdue > 0) && (!needle || [r.company_name, r.name, r.email].some((x) => x?.toLocaleLowerCase('vi').includes(needle))));
+  const href = (onlyLate: boolean) => { const u = new URLSearchParams({ ...(onlyLate ? { loc: 'qua-han' } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/cong-no${u ? '?' + u : ''}`; };
   return (
     <AdminLayout title="Công nợ" staff={staff} nav="debts">
       <h1>Công nợ khách hàng</h1>
-      <p>Đang nợ <strong>{formatVnd(total)}</strong> · Quá hạn <strong class={over ? 'err' : ''}>{formatVnd(over)}</strong></p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Khách</th><th class="num">Đang nợ</th><th class="num">Quá hạn</th><th>Hạn gần nhất</th></tr></thead>
-        <tbody>
-          {rows.length === 0 && <tr><td colspan={4} class="muted">Chưa có công nợ.</td></tr>}
-          {rows.map((r) => (
-            <tr>
-              <td><a href={`/quan-tri/cong-no/${r.id}`}><strong>{r.company_name || r.name || r.email}</strong></a><br /><span class="muted">{r.email}</span></td>
-              <td class="num">{formatVnd(r.owed)}</td>
-              <td class="num">{r.overdue ? <strong class="err">{formatVnd(r.overdue)}</strong> : '0đ'}</td>
-              <td>{r.nextDue ? fmtDay(r.nextDue) : ''}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
+      <div class="kpis two">
+        <div class="kpi"><span>Phải thu</span><strong>{formatVnd(total)}</strong><small>{rows.length} khách đang nợ</small></div>
+        <div class={over ? 'kpi bad' : 'kpi'}><span>Quá hạn</span><strong>{formatVnd(over)}</strong><small>{late ? `${late} khách cần nhắc` : 'Không có khoản trễ'}</small></div>
+      </div>
+      {pending.orders > 0 && <p class="muted">Còn {pending.orders} đơn ghi nợ chưa giao ({formatVnd(pending.total)}), giao xong mới tính vào công nợ.</p>}
+      {rows.length > 0 ? (
+        <>
+          <form class="ad-search" method="get">
+            {overdueOnly && <input type="hidden" name="loc" value="qua-han" />}
+            <input name="q" value={q ?? ''} placeholder="Tìm tên, công ty, email" />
+            <button class="btn">Tìm</button>
+          </form>
+          <div class="tabs">
+            <a href={href(false)} class={overdueOnly ? '' : 'on'}>Tất cả ({rows.length})</a>
+            <a href={href(true)} class={overdueOnly ? 'on' : ''}>Quá hạn ({late})</a>
+          </div>
+          {shown.length === 0 && <p class="ad-card muted">Không có khách phù hợp.</p>}
+          <div class="debt-list">
+            {shown.map((r) => (
+              <a class={r.overdue ? 'debt late' : 'debt'} href={`/quan-tri/cong-no/${r.id}`}>
+                <span class="who-name"><strong>{r.company_name || r.name || r.email}</strong><span class="muted">{r.email}</span></span>
+                <span class="money"><strong>{formatVnd(r.owed)}</strong>
+                  {r.overdue > 0
+                    ? <span class="st st-cancelled">Trễ {daysPast(r.overdueSince!)} ngày</span>
+                    : r.nextDue ? <span class="st">Hạn {fmtDay(r.nextDue)}</span> : null}
+                </span>
+                {r.overdue > 0 && r.overdue < r.owed && <span class="err note">Trong đó quá hạn {formatVnd(r.overdue)}</span>}
+              </a>
+            ))}
+          </div>
+        </>
+      ) : (
+        <section class="ad-card">
+          <h2>Chưa có khách nào đang nợ</h2>
+          <p>Công nợ tự xuất hiện ở đây khi:</p>
+          <ol>
+            <li>Đại lý được gán vào nhóm khách có số ngày công nợ lớn hơn 0.</li>
+            <li>Đơn của đại lý được đặt theo hình thức ghi nợ.</li>
+            <li>Đơn đã giao thành công.</li>
+          </ol>
+          {can(staff, 'customers.read') && <p class="actions"><a class="btn primary" href="/quan-tri/nhom-khach">Xem nhóm khách</a><a class="btn" href="/quan-tri/dai-ly">Xem đại lý</a></p>}
+        </section>
+      )}
     </AdminLayout>
   );
 }
 
-export function DebtDetailPage({ staff, d, flash }: { staff: Staff; d: { account: { id: string; email: string; name: string | null; company_name: string | null }; ledger: Ledger; payments: { id: string; amount: number; method: string; note: string | null; paid_at: number }[]; committed: number }; flash?: Flash }) {
+export function DebtDetailPage({ staff, d, flash, prefill }: { staff: Staff; d: { account: { id: string; email: string; name: string | null; company_name: string | null }; ledger: Ledger; payments: { id: string; amount: number; method: string; note: string | null; paid_at: number }[]; committed: number }; flash?: Flash; prefill?: 'all' | 'late' }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const day = fmtDay;
+  const { owed, overdue, lines } = d.ledger;
+  const open = lines.filter((l) => l.remaining > 0); const settled = lines.filter((l) => l.remaining <= 0);
+  const amount = prefill === 'all' ? owed : prefill === 'late' ? overdue : 0;
+  const line = (l: Ledger['lines'][number]) => (
+    <tr>
+      <td><OrderCode staff={staff} code={l.code} /> {l.overdue ? <span class="st st-cancelled">Trễ {daysPast(l.due)} ngày</span> : l.remaining <= 0 ? <span class="st st-delivered">Đã trả đủ</span> : null}</td>
+      <td data-l="Ngày giao">{day(l.delivered_at)}{l.statement ? ` · kỳ ${l.statement}` : ''}</td>
+      <td data-l="Hạn trả">{day(l.due)}</td>
+      <td class="num" data-l="Giá trị">{formatVnd(l.total)}</td>
+      <td class="num" data-l="Còn nợ"><strong>{formatVnd(l.remaining)}</strong></td>
+    </tr>
+  );
+  const table = (rows: Ledger['lines']) => (
+    <div class="table-wrap cards"><table>
+      <thead><tr><th>Đơn</th><th>Ngày giao</th><th>Hạn trả</th><th class="num">Giá trị</th><th class="num">Còn nợ</th></tr></thead>
+      <tbody>{rows.map(line)}</tbody>
+    </table></div>
+  );
   return (
     <AdminLayout title="Công nợ khách" staff={staff} nav="debts">
       <p><a href="/quan-tri/cong-no">← Công nợ</a></p>
       <h1>{d.account.company_name || d.account.name || d.account.email}</h1>
+      <p class="muted">{d.account.email}</p>
       <FlashMsg f={flash} />
-      <p>{d.account.email} · Đang nợ <strong>{formatVnd(d.ledger.owed)}</strong> · Quá hạn <strong>{formatVnd(d.ledger.overdue)}</strong> · Tổng đã đặt chưa thanh toán (gồm đơn chưa giao) {formatVnd(d.committed)}</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Đơn</th><th>Kỳ</th><th>Ngày giao</th><th>Hạn thanh toán</th><th class="num">Giá trị</th><th class="num">Còn nợ</th></tr></thead>
-        <tbody>
-          {d.ledger.lines.length === 0 && <tr><td colspan={6} class="muted">Chưa có đơn ghi nợ đã giao.</td></tr>}
-          {d.ledger.lines.map((l) => (
-            <tr class={l.overdue ? 'off' : ''}>
-              <td><OrderCode staff={staff} code={l.code} /></td>
-              <td>{l.statement || 'Theo đơn'}</td>
-              <td>{day(l.delivered_at)}</td>
-              <td>{day(l.due)}{l.overdue ? ' (quá hạn)' : ''}</td>
-              <td class="num">{formatVnd(l.total)}</td>
-              <td class="num">{formatVnd(l.remaining)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-      {can(staff, 'debts.write') && d.ledger.owed > 0 && (
-        <section class="ad-card">
-          <h2>Ghi nhận thanh toán</h2>
+      <div class="kpis two">
+        <div class="kpi"><span>Đang nợ</span><strong>{formatVnd(owed)}</strong><small>{d.committed > owed ? `Thêm ${formatVnd(d.committed - owed)} đơn chưa giao` : `${open.length} đơn chưa trả đủ`}</small></div>
+        <div class={overdue ? 'kpi bad' : 'kpi'}><span>Quá hạn</span><strong>{formatVnd(overdue)}</strong><small>{overdue ? 'Cần nhắc thanh toán' : d.ledger.nextDue ? `Hạn gần nhất ${day(d.ledger.nextDue)}` : 'Không có khoản trễ'}</small></div>
+      </div>
+      {can(staff, 'debts.write') && owed > 0 && (
+        <section class="ad-card" id="thu">
+          <h2>Thu tiền</h2>
           <p class="muted">Tiền trả được trừ vào đơn có hạn sớm nhất trước.</p>
+          <div class="tabs">
+            <a href={`/quan-tri/cong-no/${d.account.id}?thu=all#thu`} class={prefill === 'all' ? 'on' : ''}>Trả hết {formatVnd(owed)}</a>
+            {overdue > 0 && overdue < owed && <a href={`/quan-tri/cong-no/${d.account.id}?thu=late#thu`} class={prefill === 'late' ? 'on' : ''}>Trả phần trễ {formatVnd(overdue)}</a>}
+          </div>
           <form method="post" action={`/quan-tri/cong-no/${d.account.id}/thanh-toan`} class="stack">{csrf}
-            <label>Số tiền (đ)<input name="amount" inputmode="numeric" required /></label>
+            <label>Số tiền (đ)<input name="amount" inputmode="numeric" value={amount ? String(amount) : ''} required /></label>
             <label>Hình thức<select name="method"><option value="bank_transfer">Chuyển khoản</option><option value="cash">Tiền mặt</option></select></label>
             <label>Ngày thanh toán (để trống = hôm nay)<input type="date" name="paid_on" max={vnDay(Date.now())} /></label>
             <label>Ghi chú<input name="note" maxlength={300} /></label>
-            <button class="btn primary">Ghi nhận</button>
+            <div class="right"><button class="btn primary">Ghi nhận thanh toán</button></div>
           </form>
         </section>
       )}
+      <h2>Đơn còn nợ ({open.length})</h2>
+      {open.length === 0 ? <p class="ad-card muted">Không còn đơn nào đang nợ.</p> : table(open)}
+      {settled.length > 0 && <details class="ad-card"><summary>Đơn đã trả đủ ({settled.length})</summary>{table(settled)}</details>}
       <h2>Lịch sử thanh toán</h2>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Ngày</th><th class="num">Số tiền</th><th>Hình thức</th><th>Ghi chú</th></tr></thead>
-        <tbody>{d.payments.length === 0 && <tr><td colspan={4} class="muted">Chưa có thanh toán.</td></tr>}{d.payments.map((p) => <tr><td>{day(p.paid_at)}</td><td class="num">{formatVnd(p.amount)}</td><td>{p.method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}</td><td>{p.note ?? ''}</td></tr>)}</tbody>
-      </table></div>
+      {d.payments.length === 0 ? <p class="ad-card muted">Chưa có thanh toán.</p> : (
+        <div class="table-wrap cards"><table>
+          <thead><tr><th>Ngày</th><th class="num">Số tiền</th><th>Hình thức</th><th>Ghi chú</th></tr></thead>
+          <tbody>{d.payments.map((p) => <tr><td><strong>{day(p.paid_at)}</strong></td><td class="num" data-l="Số tiền">{formatVnd(p.amount)}</td><td data-l="Hình thức">{p.method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}</td>{p.note ? <td data-l="Ghi chú">{p.note}</td> : <td></td>}</tr>)}</tbody>
+        </table></div>
+      )}
     </AdminLayout>
   );
 }

@@ -101,6 +101,11 @@ describe('nhóm khách, chiết khấu, công nợ', () => {
     await env.DB.prepare("UPDATE orders SET status = 'delivered', delivered_at = ? WHERE code = ?").bind(delivered, code.code).run();
     const led = await accountLedger(env.DB, 'gp1');
     expect(led.ledger.owed).toBe(code.total); expect(led.ledger.overdue).toBe(code.total); // quá hạn 10 ngày
+    const admin = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri/cong-no${path}`, { headers: { cookie: `qp_admin=${await login(env.DB, 'chu-gp@toyoko.vn', 'mat-khau-dai-123', '8.8.8.9', 't')}` } })).text();
+    expect(await admin('?loc=qua-han')).toContain('Trễ ');
+    expect(await admin('?q=khong-ton-tai')).toContain('Không có khách phù hợp');
+    expect(await admin('/gp1?thu=all')).toContain(`name="amount" inputmode="numeric" value="${code.total}"`);
+    expect(await admin('/gp1')).toContain('name="amount" inputmode="numeric" value="" required');
     expect((await debtSummary(env.DB)).map((r) => r.email)).toContain('daily-b@dealer.test');
     await expect(recordDebtPayment(env.DB, staffId, 'gp1', { amount: 999999, method: 'cash' })).rejects.toThrow();
     await expect(recordDebtPayment(env.DB, staffId, 'gp1', { amount: 0, method: 'cash' })).rejects.toThrow();
