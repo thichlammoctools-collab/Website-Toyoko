@@ -21,6 +21,21 @@ export async function listAccounts(db: D1Database, f: { q?: string; type?: strin
 }
 
 /** Tạo tài khoản khách lẻ hoặc đại lý từ trang quản trị. Khi khách đăng nhập bằng email/Google trùng email này sẽ giữ nguyên loại và nhóm. */
+async function parseGroup(db: D1Database, f: { group_id?: unknown; starts_on?: unknown; ends_on?: unknown }) {
+  const gid = String(f.group_id ?? '').trim() || null;
+  let starts: number | null = null;
+  let ends: number | null = null;
+  if (gid) {
+    if (!(await db.prepare('SELECT 1 AS x FROM customer_groups WHERE id = ?').bind(gid).first())) throw new ApiError(422, 'bad_group', 'Nhóm không tồn tại');
+    const s = String(f.starts_on ?? '').trim();
+    const e = String(f.ends_on ?? '').trim();
+    if (s) { const r = dayRange(s); if (!r) throw new ApiError(422, 'bad_date', 'Ngày bắt đầu không hợp lệ'); starts = r.start; }
+    if (e) { const r = dayRange(e); if (!r) throw new ApiError(422, 'bad_date', 'Ngày kết thúc không hợp lệ'); ends = r.end; }
+    if (starts != null && ends != null && ends < starts) throw new ApiError(422, 'bad_range', 'Ngày kết thúc phải sau hoặc cùng ngày bắt đầu');
+  }
+  return { gid, starts, ends };
+}
+
 export async function createAccount(
   db: D1Database,
   actor: string,
@@ -35,21 +50,9 @@ export async function createAccount(
   const tax = String(f.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
   if (tax && !/^[0-9-]{10,14}$/.test(tax)) throw new ApiError(422, 'bad_tax', 'Mã số thuế gồm 10 hoặc 13 chữ số');
 
-  const gid = String(f.group_id ?? '').trim() || null;
-  let starts: number | null = null;
-  let ends: number | null = null;
-  let type: 'retail' | 'dealer' = rawType;
-  if (gid) {
-    if (!(await db.prepare('SELECT 1 AS x FROM customer_groups WHERE id = ?').bind(gid).first())) {
-      throw new ApiError(422, 'bad_group', 'Nhóm không tồn tại');
-    }
-    const s = String(f.starts_on ?? '').trim();
-    const e = String(f.ends_on ?? '').trim();
-    if (s) { const r = dayRange(s); if (!r) throw new ApiError(422, 'bad_date', 'Ngày bắt đầu không hợp lệ'); starts = r.start; }
-    if (e) { const r = dayRange(e); if (!r) throw new ApiError(422, 'bad_date', 'Ngày kết thúc không hợp lệ'); ends = r.end; }
-    if (starts != null && ends != null && ends < starts) throw new ApiError(422, 'bad_range', 'Ngày kết thúc phải sau hoặc cùng ngày bắt đầu');
-    type = 'dealer';
-  }
+  // Nhóm giá chỉ dành cho đại lý: chọn rõ "Khách lẻ" thì bỏ qua nhóm, không chọn loại mà có nhóm thì là đại lý.
+  const { gid, starts, ends } = await parseGroup(db, f.type === 'retail' ? {} : f);
+  const type = gid ? 'dealer' : rawType;
 
   const id = crypto.randomUUID();
   try {
@@ -67,16 +70,19 @@ export async function createAccount(
 }
 
 /** Đánh dấu hoặc bỏ đánh dấu đại lý. Thu hồi phiên cũ không cần: loại khách được đọc lại ở mỗi lần đặt hàng. */
-export async function setAccountType(db: D1Database, actor: string, id: string, f: { type: string; company_name?: unknown; tax_code?: unknown }, now = Date.now()) {
+export async function setAccountType(db: D1Database, actor: string, id: string, f: { type: string; company_name?: unknown; tax_code?: unknown; group_id?: unknown; starts_on?: unknown; ends_on?: unknown }, now = Date.now()) {
   if (f.type !== 'dealer' && f.type !== 'retail') throw new ApiError(422, 'bad_type', 'Loại khách không hợp lệ');
-  const before = await db.prepare('SELECT id, email, type, company_name, tax_code FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  const before = await db.prepare('SELECT id, email, type, company_name, tax_code, group_id, group_starts_at, group_ends_at FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!before) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const company = String(f.company_name ?? '').trim().slice(0, 200) || null;
   const tax = String(f.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
   if (tax && !/^[0-9-]{10,14}$/.test(tax)) throw new ApiError(422, 'bad_tax', 'Mã số thuế gồm 10 hoặc 13 chữ số');
+  // Không gửi group_id thì giữ nguyên nhóm; chuyển về khách lẻ thì bỏ nhóm.
+  const group = f.group_id === undefined ? null : await parseGroup(db, f.type === 'dealer' ? f : {});
   await db.batch([
     db.prepare('UPDATE customer_accounts SET type = ?, company_name = ?, tax_code = ? WHERE id = ?').bind(f.type, company, tax, id),
+    ...(group ? [db.prepare('UPDATE customer_accounts SET group_id = ?, group_starts_at = ?, group_ends_at = ? WHERE id = ?').bind(group.gid, group.starts, group.ends, id)] : []),
     db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), actor, 'account.type', 'customer_account', id, JSON.stringify(before), JSON.stringify({ type: f.type, company_name: company, tax_code: tax }), now),
+      .bind(crypto.randomUUID(), actor, 'account.type', 'customer_account', id, JSON.stringify(before), JSON.stringify({ type: f.type, company_name: company, tax_code: tax, ...(group ? { group_id: group.gid, starts: group.starts, ends: group.ends } : {}) }), now),
   ]);
 }

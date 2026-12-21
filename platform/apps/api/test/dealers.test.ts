@@ -113,14 +113,14 @@ describe('khách lẻ và đại lý', () => {
     const sales = await ck('ban-dl@toyoko.vn', 'mat-khau-ban-789', '7.7.7.4');
 
     const custHtml = await (await web('/quan-tri/khach-hang', { headers: { cookie: owner } })).text();
-    expect(custHtml).toContain('+ Thêm khách hàng / đại lý');
+    expect(custHtml).toContain('+ Tạo khách hàng');
     const ownerCsrf = /name="_csrf" value="([^"]+)"/.exec(custHtml)![1]!;
     const dealHtml = await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text();
     expect(dealHtml).toContain('+ Thêm đại lý mới');
 
     // Nhân viên chỉ có quyền xem không thấy form tạo và bị 403 khi POST
     const salesCustHtml = await (await web('/quan-tri/khach-hang', { headers: { cookie: sales } })).text();
-    expect(salesCustHtml).not.toContain('+ Thêm khách hàng / đại lý');
+    expect(salesCustHtml).not.toContain('+ Tạo khách hàng');
     const salesCsrf = /name="_csrf" value="([^"]+)"/.exec(await (await web('/quan-tri/don-hang', { headers: { cookie: sales } })).text())![1]!;
     const f1 = await web('/quan-tri/khach-hang', { method: 'POST', headers: { cookie: sales, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: salesCsrf, email: 'no@perm.test' }).toString() });
     expect(f1.status).toBe(403);
@@ -140,6 +140,26 @@ describe('khách lẻ và đại lý', () => {
     const dupRes = await web('/quan-tri/dai-ly', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: ownerCsrf, email: 'web-daily@test.vn' }).toString() });
     expect(dupRes.status).toBe(409);
     expect(await dupRes.text()).toContain('Email này đã tồn tại');
+
+    // Lỗi khi tạo: pop up mở lại sẵn và giữ nội dung đã gõ
+    const post = (path: string, f: Record<string, string>) => web(path, { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: ownerCsrf, ...f }).toString() });
+    const bad = await post('/quan-tri/khach-hang', { email: 'web-khach@test.vn', name: 'Gõ Dở', type: 'retail' });
+    expect(bad.status).toBe(409);
+    const badHtml = await bad.text();
+    expect(badHtml).toMatch(/<dialog id="customer-new"[^>]* open/);
+    expect(badHtml).toContain('Gõ Dở');
+
+    // Sửa trong pop up: lưu loại, công ty và nhóm cùng lúc; về khách lẻ thì bỏ nhóm
+    const { id } = (await env.DB.prepare("SELECT id FROM customer_accounts WHERE email = 'web-khach@test.vn'").first<{ id: string }>())!;
+    const get = () => env.DB.prepare('SELECT type, company_name, group_id FROM customer_accounts WHERE id = ?').bind(id).first();
+    expect((await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', company_name: 'Cty Sửa', tax_code: '', group_id: 'g-dl-new', starts_on: '2026-01-01', ends_on: '' })).status).toBe(303);
+    expect(await get()).toEqual({ type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' });
+    const badEdit = await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', company_name: 'Khác', tax_code: 'abc', group_id: '' });
+    expect(badEdit.status).toBe(422);
+    expect(await badEdit.text()).toMatch(new RegExp(`<dialog id="customer-${id}"[^>]* open`));
+    expect(await get()).toEqual({ type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' });
+    expect((await post(`/quan-tri/khach-hang/${id}`, { type: 'retail', company_name: 'Cty Sửa', group_id: 'g-dl-new' })).status).toBe(303);
+    expect(await get()).toEqual({ type: 'retail', company_name: 'Cty Sửa', group_id: null });
 
     // Hiện diện trong cả hai danh sách
     expect(await (await web('/quan-tri/khach-hang', { headers: { cookie: owner } })).text()).toContain('web-khach@test.vn');
