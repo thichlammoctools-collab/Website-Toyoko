@@ -4,6 +4,7 @@ import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
+import { avatarUrl } from '../data/staff-avatar';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
@@ -68,7 +69,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
   );
 }
 
-type NavKey = 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
+type NavKey = 'home' | 'account' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 interface NavGroup { title: string; items: NavItem[]; settings?: boolean }
@@ -113,16 +114,22 @@ function navGroups(staff: Staff): NavGroup[] {
 
 const NavLink = ({ i, nav }: { i: NavItem; nav?: NavKey }) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''} aria-current={nav === i.key ? 'page' : undefined}><span class="ic" aria-hidden="true">{i.icon}</span>{i.label}</a>;
 
+/** Ảnh đại diện nhân viên; chưa có ảnh thì hiện chữ cái đầu của tên. */
+export const Avatar = ({ name, avatar }: { name: string; avatar: string | null }) => (avatar
+  ? <img class="ad-ava" src={avatarUrl(avatar)} alt="" width="34" height="34" />
+  : <span class="ad-ava" aria-hidden="true">{[...name.trim()][0]?.toUpperCase() ?? '?'}</span>);
+
 /** Phần dưới của menu: luôn nằm ở đáy, bấm vào tên thì mở bảng cài đặt và đăng xuất. */
 const AccountMenu = ({ staff, nav }: { staff: Staff; nav?: NavKey }) => {
   const g = navGroups(staff).find((x) => x.settings);
   return (
     <details class="ad-acct">
-      <summary class={g?.items.some((i) => i.key === nav) ? 'on' : ''}>
-        <span class="ad-ava" aria-hidden="true">{[...staff.name.trim()][0]?.toUpperCase() ?? '?'}</span>
+      <summary class={nav === 'account' || g?.items.some((i) => i.key === nav) ? 'on' : ''}>
+        <Avatar name={staff.name} avatar={staff.avatar} />
         <span class="who">{staff.name}<small>{staff.role}</small></span>
       </summary>
       <div class="ad-pop">
+        <nav aria-label="Tài khoản"><NavLink i={{ key: 'account', path: 'tai-khoan', label: 'Tài khoản của tôi', icon: '🙂', show: true }} nav={nav} /></nav>
         {g && <nav aria-label="Cài đặt"><div class="ad-gt">{g.title}</div>{g.items.map((i) => <NavLink i={i} nav={nav} />)}</nav>}
         <form method="post" action="/quan-tri/dang-xuat"><input type="hidden" name="_csrf" value={staff.csrf} /><button><span class="ic" aria-hidden="true">🚪</span>Đăng xuất</button></form>
       </div>
@@ -372,7 +379,7 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
           const soleOwner = isSoleOwner(r);
           return (
             <tr class={r.is_active ? '' : 'off'}>
-              <td><strong>{r.name}</strong><br /><span class="muted">{r.email}</span>{!r.is_active && <><br /><span class="st st-cancelled">Đã khoá</span></>}</td>
+              <td><div class="av-row"><Avatar name={r.name} avatar={r.avatar_key} /><div><strong>{r.name}</strong><br /><span class="muted">{r.email}</span><br /><a href={r.id === staff.id ? '/quan-tri/tai-khoan' : `/quan-tri/nhan-vien/${r.id}/anh`}>{r.avatar_key ? 'Đổi ảnh' : 'Thêm ảnh'}</a>{!r.is_active && <><br /><span class="st st-cancelled">Đã khoá</span></>}</div></div></td>
               <td>
                 {soleOwner ? (
                   <span><strong>{r.role_name}</strong> <span class="st">Chủ duy nhất</span></span>

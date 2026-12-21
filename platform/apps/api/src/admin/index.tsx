@@ -17,6 +17,8 @@ import { completeRefund } from '../data/payments';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { ReportPage } from './report-views';
+import { AvatarPage } from './avatar-views';
+import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
@@ -31,7 +33,12 @@ import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
 
-admin.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); c.header('X-Robots-Tag', 'noindex, nofollow'); });
+admin.use('*', async (c, next) => {
+  await next();
+  // Trang quản trị không được lưu đệm; riêng ảnh nhân viên tự đặt "private" để khỏi tải lại ở mỗi trang.
+  if (!(c.req.path.startsWith('/quan-tri/anh-nhan-vien/') && c.res.status === 200)) c.header('Cache-Control', 'no-store');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+});
 admin.get('/manifest.webmanifest', (c) => c.json({
   id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/tong-quan', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
   icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
@@ -208,6 +215,25 @@ run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/vai-tro', 'Đã đổi vai
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/khoa', 'Đã khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, false));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mo-khoa', 'Đã mở khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, true));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mat-khau', 'Đã đặt lại mật khẩu', (c, f) => resetStaffPassword(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.password)));
+
+// Ảnh đại diện: ai cũng đổi được ảnh của mình, chủ cửa hàng đổi được ảnh của mọi nhân viên.
+const avatarRoutes = (path: string, page: string, perm: string | undefined, idOf: (c: Context<AppEnv>) => string) => {
+  const render = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
+    c.html(<AvatarPage staff={c.get('staff')} who={await getAvatarStaff(c.env.DB, idOf(c))} flash={flash} />, status);
+  const act = (p: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<void>) =>
+    admin.post(p, requireStaff(perm), async (c) => {
+      try { await fn(c, await c.req.parseBody()); return c.redirect(`${page.replace(':id', idOf(c))}?ok=${encodeURIComponent(ok)}`, 303); }
+      catch (e) { if (e instanceof ApiError && e.status === 422) return render(c, { err: e.message }, 422); throw e; }
+    });
+  act(path, 'Đã lưu ảnh đại diện', (c, f) => setStaffAvatar(c.env.DB, c.env.MEDIA, c.get('staff').id, idOf(c), f.image, c.env.IMAGES));
+  act(`${path}/xoa`, 'Đã xoá ảnh đại diện', (c) => deleteStaffAvatar(c.env.DB, c.env.MEDIA, c.get('staff').id, idOf(c)));
+  return render;
+};
+const myAvatar = avatarRoutes('/tai-khoan/anh', '/quan-tri/tai-khoan', undefined, (c) => c.get('staff').id);
+const staffAvatar = avatarRoutes('/nhan-vien/:id/anh', '/quan-tri/nhan-vien/:id/anh', OWNER, (c) => c.req.param('id')!);
+admin.get('/tai-khoan', requireStaff(), (c) => myAvatar(c, flashOf(c)));
+admin.get('/nhan-vien/:id/anh', requireStaff(OWNER), (c) => staffAvatar(c, flashOf(c)));
+admin.get('/anh-nhan-vien/:name', requireStaff(), async (c) => { const a = await readAvatar(c.env.MEDIA, c.req.param('name')!); return c.body(a.body, 200, a.headers); });
 
 admin.get('/phan-quyen', requireStaff(OWNER), (c) => rolesPage(c, flashOf(c)));
 run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen', 'Đã tạo vai trò', (c, f) => createRole(c.env.DB, c.get('staff').id, str(f.name), strs(f.perm)));

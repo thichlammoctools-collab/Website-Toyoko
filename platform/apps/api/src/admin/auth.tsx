@@ -9,7 +9,7 @@ import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 export const COOKIE = 'qp_admin';
 const SESSION_MS = 12 * 3600 * 1000;
 
-export interface Staff { id: string; email: string; name: string; role: string; permissions: string[]; sessionId: string; csrf: string }
+export interface Staff { id: string; email: string; name: string; role: string; avatar: string | null; permissions: string[]; sessionId: string; csrf: string }
 
 async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -52,10 +52,10 @@ export async function logout(c: Context<AppEnv>) {
 export async function staffFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Staff | null> {
   if (!token) return null;
   const sid = await sha256Hex(token);
-  const r = await db.prepare(`SELECT st.id, st.email, st.name, ro.name AS role, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
-    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; role: string; permissions: string }>();
+  const r = await db.prepare(`SELECT st.id, st.email, st.name, st.avatar_key, ro.name AS role, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
+    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; avatar_key: string | null; role: string; permissions: string }>();
   if (!r) return null;
-  return { id: r.id, email: r.email, name: r.name, role: r.role, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
+  return { id: r.id, email: r.email, name: r.name, role: r.role, avatar: r.avatar_key, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
 }
 
 export async function revokeStaffToken(db: D1Database, token: string, now = Date.now()) {

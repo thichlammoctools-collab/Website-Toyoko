@@ -2,13 +2,13 @@ import { ApiError, notFound } from '../lib/errors';
 import { hashPassword } from '../lib/password';
 import { ALL_PERMISSIONS, withRequiredReads } from '../admin/permissions';
 
-export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number }
+export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number; avatar_key: string | null }
 export interface RoleRow { id: string; name: string; permissions: string[]; staff_count: number; is_owner: boolean }
 
 const isOwnerPerms = (p: string) => (JSON.parse(p) as string[]).includes('*');
 
 export async function listStaff(db: D1Database): Promise<StaffRow[]> {
-  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.created_at`).all<StaffRow & { permissions: string }>();
+  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, s.avatar_key, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.created_at`).all<StaffRow & { permissions: string }>();
   return results.map(({ permissions, ...s }) => ({ ...s, is_owner: isOwnerPerms(permissions) ? 1 : 0 }));
 }
 

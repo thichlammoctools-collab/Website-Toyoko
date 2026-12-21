@@ -99,11 +99,11 @@ export function sniffImage(b: Uint8Array): { ext: string; type: string } | null 
   return null;
 }
 
-/** Đổi sang WebP, cạnh dài tối đa 1600px. Lỗi hoặc không có dịch vụ thì giữ nguyên bản. */
-export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
+/** Đổi sang WebP, mặc định cạnh dài tối đa 1600px. Lỗi hoặc không có dịch vụ thì giữ nguyên bản. */
+export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }, size: ImageTransform = { width: 1600, height: 1600, fit: 'scale-down' }): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
   if (!images || kind.ext === 'webp') return { bytes, ...kind };
   try {
-    const out = await images.input(new Blob([bytes]).stream()).transform({ width: 1600, height: 1600, fit: 'scale-down' }).output({ format: 'image/webp', quality: 80 });
+    const out = await images.input(new Blob([bytes]).stream()).transform(size).output({ format: 'image/webp', quality: 80 });
     const res = new Uint8Array(await out.response().arrayBuffer());
     return res.length > 0 && res.length < bytes.length ? { bytes: res, ext: 'webp', type: 'image/webp' } : { bytes, ...kind };
   } catch { return { bytes, ...kind }; }

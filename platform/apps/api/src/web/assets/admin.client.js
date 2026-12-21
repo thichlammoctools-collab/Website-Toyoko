@@ -55,3 +55,40 @@
     if (on && on.offsetTop + on.offsetHeight > nav.offsetTop + nav.clientHeight) nav.scrollTop = on.offsetTop - nav.offsetTop - nav.clientHeight / 2;
   });
 })();
+
+// Ảnh đại diện: chọn xong thì cắt vuông ở giữa, thu về 320px rồi gửi luôn. Trình duyệt không xử lý được thì gửi nguyên bản.
+(function () {
+  var SIZE = 320;
+  function square(file) {
+    return new Promise(function (resolve) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+        c.width = c.height = SIZE;
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, SIZE, SIZE); g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, SIZE, SIZE);
+        // Safari không xuất được WebP thì tự trả về PNG; khi đó dùng JPEG cho nhẹ.
+        c.toBlob(function (b) {
+          if (b && b.type === 'image/webp') return resolve(new File([b], 'avatar.webp', { type: b.type }));
+          c.toBlob(function (j) { resolve(j ? new File([j], 'avatar.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.85);
+        }, 'image/webp', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var form = document.querySelector('form[data-avatar]');
+    if (!form || !window.DataTransfer) return;
+    form.classList.add('av-js');
+    var input = form.querySelector('input[type=file]');
+    input.addEventListener('change', function () {
+      if (!input.files[0]) return;
+      form.querySelector('[data-avatar-state]').textContent = 'Đang lưu ảnh…';
+      square(input.files[0]).then(function (f) {
+        var dt = new DataTransfer(); dt.items.add(f); input.files = dt.files; form.submit();
+      });
+    });
+  });
+})();
