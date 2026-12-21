@@ -133,13 +133,24 @@ describe('giảm giá, ghi chú từng sản phẩm và mã vạch', () => {
     expect(s.item).toMatchObject({ unit_price: 90000, unit_discount: 10000, note: 'Lấy hộp mới' });
     expect(s.order).toMatchObject({ subtotal: 270000, total: 270000 });
     const page = await (await call('/' + s.code, { headers: { cookie: who.sales!.cookie } })).text();
-    expect(page).toContain('Ghi chú: Lấy hộp mới'); expect(page).toContain('Giá gốc 100.000đ, giảm 10.000đ mỗi sản phẩm');
+    expect(page).toContain('Ghi chú: Lấy hộp mới'); expect(page).toContain('Đã giảm 10.000đ mỗi sản phẩm, từ 100.000đ');
   });
   it('giảm theo phần trăm, kể cả số lẻ, và cộng với chiết khấu nhóm đại lý', async () => {
     expect((await saved(line({ discountKind: 'percent', discount: '7,5' }))).item).toMatchObject({ unit_price: 92500, unit_discount: 7500 });
     const q = (await read(await post('/tinh-gia', { ...line({ discountKind: 'percent', discount: '10' }), loai: 'dai-ly', dealer_id: 'dn1' }))).data;
     expect(q).toMatchObject({ subtotal: 210000, groupDiscount: 21000, total: 189000 }); // 77.777 - 7.777 = 70.000 mỗi cái
     expect(q.lines[0]).toEqual({ id: 'vn1', unitPrice: 70000, unitDiscount: 7777 });
+  });
+  it('sản phẩm đang khuyến mãi: ô chọn hàng hiện giá đã giảm, nhân viên giảm tiếp trên giá đó', async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO promotions (id, name, kind, value, scope, allow_coupon, is_active, created_at, updated_at) VALUES ('km1','KM N2','percent',20,'product',1,1,1,1)"),
+      env.DB.prepare("INSERT INTO promotion_targets (promotion_id, target_id) VALUES ('km1','pn2')"),
+    ]);
+    const page = await (await call('/tao?loai=le', { headers: { cookie: who.sales!.cookie } })).text();
+    expect(page).toMatch(/"sku":"N2"[^}]*"price":400000/);
+    const s = await saved({ ...line({}), items: JSON.stringify([{ id: 'vn2', qty: 1, discountKind: 'percent', discount: '10' }]) });
+    expect(s.item).toMatchObject({ list_price: 500000, unit_price: 360000, unit_discount: 40000, promotion_id: 'km1' });
+    await env.DB.prepare("UPDATE promotions SET is_active = 0 WHERE id = 'km1'").run();
   });
   it('chặn giảm quá giá, quá 100% và nhập sai', async () => {
     for (const x of [{ discount: '100001' }, { discountKind: 'percent', discount: '101' }, { discount: '-5' }, { discount: 'abc' }]) expect((await read(await post('', line(x)))).error!.code).toBe('bad_discount');

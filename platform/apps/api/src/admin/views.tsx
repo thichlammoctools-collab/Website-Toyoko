@@ -6,7 +6,7 @@ import type { Staff } from './auth';
 import { can } from './auth';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
-import type { AdminCategory, AdminProduct, CouponRow, StockRow } from '../data/admin-catalog';
+import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
 import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
 import type { AccountRow } from '../data/dealers';
@@ -90,7 +90,7 @@ function navGroups(staff: Staff): NavGroup[] {
     { title: 'Bán hàng', items: [
       { key: 'orders', path: 'don-hang', label: 'Đơn hàng', icon: '🧾', show: can(staff, 'orders.read') },
       { key: 'refunds', path: 'hoan-tien', label: 'Hoàn tiền', icon: '↩️', show: can(staff, REFUND_VIEW) },
-      { key: 'coupons', path: 'ma-giam-gia', label: 'Mã giảm giá', icon: '🏷️', show: can(staff, 'coupons.write') },
+      { key: 'coupons', path: 'ma-giam-gia', label: 'Khuyến mãi', icon: '🏷️', show: can(staff, 'coupons.write') },
     ] },
     { title: 'Sản phẩm và kho', items: [
       { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: '📦', show: can(staff, 'products.read') },
@@ -254,7 +254,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
         <h2>Sản phẩm</h2>
         <div class="table-wrap cards"><table>
           <thead><tr><th>SKU</th><th>Tên</th><th class="num">Đơn giá</th><th class="num">SL</th><th class="num">Thành tiền</th></tr></thead>
-          <tbody>{d.items.map((i) => <tr><td><strong>{i.sku}</strong></td><td>{i.name}{i.unit_discount > 0 && <div class="muted">Giá gốc {formatVnd(i.unit_price + i.unit_discount)}, giảm {formatVnd(i.unit_discount)} mỗi sản phẩm</div>}{i.note && <div><em>Ghi chú: {i.note}</em></div>}</td><td class="num" data-l="Đơn giá">{formatVnd(i.unit_price)}</td><td class="num" data-l="Số lượng"><strong>{i.quantity}</strong></td><td class="num" data-l="Thành tiền">{formatVnd(i.unit_price * i.quantity)}</td></tr>)}</tbody>
+          <tbody>{d.items.map((i) => <tr><td><strong>{i.sku}</strong></td><td>{i.name}{i.unit_discount > 0 && <div class="muted">Đã giảm {formatVnd(i.unit_discount)} mỗi sản phẩm, từ {formatVnd(i.unit_price + i.unit_discount)}</div>}{i.note && <div><em>Ghi chú: {i.note}</em></div>}</td><td class="num" data-l="Đơn giá">{formatVnd(i.unit_price)}</td><td class="num" data-l="Số lượng"><strong>{i.quantity}</strong></td><td class="num" data-l="Thành tiền">{formatVnd(i.unit_price * i.quantity)}</td></tr>)}</tbody>
         </table></div>
         <p class="sum">Tạm tính {formatVnd(o.subtotal)} · Giảm giá {formatVnd(o.discount)}{o.coupon_code ? ` (${o.coupon_code})` : ''} · Vận chuyển {formatVnd(o.shipping_fee)}<br /><strong>Tổng cộng {formatVnd(o.total)}</strong></p>
       </section>
@@ -349,8 +349,8 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
   );
 }
 
-type Flash = { ok?: string; err?: string };
-const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role="status">{f.ok}</p>}{f?.err && <p class="err" role="alert">{f.err}</p>}</>;
+export type Flash = { ok?: string; err?: string };
+export const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role="status">{f.ok}</p>}{f?.err && <p class="err" role="alert">{f.err}</p>}</>;
 
 export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
@@ -723,46 +723,6 @@ export function StockHistoryPage({ staff, h }: { staff: Staff; h: { variant: { s
         <thead><tr><th>Lúc</th><th>Nội dung</th><th class="num">Thay đổi tồn</th><th class="num">Thay đổi giữ</th><th>Người làm</th></tr></thead>
         <tbody>{h.rows.map((r) => <tr><td>{fmtTime(r.created_at)}</td><td>{REASON_VI[r.reason] ?? r.reason}</td><td class="num">{r.delta_on_hand || ''}</td><td class="num">{r.delta_reserved || ''}</td><td>{r.staff_name ?? 'Hệ thống'}</td></tr>)}</tbody>
       </table></div>
-    </AdminLayout>
-  );
-}
-
-const KIND_VI: Record<string, string> = { percent: 'Giảm %', amount: 'Giảm tiền', free_shipping: 'Miễn phí ship' };
-export function CouponsPage({ staff, rows, flash }: { staff: Staff; rows: CouponRow[]; flash?: Flash }) {
-  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
-  const day = (ms: number | null) => (ms ? new Date(ms + 7 * 3600_000).toISOString().slice(0, 10) : '');
-  return (
-    <AdminLayout title="Mã giảm giá" staff={staff} nav="coupons">
-      <h1>Mã giảm giá</h1>
-      <FlashMsg f={flash} />
-      <div class="table-wrap"><table>
-        <thead><tr><th>Mã</th><th>Loại</th><th>Điều kiện</th><th>Đã dùng</th><th>Hiệu lực</th><th></th></tr></thead>
-        <tbody>{rows.map((c) => (
-          <tr class={c.is_active ? '' : 'off'}>
-            <td><strong>{c.code}</strong></td>
-            <td>{KIND_VI[c.kind]}{c.kind === 'percent' ? ` ${c.value}%${c.max_discount ? ` (tối đa ${formatVnd(c.max_discount)})` : ''}` : c.kind === 'amount' ? ` ${formatVnd(c.value)}` : ''}</td>
-            <td>{c.min_subtotal ? `Đơn từ ${formatVnd(c.min_subtotal)}` : 'Không tối thiểu'}{c.per_customer_limit ? ` · ${c.per_customer_limit} lần/khách` : ''}</td>
-            <td>{c.used_count}{c.usage_limit ? `/${c.usage_limit}` : ''}</td>
-            <td>{day(c.starts_at) || '…'} → {day(c.ends_at) || '…'}</td>
-            <td><form method="post" action={`/quan-tri/ma-giam-gia/${c.id}/${c.is_active ? 'tat' : 'bat'}`} class="inline">{csrf}<button class={c.is_active ? 'btn sm danger' : 'btn sm'}>{c.is_active ? 'Tắt' : 'Bật'}</button></form></td>
-          </tr>
-        ))}</tbody>
-      </table></div>
-      <section class="ad-card">
-        <h2>Tạo mã mới</h2>
-        <form method="post" action="/quan-tri/ma-giam-gia" class="stack">{csrf}
-          <label>Mã (chữ, số, gạch)<input name="code" required pattern="[A-Za-z0-9_\-]{3,30}" /></label>
-          <label>Loại<select name="kind"><option value="percent">Giảm theo %</option><option value="amount">Giảm số tiền</option><option value="free_shipping">Miễn phí vận chuyển</option></select></label>
-          <label>Giá trị (% hoặc số tiền; bỏ trống nếu miễn phí ship)<input name="value" inputmode="numeric" /></label>
-          <label>Giảm tối đa (chỉ với giảm %)<input name="max_discount" inputmode="numeric" /></label>
-          <label>Đơn tối thiểu (đ)<input name="min_subtotal" inputmode="numeric" /></label>
-          <label>Tổng số lượt dùng (bỏ trống nếu không giới hạn)<input name="usage_limit" inputmode="numeric" /></label>
-          <label>Số lần mỗi khách được dùng<input name="per_customer_limit" inputmode="numeric" /></label>
-          <label>Từ ngày<input name="starts" type="date" /></label>
-          <label>Đến hết ngày<input name="ends" type="date" /></label>
-          <button class="btn primary">Tạo mã</button>
-        </form>
-      </section>
     </AdminLayout>
   );
 }

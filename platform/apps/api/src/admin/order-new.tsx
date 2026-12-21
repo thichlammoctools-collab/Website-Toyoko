@@ -124,9 +124,8 @@ export const orderNew = new Hono<AppEnv>();
 orderNew.get('/', requireStaff(CREATE), async (c) => {
   const staff = c.get('staff');
   const dealer = c.req.query('loai') === 'dai-ly' && can(staff, 'customers.read');
-  const [variants, dealers, settings] = await Promise.all([pickVariants(c.env.DB), dealer ? pickDealers(c.env.DB) : [], getShopSettings(c.env.DB)]);
-  // Đơn lẻ không gửi giá đại lý xuống trình duyệt
-  return c.html(<OrderNewPage staff={staff} dealer={dealer} variants={dealer ? variants : variants.map((v) => ({ ...v, dealer: null }))} dealers={dealers} hasBank={!!settings.bank} />);
+  const [variants, dealers, settings] = await Promise.all([pickVariants(c.env.DB, dealer), dealer ? pickDealers(c.env.DB) : [], getShopSettings(c.env.DB)]);
+  return c.html(<OrderNewPage staff={staff} dealer={dealer} variants={variants} dealers={dealers} hasBank={!!settings.bank} />);
 });
 
 /** Số tiền công nợ còn lại chỉ cho người được xem công nợ. */

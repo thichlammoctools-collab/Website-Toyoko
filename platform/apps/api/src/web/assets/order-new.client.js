@@ -12,10 +12,9 @@
 
   function vnd(n) { return new Intl.NumberFormat('vi-VN').format(n) + 'đ'; }
   function plain(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase(); }
-  function price(v) { return data.dealer && v.dealer ? v.dealer : v.retail; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   /** Số tiền giảm trên mỗi sản phẩm; máy chủ tính lại theo cùng cách. */
-  function base(l) { return l.list == null ? price(l.v) : l.list; } // giá máy chủ vừa trả về, nếu đã có
+  function base(l) { return l.list == null ? l.v.price : l.list; } // giá máy chủ vừa trả về, nếu đã có
   function off(l) {
     var pct = l.kind === 'percent', n = Number(pct ? l.discount.replace(',', '.') : l.discount.replace(/[.,\s]/g, ''));
     if (!n || n < 0) return 0;
@@ -55,8 +54,8 @@
     found.slice(0, 30).forEach(function (v) {
       var b = el('button'); b.type = 'button';
       var left = el('span', '', v.name); left.appendChild(el('small', '', v.sku + ' · ' + stockText(v)));
-      b.appendChild(left); b.appendChild(el('b', '', price(v) ? vnd(price(v)) : 'Chưa có giá'));
-      b.disabled = !price(v) || maxQty(v) < 1;
+      b.appendChild(left); b.appendChild(el('b', '', v.price ? vnd(v.price) : 'Chưa có giá'));
+      b.disabled = !v.price || maxQty(v) < 1;
       b.addEventListener('click', function () { add(v); });
       results.appendChild(b);
     });
@@ -73,7 +72,7 @@
     window.openScanner(function (code) {
       var v = byCode(code);
       if (!v) return { ok: false, text: 'Chưa có sản phẩm mang mã ' + code + '. Thêm mã vạch ở trang sản phẩm.' };
-      if (!price(v)) return { ok: false, text: v.name + ': chưa có giá' };
+      if (!v.price) return { ok: false, text: v.name + ': chưa có giá' };
       if (maxQty(v) < 1) return { ok: false, text: v.name + ': hết hàng' };
       var had = cart.find(function (l) { return l.v === v; });
       if (had && had.qty >= maxQty(v)) return { ok: false, text: v.name + ': chỉ còn ' + maxQty(v) };
@@ -87,7 +86,7 @@
     if (e.key === 'Enter') { e.preventDefault(); // Máy quét cầm tay gõ mã rồi Enter: trùng SKU hoặc mã vạch thì thêm đúng sản phẩm đó
       if (!search.value.trim()) return;
       var exact = byCode(search.value);
-      if (exact && price(exact) && maxQty(exact) > 0) { add(exact); return; }
+      if (exact && exact.price && maxQty(exact) > 0) { add(exact); return; }
       renderResults();
       var first = results.querySelector('button:not(:disabled)'); if (first && !exact) first.click();
     }
