@@ -1,6 +1,7 @@
 import type { OrderStatus } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 import { PAID_SUM } from './payments';
+import { payFilterSql, type PayFilter } from './pay-state';
 import { recordOrderPayment } from './order-payments';
 import { transitionOrder } from './orders';
 
@@ -8,17 +9,18 @@ export interface AdminOrderRow { id: string; code: string; status: OrderStatus; 
 export interface OrderPayment { id: string; provider: string; method: string | null; amount: number; status: string; paid_at: number | null; provider_ref: string | null; reference: string | null; note: string | null; has_receipt: number; voided_at: number | null; staff_id: string | null; staff_name: string | null }
 const PAGE = 25;
 
-export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: string; page: number }) {
+export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: string; pay?: PayFilter; page: number }) {
   const where: string[] = []; const args: unknown[] = [];
   // Nhận nhiều trạng thái cách nhau bằng dấu phẩy (ô "Cần đóng gói" ở Tổng quan gồm confirmed và packing).
   const statuses = (f.status ?? '').split(',').filter(Boolean).slice(0, 20);
   if (statuses.length) { where.push(`status IN (${statuses.map(() => '?').join(',')})`); args.push(...statuses); }
   if (f.type === 'retail' || f.type === 'dealer') { where.push('customer_type = ?'); args.push(f.type); }
+  if (f.pay) where.push(`(${payFilterSql(f.pay, PAID_SUM)})`);
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ?)'); args.push(like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total, counts, refunds] = await Promise.all([
     db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at, ${PAID_SUM} AS paid FROM orders o ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
-    db.prepare(`SELECT COUNT(*) AS n FROM orders ${w}`).bind(...args).first<{ n: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM orders o ${w}`).bind(...args).first<{ n: number }>(),
     db.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all<{ status: string; n: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").first<{ n: number }>(),
   ]);

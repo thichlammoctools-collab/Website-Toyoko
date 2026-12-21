@@ -9,6 +9,7 @@ import { safeEqual } from '../lib/payos';
 import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { createAccount, listAccounts, setAccountType } from '../data/dealers';
+import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail } from '../data/dealer-stats';
@@ -92,8 +93,9 @@ admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
   const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
-  const r = await listOrders(c.env.DB, { status, q, type, page });
-  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} />);
+  const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
+  const r = await listOrders(c.env.DB, { status, q, type, pay, page });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} />);
 });
 
 const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>

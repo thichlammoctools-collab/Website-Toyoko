@@ -5,7 +5,8 @@ import {
 import { ApiError, notFound } from '../lib/errors';
 import { outstandingFor, type Terms, syncCreditOrder } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
-import { ensureRefundRequest } from './payments';
+import { ensureRefundRequest, PAID_SUM } from './payments';
+import { PAY_STATE_LABEL, payStateOf } from './pay-state';
 import { promotionsByIds, saleSql } from './promotions';
 import { deductStatements, restockStatements } from './stock';
 
@@ -325,7 +326,7 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
 
 // ───────────── Xem, huỷ, chuyển trạng thái ─────────────
 export interface OrderView {
-  code: string; status: OrderStatus; status_label: string; payment_method: string; payment_status: string;
+  code: string; status: OrderStatus; status_label: string; payment_method: string; payment_status: string; payment_label: string;
   subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null;
   customer_name: string; customer_phone: string; shipping_address: Record<string, string>; customer_note: string | null;
   payment_expires_at: number | null; created_at: number; can_cancel: boolean;
@@ -334,7 +335,7 @@ export interface OrderView {
   payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
 }
 
-interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number }
+interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number; on_credit: number; paid: number }
 
 export const bankQrUrl = (bank: BankInfo, amount: number, content: string) =>
   `https://img.vietqr.io/image/${encodeURIComponent(bank.bankId)}-${encodeURIComponent(bank.accountNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(content)}&accountName=${encodeURIComponent(bank.accountName)}`;
@@ -342,7 +343,7 @@ export const bankQrUrl = (bank: BankInfo, amount: number, content: string) =>
 async function findOrder(db: D1Database, code: string, phone: string): Promise<OrderRow | null> {
   const p = normalizeVnPhone(phone);
   if (!p) return null;
-  return db.prepare('SELECT * FROM orders WHERE code = ? AND customer_phone = ?').bind(code.trim().toUpperCase(), p).first<OrderRow>();
+  return db.prepare(`SELECT o.*, ${PAID_SUM} AS paid FROM orders o WHERE o.code = ? AND o.customer_phone = ?`).bind(code.trim().toUpperCase(), p).first<OrderRow>();
 }
 
 export async function getOrderView(db: D1Database, code: string, phone: string): Promise<OrderView | null> {
@@ -356,7 +357,7 @@ export async function getOrderView(db: D1Database, code: string, phone: string):
   const payosLink = o.payment_method === 'payos' ? (await db.prepare("SELECT checkout_url FROM payments WHERE order_id = ? AND status = 'pending'").bind(o.id).first<{ checkout_url: string | null }>())?.checkout_url ?? null : null;
   const showQr = o.payment_method === 'bank_transfer' && o.status === 'pending_payment' && settings.bank;
   return {
-    code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status,
+    code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status, payment_label: PAY_STATE_LABEL[payStateOf(o)],
     subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shipping_fee, total: o.total, coupon_code: o.coupon_code,
     customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: JSON.parse(o.shipping_address), customer_note: o.customer_note,
     payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',

@@ -205,6 +205,11 @@
     }
   }
 
+  // Hai trạng thái riêng: đơn hàng (giao hàng) và thanh toán. Đơn đã huỷ mà chưa trả tiền thì không cần nhắc thanh toán.
+  var states = function (o) {
+    var pay = o.status === 'cancelled' && o.payment_status === 'unpaid' ? '' : '<span>Thanh toán <span class="order-status">' + esc(o.payment_label) + '</span></span>';
+    return '<p class="order-states"><span>Giao hàng <span class="order-status">' + esc(o.status_label) + '</span></span>' + pay + '</p>';
+  };
   /* ---- Tra cứu đơn ---- */
   var tf = $('[data-track-form]');
   if (tf) {
@@ -218,7 +223,7 @@
       var a = o.shipping_address || {};
       var html = '';
       if (isNew) html += '<div class="order-box"><h2>Đặt hàng thành công!</h2><p>Mã đơn của bạn: <strong>' + esc(o.code) + '</strong>. Hãy lưu lại mã này cùng số điện thoại để tra cứu.</p></div>';
-      html += '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2><p><span class="order-status">' + esc(o.status_label) + '</span></p>';
+      html += '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o);
       if (o.payment && o.payment.qr_url) {
         html += '<h2>Chuyển khoản</h2><img class="qr" src="' + esc(o.payment.qr_url) + '" alt="Mã QR chuyển khoản">' +
           '<p>Ngân hàng: <strong>' + esc(o.payment.bank.bankId) + '</strong><br>Số tài khoản: <strong>' + esc(o.payment.bank.accountNo) + '</strong><br>Chủ tài khoản: <strong>' + esc(o.payment.bank.accountName) + '</strong><br>Số tiền: <strong>' + fmt(o.total) + '</strong><br>Nội dung: <strong>' + esc(o.payment.transfer_content) + '</strong></p>' +
@@ -296,12 +301,12 @@
           (g && g.debtDays ? '<div class="co-line"><span>Công nợ</span><span>' + (d.debt.owed ? fmt(d.debt.owed) + (d.debt.overdue ? ' (quá hạn ' + fmt(d.debt.overdue) + ')' : '') + dueTxt : 'Không có') + '</span></div>' : '') + '</div>';
       }).catch(function () {});
       authApi('/me/orders').then(function (rows) {
-        $('[data-orders]', abody).innerHTML = rows.length ? rows.map(function (o) { return '<div class="co-line"><a href="#" data-code="' + esc(o.code) + '">' + esc(o.code) + '</a><span>' + new Date(o.created_at).toLocaleDateString('vi-VN') + ' – ' + fmt(o.total) + '</span></div>'; }).join('') : '<p class="muted">Chưa có đơn nào dùng email này.</p>';
+        $('[data-orders]', abody).innerHTML = rows.length ? rows.map(function (o) { return '<div class="co-line"><a href="#" data-code="' + esc(o.code) + '">' + esc(o.code) + '</a><span>' + new Date(o.created_at).toLocaleDateString('vi-VN') + ' – ' + fmt(o.total) + '</span></div>' + states(o); }).join('') : '<p class="muted">Chưa có đơn nào dùng email này.</p>';
       }).catch(showErr);
       abody.addEventListener('click', function (e) {
         var a = e.target.closest('[data-code]'); if (!a) return; e.preventDefault();
         authApi('/me/orders/' + encodeURIComponent(a.getAttribute('data-code'))).then(function (o) {
-          $('[data-order-detail]', abody).innerHTML = '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2><p><span class="order-status">' + esc(o.status_label) + '</span></p>' +
+          $('[data-order-detail]', abody).innerHTML = '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o) +
             o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
             '<div class="co-line"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div><ol>' + o.events.map(function (ev) { return '<li>' + esc(ev.label) + ' – ' + new Date(ev.created_at).toLocaleString('vi-VN') + '</li>'; }).join('') + '</ol></div>';
         }).catch(showErr);

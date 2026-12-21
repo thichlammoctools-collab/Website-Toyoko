@@ -87,3 +87,9 @@ td .inline{margin:2px 0}
 @media(max-width:640px){.pay-form input,.pay-form select{font-size:16px;min-height:44px}}
 .pay-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.pay-kpis span{display:block;color:#666;font-size:.82rem}.pay-kpis strong{overflow-wrap:anywhere}.pay-kpis .left strong{color:#c40000}
 .pay-list{list-style:none;margin:8px 0;padding:0}.pay-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eef0f3}.pay-info{min-width:0;overflow-wrap:anywhere}.pay-info .st{margin-left:6px}.pay-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.pay-side form{margin:0}.pay-list .voided .pay-side strong{text-decoration:line-through;color:#777}
+
+/* Hai trạng thái riêng của đơn: giao hàng (st-*) và thanh toán (pay-*) */
+.two-states{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 12px;color:#555}
+td .st[class*=pay-]{margin-top:4px}
+.pay-unpaid{background:#fee2e2;color:#991b1b}.pay-partial{background:#fff3cd;color:#664d03}.pay-paid{background:#dcfce7;color:#14532d}.pay-credit{background:#ede9fe;color:#4c1d95}
+@media(max-width:640px){.order-search{flex-wrap:wrap}.order-search select{flex:1 1 40%;min-width:0}.order-search input[name=q]{flex:1 1 60%}}

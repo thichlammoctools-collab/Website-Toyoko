@@ -4,6 +4,7 @@ import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
+import { PAY_FILTER_LABEL, PAY_FILTERS, PAY_STATE_LABEL, payStateOf, type PayFilter } from '../data/pay-state';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
@@ -23,10 +24,9 @@ export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toL
 export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYTX_LABEL: Record<string, string> = { pending: 'đang chờ', succeeded: 'thành công', failed: 'thất bại', cancelled: 'đã huỷ', expired: 'hết hạn' };
-const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
 
-/** Đơn thu một phần vẫn lưu là 'unpaid'; đơn công nợ thu ở sổ công nợ nên không gọi là đã thanh toán. */
-const payState = (o: { on_credit: number; payment_status: string; paid: number }) => (o.on_credit && o.payment_status !== 'paid' ? 'Ghi nợ' : o.payment_status === 'unpaid' && o.paid > 0 ? 'Đã thu một phần' : PAYST_LABEL[o.payment_status]);
+const payState = (o: Parameters<typeof payStateOf>[0]) => PAY_STATE_LABEL[payStateOf(o)];
+const PayBadge = ({ o }: { o: Parameters<typeof payStateOf>[0] }) => <span class={`st pay-${payStateOf(o)}`}>{payState(o)}</span>;
 
 export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: NavKey; children: Child }) {
   return (
@@ -39,7 +39,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=17" />
+        <link rel="stylesheet" href="/assets/admin.css?v=18" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=17" defer></script>
       </head>
@@ -164,10 +164,10 @@ export const SetupPage = ({ error }: { error?: string }) => (
   </AdminLayout>
 );
 
-export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: string }) {
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: string; pay?: PayFilter }) {
   const href = (o: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
-    for (const [k, v] of Object.entries({ status: p.status, q: p.q, type: p.type, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
+    for (const [k, v] of Object.entries({ status: p.status, q: p.q, type: p.type, pay: p.pay, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
     const s = u.toString();
     return '/quan-tri/don-hang' + (s ? '?' + s : '');
   };
@@ -177,9 +177,10 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
     <AdminLayout title="Đơn hàng" staff={p.staff} nav="orders">
       {p.pendingRefunds > 0 && can(p.staff, REFUND_VIEW) && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
       <h1>Đơn hàng <small>({p.total})</small></h1>
-      <form class="ad-search" method="get">
+      <form class="ad-search order-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
         <select name="type"><option value="">Tất cả khách</option><option value="retail" selected={p.type === 'retail'}>Khách lẻ</option><option value="dealer" selected={p.type === 'dealer'}>Đại lý</option></select>
+        <select name="pay" aria-label="Trạng thái thanh toán"><option value="">Mọi thanh toán</option>{PAY_FILTERS.map((k) => <option value={k} selected={p.pay === k}>{PAY_FILTER_LABEL[k]}</option>)}</select>
         <input name="q" value={p.q ?? ''} placeholder="Tìm mã đơn, số điện thoại, tên khách" />
         <button class="btn">Tìm</button>
       </form>
@@ -189,7 +190,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
       </div>
       <div class="table-wrap cards order-cards">
         <table>
-          <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Thanh toán</th><th class="num">Tổng tiền</th><th>Trạng thái</th></tr></thead>
+          <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Thanh toán</th><th class="num">Tổng tiền</th><th>Giao hàng</th></tr></thead>
           <tbody>
             {p.rows.length === 0 && <tr><td colspan={6} class="muted">Không có đơn hàng.</td></tr>}
             {p.rows.map((o) => (
@@ -197,7 +198,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
                 <td><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
                 <td>{fmtTime(o.created_at)}</td>
                 <td>{o.customer_name} {o.customer_type === 'dealer' && <span class="st st-confirmed">Đại lý</span>}<br /><span class="muted">{o.customer_phone}</span></td>
-                <td>{o.on_credit ? 'Công nợ' : PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><span class="muted">{payState(o)}</span></td>
+                <td>{o.on_credit ? 'Công nợ' : PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><PayBadge o={o} /></td>
                 <td class="num">{formatVnd(o.total)}</td>
                 <td><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status]}</span></td>
               </tr>
@@ -243,7 +244,8 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
       <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
       {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
       {flash?.err && !(payForm && canPay) && <p class="err" role="alert">{flash.err}</p>}
-      <h1>Đơn {o.code} <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></h1>
+      <h1>Đơn {o.code}</h1>
+      <p class="two-states"><span>Giao hàng <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></span><span>Thanh toán <PayBadge o={{ on_credit: o.on_credit, payment_status: o.payment_status, paid: d.payments.filter((p) => p.status === 'succeeded').reduce((n, p) => n + p.amount, 0) }} /></span></p>
       <div class="grid2">
         <section class="ad-card">
           <h2>Khách hàng</h2>
@@ -1227,7 +1229,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
   type Todo = [string, number, string];
   const items: Todo[] = todo ? [
     ...(can(staff, 'orders.read') ? [
-      ['Chờ xác nhận', todo.pendingConfirm, '/quan-tri/don-hang?status=pending_confirm'], ['Chờ thanh toán', todo.pendingPayment, '/quan-tri/don-hang?status=pending_payment'],
+      ['Chờ xác nhận', todo.pendingConfirm, '/quan-tri/don-hang?status=pending_confirm'], ['Mới đặt', todo.pendingPayment, '/quan-tri/don-hang?status=pending_payment'],
       ['Cần đóng gói', todo.packing, '/quan-tri/don-hang?status=confirmed,packing'], ['Đang giao', todo.inTransit, '/quan-tri/don-hang?status=handed_over,shipping'], ['Đang hoàn hàng', todo.returning, '/quan-tri/don-hang?status=returning'],
     ] satisfies Todo[] : []),
     ...(can(staff, REFUND_VIEW) ? [['Yêu cầu hoàn tiền', todo.refunds, '/quan-tri/hoan-tien'] satisfies Todo] : []),

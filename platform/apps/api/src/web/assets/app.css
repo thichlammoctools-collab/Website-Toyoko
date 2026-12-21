@@ -291,3 +291,5 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
   .home .why-card h3{margin:0 0 2px}
   .home .ftr{margin-top:0}
 }
+
+.order-states{display:flex;flex-wrap:wrap;gap:8px 20px}
