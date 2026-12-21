@@ -62,6 +62,38 @@ describe('bảo hành điện tử', () => {
   });
 });
 
+describe('bảo hành mua qua đại lý', () => {
+  beforeAll(async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO customer_accounts (id, email, name, type, company_name, created_at) VALUES ('dlbh1','dl1@bh.test','Anh Ba','dealer','Điện máy Ba Miền',?), ('dlbh2','dl2@bh.test','Chị Tư','dealer',NULL,?), ('lebh','le@bh.test','Khách lẻ BH','retail',NULL,?)").bind(now, now, now).run();
+  });
+  it('biểu mẫu chỉ liệt kê đại lý, không có khách lẻ', async () => {
+    const html = await (await call('/quan-tri/bao-hanh', { headers: { cookie: salesCk } })).text();
+    expect(html).toContain('<option value="dlbh1">Điện máy Ba Miền</option>');
+    expect(html).toContain('<option value="dlbh2">Chị Tư</option>');
+    expect(html).not.toContain('Khách lẻ BH');
+  });
+  it('lưu đại lý đã chọn, hiện trong danh sách và tìm được theo tên đại lý', async () => {
+    expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-01', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: 'dlbh1' })).status).toBe(303);
+    expect(await env.DB.prepare("SELECT source, dealer_id FROM warranties WHERE serial = 'SN-DL-01'").first()).toEqual({ source: 'dealer', dealer_id: 'dlbh1' });
+    const html = await (await call(`/quan-tri/bao-hanh?q=${encodeURIComponent('Ba Miền')}`, { headers: { cookie: salesCk } })).text();
+    expect(html).toContain('SN-DL-01');
+    expect(html).toContain('Đại lý: Điện máy Ba Miền');
+    expect(html).toContain('<small>(1)</small>');
+  });
+  it('nguồn đại lý mà chưa chọn hoặc chọn sai thì báo lỗi và giữ dữ liệu đã nhập', async () => {
+    const r = await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-02', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: '' });
+    expect(r.status).toBe(422);
+    const html = await r.text();
+    expect(html).toContain('Chọn đại lý đã bán sản phẩm');
+    expect(html).toContain('value="SN-DL-02"');
+    expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-02', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: 'lebh' })).status).toBe(422);
+  });
+  it('nguồn khác đại lý thì không ghi đại lý', async () => {
+    await activateWarranty(env.DB, 'x1', { serial: 'SN-DL-03', sku: 'D1', phone: '0912345678', source: 'store', dealer_id: 'dlbh1' });
+    expect(await env.DB.prepare("SELECT dealer_id FROM warranties WHERE serial = 'SN-DL-03'").first()).toEqual({ dealer_id: null });
+  });
+});
+
 describe('nhật ký thao tác', () => {
   it('chỉ chủ xem được và có ghi việc kích hoạt bảo hành', async () => {
     expect((await call('/quan-tri/nhat-ky', { headers: { cookie: salesCk } })).status).toBe(403);

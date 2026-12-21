@@ -12,7 +12,7 @@ import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
 import type { DealerRow, RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
-import type { AuditRow, ClaimRow, WarrantyRow } from '../data/admin-extra';
+import type { AuditRow, ClaimRow, DealerOption, WarrantyRow } from '../data/admin-extra';
 import { PERMISSION_GROUPS } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
@@ -734,7 +734,9 @@ export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff
   );
 }
 
-export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+const WARRANTY_SOURCE: Record<string, string> = { store: 'Mua tại cửa hàng', dealer: 'Đại lý', online: 'Online' };
+export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, form, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; dealers: DealerOption[]; form?: Record<string, unknown>; flash?: Flash }) {
+  const v = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const now = Date.now();
   return (
@@ -742,22 +744,26 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { st
       <h1>Bảo hành điện tử <small>({total})</small></h1>
       <FlashMsg f={flash} />
       <p><a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
-      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại" />
+      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
       <div class="table-wrap"><table>
-        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
+        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Nơi bán</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
         <tbody>{rows.map((w) => (
-          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
+          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
         ))}</tbody>
       </table></div>
       <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
       {can(staff, 'warranty.write') && (
         <section class="ad-card">
           <h2>Kích hoạt bảo hành</h2>
-          <form method="post" action="/quan-tri/bao-hanh" class="stack">{csrf}
-            <label>Số serial<input name="serial" required /></label>
-            <label>Mã SKU sản phẩm<input name="sku" required /></label>
-            <label>Số điện thoại khách<input name="phone" inputmode="tel" required /></label>
-            <label>Nguồn<select name="source"><option value="store">Mua tại cửa hàng</option><option value="dealer">Đại lý</option><option value="online">Online</option></select></label>
+          <form method="post" action="/quan-tri/bao-hanh" class="stack warranty-form">{csrf}
+            <label>Số serial<input name="serial" value={v('serial')} required /></label>
+            <label>Mã SKU sản phẩm<input name="sku" value={v('sku')} required /></label>
+            <label>Số điện thoại khách<input name="phone" inputmode="tel" value={v('phone')} required /></label>
+            <label>Nguồn<select name="source">{Object.entries(WARRANTY_SOURCE).map(([value, label]) => <option value={value} selected={v('source') === value}>{label}</option>)}</select></label>
+            <div class="warranty-dealer">
+              <label>Đại lý đã bán<select name="dealer_id"><option value="">Chọn đại lý</option>{dealers.map((d) => <option value={d.id} selected={v('dealer_id') === d.id}>{d.name}</option>)}</select></label>
+              <p class="muted">{dealers.length === 0 ? 'Chưa có đại lý nào. ' : 'Không thấy đại lý cần tìm? '}{can(staff, 'customers.write') ? <a href="/quan-tri/khach-hang?type=dealer">Thêm ở trang Khách hàng</a> : 'Nhờ quản lý thêm ở trang Khách hàng.'}</p>
+            </div>
             <button class="btn">Kích hoạt</button>
           </form>
         </section>

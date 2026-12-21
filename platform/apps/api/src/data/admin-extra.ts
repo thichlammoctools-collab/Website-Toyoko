@@ -17,12 +17,19 @@ export async function listAudit(db: D1Database, f: { q?: string; page: number })
 }
 
 // ───────────── Bảo hành điện tử ─────────────
-export interface WarrantyRow { id: string; code: string; serial: string; phone: string; source: string; activated_at: number; expires_at: number; product_name: string; sku: string }
+export interface WarrantyRow { id: string; code: string; serial: string; phone: string; source: string; activated_at: number; expires_at: number; product_name: string; sku: string; dealer_name: string | null }
+/** Tên hiển thị của đại lý: ưu tiên tên công ty, rồi tên người liên hệ, cuối cùng là email. */
+const DEALER_NAME = "COALESCE(NULLIF(a.company_name, ''), NULLIF(a.name, ''), a.email)";
+export interface DealerOption { id: string; name: string }
+/** Đại lý để chọn khi kích hoạt bảo hành. */
+export async function listDealerOptions(db: D1Database): Promise<DealerOption[]> {
+  return (await db.prepare(`SELECT a.id, ${DEALER_NAME} AS name FROM customer_accounts a WHERE a.type = 'dealer' ORDER BY name COLLATE NOCASE`).all<DealerOption>()).results;
+}
 export async function listWarranties(db: D1Database, f: { q?: string; page: number }) {
   const like = likeOf(f.q);
-  const where = like ? 'WHERE w.code LIKE ?1 OR w.serial LIKE ?1 OR w.phone LIKE ?1' : '';
-  const total = (await (like ? db.prepare(`SELECT COUNT(*) AS n FROM warranties w ${where}`).bind(like) : db.prepare('SELECT COUNT(*) AS n FROM warranties w')).first<{ n: number }>())!.n;
-  const st = db.prepare(`SELECT w.id, w.code, w.serial, w.phone, w.source, w.activated_at, w.expires_at, p.name AS product_name, v.sku FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id ${where} ORDER BY w.created_at DESC LIMIT 30 OFFSET ${like ? '?2' : '?1'}`);
+  const where = like ? 'WHERE w.code LIKE ?1 OR w.serial LIKE ?1 OR w.phone LIKE ?1 OR a.company_name LIKE ?1 OR a.name LIKE ?1' : '';
+  const total = (await (like ? db.prepare(`SELECT COUNT(*) AS n FROM warranties w LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where}`).bind(like) : db.prepare('SELECT COUNT(*) AS n FROM warranties w')).first<{ n: number }>())!.n;
+  const st = db.prepare(`SELECT w.id, w.code, w.serial, w.phone, w.source, w.activated_at, w.expires_at, p.name AS product_name, v.sku, ${DEALER_NAME} AS dealer_name FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where} ORDER BY w.created_at DESC LIMIT 30 OFFSET ${like ? '?2' : '?1'}`);
   const { results } = await (like ? st.bind(like, (f.page - 1) * PAGE) : st.bind((f.page - 1) * PAGE)).all<WarrantyRow>();
   return { rows: results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
@@ -49,6 +56,9 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
   if (v.warranty_months <= 0) throw new ApiError(422, 'no_warranty', 'Sản phẩm này không có bảo hành');
   if (await db.prepare('SELECT 1 AS x FROM warranties WHERE serial = ?').bind(serial).first()) throw new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành');
   const source = ['store', 'dealer', 'online'].includes(String(f.source)) ? String(f.source) : 'store';
+  const dealerId = source === 'dealer' ? String(f.dealer_id ?? '').trim() : null;
+  if (dealerId === '') throw new ApiError(422, 'need_dealer', 'Chọn đại lý đã bán sản phẩm');
+  if (dealerId && !(await db.prepare("SELECT 1 AS x FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(dealerId).first())) throw new ApiError(422, 'bad_dealer', 'Không tìm thấy đại lý này');
   const id = crypto.randomUUID();
   const code = 'BH' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
   const expires = addMonthsVn(now, v.warranty_months);
@@ -56,8 +66,8 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
     await db.batch([
       db.prepare("INSERT INTO serials (serial, variant_id, status, sold_at) VALUES (?, ?, 'sold', ?) ON CONFLICT(serial) DO UPDATE SET status = 'sold', sold_at = excluded.sold_at"
       ).bind(serial, v.id, now),
-      db.prepare('INSERT INTO warranties (id, code, serial, variant_id, phone, source, activated_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, code, serial, v.id, phone, source, now, expires, now),
-      db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), actor, 'warranty.activate', 'warranty', id, JSON.stringify({ code, serial, sku, phone, source, expires }), now),
+      db.prepare('INSERT INTO warranties (id, code, serial, variant_id, phone, source, dealer_id, activated_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, code, serial, v.id, phone, source, dealerId, now, expires, now),
+      db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), actor, 'warranty.activate', 'warranty', id, JSON.stringify({ code, serial, sku, phone, source, dealer_id: dealerId, expires }), now),
     ]);
   } catch (e) { if (String(e).includes('UNIQUE')) throw new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành'); throw e; }
   return { code, expires };

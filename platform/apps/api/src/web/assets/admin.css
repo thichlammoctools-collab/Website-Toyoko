@@ -46,3 +46,5 @@ td .inline{margin:2px 0}
 @media(min-width:900px){.ad-top{display:none}.ad-side{transform:none}.ad-scrim{display:none!important}.ad-content{margin-left:250px}}
 .ad-fold>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}.ad-fold>summary::-webkit-details-marker{display:none}.ad-fold>summary::after{content:"▸";font-size:12px}.ad-fold[open]>summary::after{content:"▾"}
 .ad-fold{margin-top:6px;border-top:1px solid #2c2c4a}
+/* Kích hoạt bảo hành: ô chọn đại lý chỉ hiện khi nguồn là Đại lý (trình duyệt cũ không có :has thì luôn hiện). */
+.warranty-form:not(:has(option[value=dealer]:checked)) .warranty-dealer{display:none}
