@@ -3,19 +3,21 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '../lib/password';
+import { MessagePage } from './views';
 import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 
 export const COOKIE = 'qp_admin';
 const SESSION_MS = 12 * 3600 * 1000;
 
-export interface Staff { id: string; email: string; name: string; permissions: string[]; sessionId: string; csrf: string }
+export interface Staff { id: string; email: string; name: string; role: string; permissions: string[]; sessionId: string; csrf: string }
 
 async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!);
 
-export const can = (s: Staff, perm: string) => s.permissions.includes('*') || s.permissions.includes(perm);
+/** Có quyền `perm`; truyền mảng thì chỉ cần một trong các quyền đó. */
+export const can = (s: Staff, perm: string | string[]) => s.permissions.includes('*') || [perm].flat().some((p) => s.permissions.includes(p));
 
 export async function login(db: D1Database, email: string, password: string, ip: string, ua: string, now = Date.now()): Promise<string | null> {
   const mail = email.trim().toLowerCase();
@@ -50,10 +52,10 @@ export async function logout(c: Context<AppEnv>) {
 export async function staffFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Staff | null> {
   if (!token) return null;
   const sid = await sha256Hex(token);
-  const r = await db.prepare(`SELECT st.id, st.email, st.name, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
-    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; permissions: string }>();
+  const r = await db.prepare(`SELECT st.id, st.email, st.name, ro.name AS role, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
+    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; role: string; permissions: string }>();
   if (!r) return null;
-  return { id: r.id, email: r.email, name: r.name, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
+  return { id: r.id, email: r.email, name: r.name, role: r.role, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
 }
 
 export async function revokeStaffToken(db: D1Database, token: string, now = Date.now()) {
@@ -73,10 +75,10 @@ export function sameOrigin(c: Context<AppEnv>): boolean {
 }
 
 /** Bắt buộc đăng nhập (và đúng quyền nếu có). POST phải đúng nguồn gốc và có mã CSRF. */
-export const requireStaff = (perm?: string): MiddlewareHandler<AppEnv> => async (c, next) => {
+export const requireStaff = (perm?: string | string[]): MiddlewareHandler<AppEnv> => async (c, next) => {
   const staff = await loadStaff(c);
   if (!staff) return c.redirect('/quan-tri/dang-nhap', 302);
-  if (perm && !can(staff, perm)) return c.html('<p>Bạn không có quyền thực hiện thao tác này.</p>', 403);
+  if (perm && !can(staff, perm)) return c.html(<MessagePage staff={staff} title="Không có quyền truy cập" message={`Vai trò ${staff.role} chưa được mở phần này. Cần dùng thì nhờ chủ cửa hàng cấp thêm quyền.`} />, 403);
   if (c.req.method === 'POST') {
     if (!sameOrigin(c)) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
     const form = await c.req.parseBody({ all: true });

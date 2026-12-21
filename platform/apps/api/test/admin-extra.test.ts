@@ -144,12 +144,13 @@ describe('nhật ký thao tác', () => {
 describe('cài đặt thông báo', () => {
   it('chỉ chủ lưu được email nhận; email sai bị từ chối', async () => {
     const before = await (await call('/quan-tri/thong-bao', { headers: { cookie: ownerCk } })).text();
-    expect(before).toContain('Chưa có email nào nhận thông báo đơn mới');
+    expect(before).toContain('Chưa cài email nhận thông báo đơn mới');
+    expect(before).toContain('info@quangphugroup.com');
     expect((await post('/quan-tri/thong-bao', salesCk, { emails: 'a@x.vn' })).status).toBe(403);
     expect((await post('/quan-tri/thong-bao', ownerCk, { emails: 'sai' })).status).toBe(422);
     expect((await post('/quan-tri/thong-bao', ownerCk, { emails: 'a@x.vn, b@x.vn' })).status).toBe(303);
     const html = await (await call('/quan-tri/thong-bao', { headers: { cookie: ownerCk } })).text();
     expect(html).toContain('a@x.vn, b@x.vn');
-    expect(html).not.toContain('Chưa có email nào nhận thông báo đơn mới');
+    expect(html).not.toContain('Chưa cài email nhận thông báo đơn mới');
   });
 });
