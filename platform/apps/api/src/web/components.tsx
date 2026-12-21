@@ -27,7 +27,14 @@ export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; e
           : p.allow_backorder === 1
             ? <div class="stock in">Nhận đặt hàng trước</div>
             : <div class="stock oos">Tạm hết hàng</div>}
-        {canQuickAdd && <button type="button" class="btn btn-ghost btn-block card-add" data-add-to-cart={cartItem}>Thêm vào giỏ</button>}
+        {canQuickAdd && (
+          <div class="card-buy">
+            <button type="button" class="btn btn-ghost card-add" data-add-to-cart={cartItem} aria-label={`Thêm vào giỏ: ${p.name}`} title="Thêm vào giỏ">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M2.5 4h2.3l2.4 11h10.3l2-7.5M9 19.7h.01M16 19.7h.01M12.7 4v7M9.2 7.5h7" /></svg>
+            </button>
+            <button type="button" class="btn btn-primary card-now" data-buy-now={cartItem} aria-label={`Mua ngay: ${p.name}`}>Mua ngay</button>
+          </div>
+        )}
       </div>
     </article>
   );

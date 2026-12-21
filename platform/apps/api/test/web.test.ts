@@ -41,6 +41,13 @@ describe('trang web khách', () => {
     expect(html).toContain('/san-pham/may-mai-t100');
     expect(html).toContain('"@type":"WebSite"');
     expect(html).toContain('SearchAction');
+    expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
+    // Danh mục chưa có ảnh riêng thì dùng ảnh sản phẩm
+    expect(html).toMatch(/class="cat-tile"><img src="\/media\/products\/t100\.webp"/);
+    // Thanh điều hướng dưới: có ở trang chủ, không có ở trang sản phẩm và thanh toán
+    expect(html).toContain('class="tabbar"');
+    expect(await (await get('/san-pham/may-mai-t100')).text()).not.toContain('class="tabbar"');
+    expect(await (await get('/thanh-toan')).text()).not.toContain('class="tabbar"');
   });
 
   it('chi tiết sản phẩm: giá, thông số, OG/Twitter SEO, JSON-LD Product, AggregateOffer, thoát ký tự HTML', async () => {
@@ -96,6 +103,8 @@ describe('trang web khách', () => {
     expect(list).toContain('Còn hàng');
     expect(list).toContain('data-add-to-cart');
     expect(list).toContain('Thêm vào giỏ');
+    expect(list).toContain('data-buy-now');
+    expect(list).toContain('Mua ngay');
     const detail = await (await get('/san-pham/may-mai-t100')).text();
     expect(detail).toContain('data-stock-status');
     expect(detail).toContain('Còn hàng');

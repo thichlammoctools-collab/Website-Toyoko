@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { submitDealerApplication } from '../data/dealer-applications';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
-import { findRedirect, getProduct, getSite, listCategories, listProducts } from '../data/catalog';
+import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts } from '../data/catalog';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
 import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
@@ -27,8 +27,9 @@ async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
   c.header('Cache-Control', opts.status === 404 || opts.private ? 'no-store' : HTML_CACHE);
   if (seo.noindex) c.header('X-Robots-Tag', 'noindex');
+  // Thiếu doctype thì trình duyệt chạy chế độ cũ (quirks), dư khoảng trống dưới ô tìm kiếm.
   return c.html(
-    <Layout seo={seo} site={site} categories={categories} origin={origin} q={opts.q}>{body}</Layout>,
+    <>{raw('<!DOCTYPE html>')}<Layout seo={seo} site={site} categories={categories} origin={origin} q={opts.q}>{body}</Layout></>,
     opts.status ?? 200,
   );
 }
@@ -63,18 +64,19 @@ web.use('*', async (c, next) => {
 });
 
 web.get('/', async (c) => {
-  const [site, { data: newest }] = await Promise.all([
+  const [site, { data: newest, total }, categories, covers] = await Promise.all([
     getSite(c.env.DB),
     listProducts(c.env.DB, productListQuerySchema.parse({ limit: 12 })),
+    listCategories(c.env.DB),
+    listCategoryCovers(c.env.DB),
   ]);
-  const categories = await listCategories(c.env.DB);
   const origin = new URL(c.req.url).origin;
   return render(c, {
     title: 'Toyoko Quang Phú – Máy khoan, máy mài, máy cầm tay chính hãng',
     description: site.hero?.description || 'Máy khoan pin, máy bắt vít, máy mài, máy cắt Toyoko chính hãng. Giao hàng toàn quốc, bảo hành điện tử.',
     canonical: '/', image: legacyImage(site.hero?.image),
     jsonLd: [websiteJsonLd(origin)],
-  }, <HomePage site={site} categories={categories} newest={newest} />);
+  }, <HomePage site={site} categories={categories} covers={covers} newest={newest} total={total} />);
 });
 
 async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean }) {

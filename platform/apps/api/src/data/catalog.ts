@@ -25,6 +25,18 @@ export async function listCategories(db: D1Database): Promise<Category[]> {
   return results;
 }
 
+/** Ảnh đại diện danh mục khi admin chưa đặt ảnh riêng: ảnh chính của sản phẩm mới nhất còn bán. */
+export async function listCategoryCovers(db: D1Database): Promise<Record<string, string>> {
+  const { results } = await db.prepare(
+    `SELECT category_id, r2_key FROM (
+       SELECT p.category_id, im.r2_key, ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.created_at DESC, im.sort_order) AS rn
+       FROM products p JOIN product_images im ON im.product_id = p.id
+       WHERE p.status = 'active' AND p.category_id IS NOT NULL
+     ) WHERE rn = 1`,
+  ).all<{ category_id: string; r2_key: string }>();
+  return Object.fromEntries(results.map((r) => [r.category_id, r.r2_key]));
+}
+
 export async function listProducts(db: D1Database, q: ProductListQuery): Promise<{ data: ProductCard[]; total: number }> {
   const where: string[] = ["p.status = 'active'"];
   const params: unknown[] = [];
