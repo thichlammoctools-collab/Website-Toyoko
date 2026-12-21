@@ -81,6 +81,6 @@
     var b = e.target.closest && e.target.closest('[data-scan-into]');
     if (!b) return;
     var input = document.getElementById(b.getAttribute('data-scan-into'));
-    window.openScanner(function (code) { input.value = code; }, true);
+    window.openScanner(function (code) { input.value = code; input.dispatchEvent(new Event('input', { bubbles: true })); }, true);
   });
 })();

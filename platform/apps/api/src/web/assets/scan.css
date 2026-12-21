@@ -4,4 +4,4 @@
 .scan-frame.hit{border-color:#22c55e}
 .scan-msg{position:absolute;left:16px;right:16px;bottom:88px;margin:0;text-align:center;font-size:1.05rem}
 .scan-close{position:absolute;left:16px;right:16px;bottom:20px;padding:13px;border:0;border-radius:8px;background:#fff;color:#1a1a2e;font:inherit;font-weight:600;cursor:pointer}
-.scan-field{display:flex;gap:6px}.scan-field input{min-width:130px}.scan-field .btn{white-space:nowrap}
+.scan-field{display:flex;gap:6px}.scan-field input{flex:1;min-width:0}.scan-field .btn{white-space:nowrap}
