@@ -751,17 +751,9 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, skus
       <h1>Bảo hành điện tử <small>({total})</small></h1>
       <FlashMsg f={flash} />
       <p><a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
-      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
-      <div class="table-wrap"><table>
-        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Nơi bán</th><th>Ảnh khi mua</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
-        <tbody>{rows.map((w) => (
-          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</td><td><WarrantyPhotos id={w.id} images={w.images} /></td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
-        ))}</tbody>
-      </table></div>
-      <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
       {can(staff, 'warranty.write') && (
-        <section class="ad-card">
-          <h2>Kích hoạt bảo hành</h2>
+        <details class="ad-card warranty-new" open={!!form}>
+          <summary class="btn primary">+ Kích hoạt bảo hành</summary>
           <form method="post" action="/quan-tri/bao-hanh" class="stack warranty-form" enctype="multipart/form-data" data-webp="1280">{csrf}
             <label>Số serial<input name="serial" value={v('serial')} required /></label>
             <label>Mã SKU sản phẩm<input name="sku" value={v('sku')} list="warranty-skus" autocomplete="off" placeholder="Gõ mã hoặc tên sản phẩm rồi chọn" required /></label>
@@ -777,8 +769,16 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, skus
             <p class="muted">Tối đa 2 ảnh, tự nén trước khi tải lên.{form ? ' Nếu đã chọn ảnh, vui lòng chọn lại.' : ''}</p>
             <button class="btn">Kích hoạt</button>
           </form>
-        </section>
+        </details>
       )}
+      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Nơi bán</th><th>Ảnh khi mua</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
+        <tbody>{rows.map((w) => (
+          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</td><td><WarrantyPhotos id={w.id} images={w.images} /></td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
     </AdminLayout>
   );
 }

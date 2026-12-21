@@ -50,3 +50,4 @@ td .inline{margin:2px 0}
 .warranty-form:not(:has(option[value=dealer]:checked)) .warranty-dealer{display:none}
 .warranty-form select{display:block;width:100%}
 .warranty-photos{display:inline-flex;gap:4px;vertical-align:middle}.warranty-photos img{object-fit:cover;border-radius:6px;display:block}
+.warranty-new>summary{list-style:none;display:inline-block;cursor:pointer}.warranty-new>summary::-webkit-details-marker{display:none}.warranty-new[open]>summary{margin-bottom:12px}
