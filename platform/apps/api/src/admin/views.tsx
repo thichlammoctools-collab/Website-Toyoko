@@ -325,28 +325,39 @@ const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role="statu
 
 export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const activeOwnerCount = rows.filter((r) => r.is_owner && r.is_active).length;
+  const isSoleOwner = (r: StaffRow) => !!r.is_owner && !!r.is_active && activeOwnerCount <= 1;
+  const defaultRole = roles.find((ro) => !ro.is_owner && ro.id === 'role_sales')
+    ?? roles.find((ro) => !ro.is_owner && ro.name === 'Nhân viên bán hàng');
   return (
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
       <h1>Nhân viên <small>({rows.length})</small></h1>
       <FlashMsg f={flash} />
       <div class="table-wrap"><table>
         <thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Đăng nhập gần nhất</th><th>Thao tác</th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr class={r.is_active ? '' : 'off'}>
-            <td><strong>{r.name}</strong><br /><span class="muted">{r.email}</span>{!r.is_active && <><br /><span class="st st-cancelled">Đã khoá</span></>}</td>
-            <td>
-              <form method="post" action={`/quan-tri/nhan-vien/${r.id}/vai-tro`} class="inline">{csrf}
-                <select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id}>{ro.name}</option>)}</select>
-                <button class="btn sm">Lưu</button>
-              </form>
-            </td>
-            <td>{r.last_login_at ? fmtTime(r.last_login_at) : <span class="muted">Chưa đăng nhập</span>}</td>
-            <td>
-              <form method="post" action={`/quan-tri/nhan-vien/${r.id}/${r.is_active ? 'khoa' : 'mo-khoa'}`} class="inline">{csrf}<button class={r.is_active ? 'btn sm danger' : 'btn sm'}>{r.is_active ? 'Khoá' : 'Mở khoá'}</button></form>
-              <form method="post" action={`/quan-tri/nhan-vien/${r.id}/mat-khau`} class="inline">{csrf}<input name="password" type="password" minlength={12} placeholder="Mật khẩu mới" autocomplete="new-password" required /><button class="btn sm">Đặt lại</button></form>
-            </td>
-          </tr>
-        ))}</tbody>
+        <tbody>{rows.map((r) => {
+          const soleOwner = isSoleOwner(r);
+          return (
+            <tr class={r.is_active ? '' : 'off'}>
+              <td><strong>{r.name}</strong><br /><span class="muted">{r.email}</span>{!r.is_active && <><br /><span class="st st-cancelled">Đã khoá</span></>}</td>
+              <td>
+                {soleOwner ? (
+                  <span><strong>{r.role_name}</strong> <span class="st">Chủ duy nhất</span></span>
+                ) : (
+                  <form method="post" action={`/quan-tri/nhan-vien/${r.id}/vai-tro`} class="inline">{csrf}
+                    <select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id}>{ro.name}</option>)}</select>
+                    <button class="btn sm">Lưu</button>
+                  </form>
+                )}
+              </td>
+              <td>{r.last_login_at ? fmtTime(r.last_login_at) : <span class="muted">Chưa đăng nhập</span>}</td>
+              <td>
+                {!soleOwner && <form method="post" action={`/quan-tri/nhan-vien/${r.id}/${r.is_active ? 'khoa' : 'mo-khoa'}`} class="inline">{csrf}<button class={r.is_active ? 'btn sm danger' : 'btn sm'}>{r.is_active ? 'Khoá' : 'Mở khoá'}</button></form>}
+                <form method="post" action={`/quan-tri/nhan-vien/${r.id}/mat-khau`} class="inline">{csrf}<input name="password" type="password" minlength={12} placeholder="Mật khẩu mới" autocomplete="new-password" required /><button class="btn sm">Đặt lại</button></form>
+              </td>
+            </tr>
+          );
+        })}</tbody>
       </table></div>
       <section class="ad-card">
         <h2>Thêm nhân viên</h2>
@@ -354,7 +365,10 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
           <label>Họ tên<input name="name" required /></label>
           <label>Email đăng nhập<input name="email" type="email" required /></label>
           <label>Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
-          <label>Vai trò<select name="roleId" required><option value="" selected>Chọn vai trò</option>{roles.map((ro) => <option value={ro.id}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}</select></label>
+          <label>Vai trò<select name="roleId" required>
+            {!defaultRole && <option value="" selected>Chọn vai trò</option>}
+            {roles.map((ro) => <option value={ro.id} selected={defaultRole?.id === ro.id}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}
+          </select></label>
           <button class="btn primary">Tạo tài khoản</button>
         </form>
         <p class="muted">Mật khẩu do anh chị đặt và đưa trực tiếp cho nhân viên; đổi vai trò, khoá hoặc đặt lại mật khẩu đều buộc nhân viên đăng nhập lại.</p>
@@ -501,7 +515,7 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
         <label>Slug (để trống sẽ tự tạo theo tên)<input name="slug" value={v('slug')} maxlength={100} placeholder="may-khoan-toyoko-12v" /></label>
         <label>Danh mục<select name="category_id"><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={v('category_id') === c.id}>{c.name}</option>)}</select></label>
         <label>Thương hiệu<input name="brand" value={v('brand', 'Toyoko')} maxlength={100} /></label>
-        <label>Trạng thái<select name="status">{Object.entries(STATUS_VI).map(([k, lb]) => <option value={k} selected={v('status', 'active') === k}>{lb}</option>)}</select></label>
+        <label>Trạng thái<select name="status">{Object.entries(STATUS_VI).map(([k, lb]) => <option value={k} selected={v('status', 'draft') === k}>{lb}</option>)}</select></label>
         <label>Bảo hành (tháng)<input name="warranty_months" type="number" min="0" max="120" value={v('warranty_months', '6')} /></label>
         <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{v('short_description')}</textarea></label>
         <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={4} maxlength={20000}>{v('description_html')}</textarea></label>

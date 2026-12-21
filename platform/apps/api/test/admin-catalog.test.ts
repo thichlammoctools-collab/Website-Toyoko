@@ -83,7 +83,9 @@ describe('quản trị: sản phẩm', () => {
     expect((await post('/quan-tri/san-pham/pc1', salesCk, { name: 'Hack', status: 'active', warranty_months: '0', price_vc1: '1' })).status).toBe(403);
   });
   it('tạo, thêm/xoá phiên bản, sửa danh mục/slug, chặn xoá khi có tồn kho và xoá sản phẩm mới', async () => {
-    expect((await call('/quan-tri/san-pham/moi', { headers: { cookie: ownerCk } })).status).toBe(200);
+    const newHtml = await (await call('/quan-tri/san-pham/moi', { headers: { cookie: ownerCk } })).text();
+    expect(newHtml).toContain('<option value="draft" selected="">Nháp</option>');
+    expect(newHtml).not.toContain('<option value="active" selected="">Đang bán</option>');
     expect((await call('/quan-tri/san-pham/moi', { headers: { cookie: salesCk } })).status).toBe(403);
 
     const cr = await post('/quan-tri/san-pham/moi', ownerCk, {
@@ -119,6 +121,13 @@ describe('quản trị: sản phẩm', () => {
     const v2 = await env.DB.prepare("SELECT id, allow_backorder FROM product_variants WHERE product_id = ? AND sku = 'MG-100-PIN'").bind(pid).first<{ id: string; allow_backorder: number }>();
     expect(v2).toMatchObject({ allow_backorder: 1 });
 
+    // Kiểm tra trang sửa sản phẩm có data-confirm khi xoá sản phẩm và phiên bản, và link Xem trên website trỏ về tên miền bán hàng
+    const editRes = await (exports as { default: Fetcher }).default.fetch(`https://admin.quangphugroup.com/quan-tri/san-pham/${pid}`, { headers: { cookie: ownerCk } });
+    const editHtml = await editRes.text();
+    expect(editHtml).toContain('href="https://quangphugroup.com/san-pham/may-mai-goc-dia-100mm"');
+    expect(editHtml).toContain(`action="/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa" class="inline" data-confirm=`);
+    expect(editHtml).toContain(`action="/quan-tri/san-pham/${pid}/xoa" data-confirm=`);
+
     // Trang sản phẩm cho phép chọn phiên bản thứ 2 qua ?sku=
     const pubHtml = await (await call('/san-pham/may-mai-goc-dia-100mm?sku=MG-100-PIN')).text();
     expect(pubHtml).toContain('MG-100-PIN');
@@ -140,10 +149,12 @@ describe('quản trị: sản phẩm', () => {
 
     expect((await post(`/quan-tri/san-pham/${pid}/phien-ban/${v2!.id}/xoa`, ownerCk, {})).status).toBe(303);
 
-    // Bỏ tích allow_backorder / is_visible khi tạo phải lưu 0
+    // Bỏ tích allow_backorder khi tạo phải lưu 0, và không gửi status mặc định là draft
     const crNoBo = await post('/quan-tri/san-pham/moi', ownerCk, { name: 'Máy cắt không backorder', sku: 'NO-BO-1', price_retail: '500000' });
     expect(crNoBo.status).toBe(303);
     const pidNoBo = /\/quan-tri\/san-pham\/([^?]+)/.exec(crNoBo.headers.get('location') ?? '')?.[1]!;
+    const pNoBo = await env.DB.prepare('SELECT status FROM products WHERE id = ?').bind(pidNoBo).first<{ status: string }>();
+    expect(pNoBo!.status).toBe('draft');
     const vNoBo = await env.DB.prepare('SELECT allow_backorder FROM product_variants WHERE product_id = ?').bind(pidNoBo).first<{ allow_backorder: number }>();
     expect(vNoBo!.allow_backorder).toBe(0);
     expect((await post(`/quan-tri/san-pham/${pidNoBo}/xoa`, ownerCk, {})).status).toBe(303);

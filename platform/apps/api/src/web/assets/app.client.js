@@ -316,9 +316,10 @@
     var wout = $('[data-warranty-result]'); var werr = $('[data-warranty-error]');
     var CL = { received: 'Mới nhận', repairing: 'Đang sửa', done: 'Đã xong', rejected: 'Từ chối' };
     var wshow = function (w, serial, phone) {
-      var h = '<div class="order-box"><h2>' + esc(w.product) + '</h2><p>Mã bảo hành: <strong>' + esc(w.code) + '</strong><br>Serial: ' + esc(w.serial) + '<br>Kích hoạt: ' + new Date(w.activated_at).toLocaleDateString('vi-VN') +
-        '<br>Hết hạn: <strong>' + new Date(w.expires_at).toLocaleDateString('vi-VN') + '</strong> – ' + (w.active ? '<span class="order-status">Còn bảo hành</span>' : 'Đã hết hạn') + '</p>';
-      if (w.claims.length) h += '<h2>Yêu cầu đã gửi</h2><ul>' + w.claims.map(function (c) { return '<li>' + new Date(c.created_at).toLocaleDateString('vi-VN') + ' – ' + esc(CL[c.status] || c.status) + ': ' + esc(c.description) + (c.resolution ? ' → ' + esc(c.resolution) : '') + '</li>'; }).join('') + '</ul>';
+      var vnDate = { timeZone: 'Asia/Ho_Chi_Minh' };
+      var h = '<div class="order-box"><h2>' + esc(w.product) + '</h2><p>Mã bảo hành: <strong>' + esc(w.code) + '</strong><br>Serial: ' + esc(w.serial) + '<br>Kích hoạt: ' + new Date(w.activated_at).toLocaleDateString('vi-VN', vnDate) +
+        '<br>Hết hạn: <strong>' + new Date(w.expires_at).toLocaleDateString('vi-VN', vnDate) + '</strong> – ' + (w.active ? '<span class="order-status">Còn bảo hành</span>' : 'Đã hết hạn') + '</p>';
+      if (w.claims.length) h += '<h2>Yêu cầu đã gửi</h2><ul>' + w.claims.map(function (c) { return '<li>' + new Date(c.created_at).toLocaleDateString('vi-VN', vnDate) + ' – ' + esc(CL[c.status] || c.status) + ': ' + esc(c.description) + (c.resolution ? ' → ' + esc(c.resolution) : '') + '</li>'; }).join('') + '</ul>';
       if (w.active) h += '<h2>Gửi yêu cầu bảo hành</h2><form data-claim-form><label>Mô tả lỗi<textarea name="description" rows="4" required minlength="10" maxlength="1000"></textarea></label><button class="btn btn-primary" type="submit">Gửi yêu cầu</button></form>';
       wout.innerHTML = h + '</div>';
       var cf = $('[data-claim-form]', wout);
