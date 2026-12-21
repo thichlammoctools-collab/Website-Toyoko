@@ -6,6 +6,7 @@ import { ApiError, notFound } from '../lib/errors';
 import { outstandingFor, type Terms } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
 import { ensureRefundRequest } from './payments';
+import { promotionsByIds, saleSql } from './promotions';
 import { deductStatements, restockStatements } from './stock';
 
 export interface BankInfo { bankId: string; accountNo: string; accountName: string }
@@ -20,19 +21,26 @@ export async function getShopSettings(db: D1Database): Promise<ShopSettings> {
 // ───────────── Báo giá ─────────────
 interface VariantRow {
   id: string; sku: string; price_retail: number; price_dealer: number | null; allow_backorder: number; is_active: number; name: string; status: string;
-  slug: string; image_key: string | null; available: number; has_inventory: number;
+  slug: string; image_key: string | null; available: number; has_inventory: number; sale_off: number; promotion_id: string | null;
 }
 
 export interface QuoteLineOut {
   variantId: string; sku: string; name: string; slug: string; image_key: string | null; unitPrice: number; quantity: number; lineTotal: number;
+  /** Giá trước khuyến mãi; bằng unitPrice khi không có chương trình. */
+  listPrice: number; promotion: { id: string; name: string } | null;
 }
 export interface CouponResolved { id: string; code: string; coupon: Coupon }
 
-async function loadVariants(db: D1Database, ids: string[]): Promise<Map<string, VariantRow>> {
+/** Đại lý: dùng giá đại lý nếu đã nhập, chưa nhập thì dùng giá bán lẻ. */
+const basePrice = (v: VariantRow, dealer?: boolean) => (dealer && v.price_dealer != null && v.price_dealer > 0 ? v.price_dealer : v.price_retail);
+
+async function loadVariants(db: D1Database, ids: string[], dealer = false, now = Date.now()): Promise<Map<string, VariantRow>> {
+  const sale = saleSql({ price: dealer ? '(CASE WHEN v.price_dealer > 0 THEN v.price_dealer ELSE v.price_retail END)' : 'v.price_retail', productId: 'p.id', categoryId: 'p.category_id', now, type: dealer ? 'dealer' : 'retail' });
   const sql = `SELECT v.id, v.sku, v.price_retail, v.price_dealer, v.allow_backorder, v.is_active, p.name, p.status, p.slug,
       (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key,
       COALESCE((SELECT SUM(on_hand - reserved) FROM inventory WHERE variant_id = v.id), 0) AS available,
-      (SELECT COUNT(*) FROM inventory WHERE variant_id = v.id) AS has_inventory
+      (SELECT COUNT(*) FROM inventory WHERE variant_id = v.id) AS has_inventory,
+      ${sale.off} AS sale_off, ${sale.id} AS promotion_id
     FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id IN (${ids.map(() => '?').join(',')})`;
   const { results } = await db.prepare(sql).bind(...ids).all<VariantRow>();
   return new Map(results.map((r) => [r.id, r]));
@@ -44,9 +52,10 @@ function mergeItems(items: { variantId: string; quantity: number }[]) {
   return [...m].map(([variantId, quantity]) => ({ variantId, quantity }));
 }
 
-export async function resolveCoupon(db: D1Database, code: string, subtotal: number, phone?: string, now = Date.now()): Promise<{ ok: true; value: CouponResolved } | { ok: false; message: string }> {
+export async function resolveCoupon(db: D1Database, code: string, subtotal: number, phone?: string, now = Date.now(), dealer = false): Promise<{ ok: true; value: CouponResolved } | { ok: false; message: string }> {
   const c = await db.prepare('SELECT * FROM coupons WHERE code = ? AND is_active = 1').bind(code).first<Record<string, number | string | null>>();
   if (!c) return { ok: false, message: 'Mã giảm giá không tồn tại hoặc đã hết hiệu lực' };
+  if (c.customer_type && c.customer_type !== (dealer ? 'dealer' : 'retail')) return { ok: false, message: c.customer_type === 'dealer' ? 'Mã này chỉ dành cho đại lý đã đăng nhập' : 'Mã này chỉ dành cho khách lẻ' };
   if (c.starts_at && now < (c.starts_at as number)) return { ok: false, message: 'Mã giảm giá chưa đến thời gian áp dụng' };
   if (c.ends_at && now > (c.ends_at as number)) return { ok: false, message: 'Mã giảm giá đã hết hạn' };
   if (c.usage_limit != null && (c.used_count as number) >= (c.usage_limit as number)) return { ok: false, message: 'Mã giảm giá đã hết lượt sử dụng' };
@@ -81,18 +90,20 @@ export interface CartQuote {
 /** Tính lại toàn bộ giá từ cơ sở dữ liệu. Không bao giờ tin số tiền từ trình duyệt/app. */
 export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string; dealer?: boolean; terms?: Terms | null }): Promise<CartQuote> {
   const items = mergeItems(input.items);
-  const variants = await loadVariants(db, items.map((i) => i.variantId));
+  const variants = await loadVariants(db, items.map((i) => i.variantId), !!input.dealer);
+  const promos = await promotionsByIds(db, [...variants.values()].map((v) => v.promotion_id));
   const lines: QuoteLineOut[] = [];
   for (const it of items) {
     const v = variants.get(it.variantId);
     if (!v || !v.is_active || v.status !== 'active') throw new ApiError(422, 'variant_unavailable', 'Có sản phẩm trong giỏ không còn bán. Vui lòng xoá khỏi giỏ và thử lại.', { variantId: it.variantId });
-    // Đại lý: dùng giá đại lý nếu đã nhập, chưa nhập thì dùng giá bán lẻ
-    const unit = input.dealer && v.price_dealer != null && v.price_dealer > 0 ? v.price_dealer : v.price_retail;
+    const listPrice = basePrice(v, input.dealer);
+    const unit = listPrice - v.sale_off;
+    const promo = v.promotion_id ? promos.get(v.promotion_id) : undefined;
     if (unit <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
     if (!v.allow_backorder && v.available < it.quantity) {
       throw new ApiError(409, 'out_of_stock', `"${v.name}" chỉ còn ${Math.max(v.available, 0)} sản phẩm`, { variantId: v.id, available: Math.max(v.available, 0) });
     }
-    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: unit, quantity: it.quantity, lineTotal: unit * it.quantity });
+    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: unit, quantity: it.quantity, lineTotal: unit * it.quantity, listPrice, promotion: promo ? { id: promo.id, name: promo.name } : null });
   }
   const settings = await getShopSettings(db);
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
@@ -101,8 +112,10 @@ export async function quoteCart(db: D1Database, input: { items: { variantId: str
   let resolved: CouponResolved | null = null;
   let couponOut: CartQuote['coupon'] = null;
   if (input.couponCode) {
-    const r = await resolveCoupon(db, input.couponCode, subtotal, phone);
-    if (r.ok) { resolved = r.value; couponOut = { code: r.value.code, applied: true }; }
+    const r = await resolveCoupon(db, input.couponCode, subtotal, phone, Date.now(), !!input.dealer);
+    const blocking = [...promos.values()].find((p) => !p.allow_coupon);
+    if (r.ok && blocking) couponOut = { code: r.value.code, applied: false, message: `Giỏ hàng có sản phẩm thuộc chương trình "${blocking.name}", không dùng chung với mã giảm giá` };
+    else if (r.ok) { resolved = r.value; couponOut = { code: r.value.code, applied: true }; }
     else couponOut = { code: input.couponCode, applied: false, message: r.message };
   }
   const shippingFeeBase = shippingFeeFor(input.provinceCode, settings.shipping);
@@ -283,8 +296,8 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
           cart._coupon?.code ?? null, input.customer.name, input.customer.phone, dealer?.email ?? input.customer.email ?? null, addressJson, warehouseId,
           input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now, input.idempotencyKey ?? null, dealer ? 'dealer' : 'retail',
           onCredit ? 1 : 0, terms?.name ?? null, cart.groupDiscount, onCredit ? terms!.debt_days : null, onCredit ? terms!.debt_mode : null),
-      ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity)),
+      ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity, promotion_id, list_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity, l.promotion?.id ?? null, l.listPrice)),
       db.prepare("INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, reason, created_at) VALUES (?, ?, NULL, ?, 'customer', 'Khách đặt hàng', ?)").bind(crypto.randomUUID(), orderId, status, now),
       db.prepare("INSERT INTO payments (id, order_id, provider, amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)").bind(crypto.randomUUID(), orderId, payMethod, cart.quote.total, now),
     ];

@@ -1,6 +1,8 @@
+import type { SkuOption } from '../data/admin-extra';
 import { raw } from 'hono/html';
 import type { Category, ProductCard, ProductDetail, SiteConfig } from '../data/catalog';
 import { Breadcrumbs, Grid, Pagination } from './components';
+import { PromoNote } from './promo';
 import { legacyImage, mediaUrl, telHref, vnd, zaloHref, DEFAULT_PHONE } from './format';
 
 export function HomePage({ site, categories, covers, newest, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; total: number }) {
@@ -21,7 +23,7 @@ export function HomePage({ site, categories, covers, newest, total }: { site: Si
             {h.description && <p>{h.description}</p>}
             <div class="hero-cta">
               <a href="/san-pham" class="btn btn-primary">Xem sản phẩm</a>
-              <a href="/bao-hanh" class="btn btn-ghost">Kích hoạt bảo hành</a>
+              <a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Kích hoạt bảo hành</a>
             </div>
           </div>
           {h.image && <img class="hero-img" src={legacyImage(h.image)} alt={h.imageAlt || 'Máy cầm tay Toyoko'} width="560" height="420" fetchpriority="high" />}
@@ -132,6 +134,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
             {v?.price_compare && v.price_compare > v.price_retail && <s>{vnd(v.price_compare)}</s>}
             {v && <span class="unit">/ {v.unit}</span>}
           </div>
+          {v?.promotion && <PromoNote p={v.promotion} />}
           {p.variants.length > 1 && (
             <div class="pd-variants" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
               {p.variants.map((vr) => (
@@ -288,6 +291,8 @@ export function WarrantyPage() {
   return (
     <div class="wrap sec narrow" data-warranty>
       <h1 class="page-title">Bảo hành điện tử</h1>
+      <p>Mới mua sản phẩm? <a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Quét mã kích hoạt bảo hành</a></p>
+      <h2>Tra cứu bảo hành</h2>
       <form class="track-form" data-warranty-form>
         <label>Số serial trên sản phẩm<input name="serial" required autocomplete="off" /></label>
         <label>Số điện thoại đã đăng ký bảo hành<input name="phone" type="tel" inputmode="tel" required /></label>
@@ -295,6 +300,44 @@ export function WarrantyPage() {
       </form>
       <p class="error" data-warranty-error role="alert" hidden></p>
       <div data-warranty-result></div>
+    </div>
+  );
+}
+
+/** Khách tự kích hoạt: quét mã trên sản phẩm rồi gửi, cửa hàng duyệt. */
+export function WarrantyActivatePage({ skus, form = {}, error, sent }: { skus: SkuOption[]; form?: Record<string, unknown>; error?: string; sent?: boolean }) {
+  const v = (k: string) => (typeof form[k] === 'string' ? form[k] : '');
+  if (sent) return (
+    <div class="wrap sec narrow">
+      <h1 class="page-title">Đã nhận yêu cầu kích hoạt</h1>
+      <p role="status">Toyoko Quang Phú sẽ kiểm tra và duyệt. Thời hạn bảo hành vẫn tính từ lúc anh chị gửi yêu cầu.</p>
+      <p>Để xem kết quả, anh chị tra cứu bằng số serial và số điện thoại đã đăng ký.</p>
+      <p><a href="/bao-hanh" class="btn btn-primary">Tra cứu bảo hành</a> <a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Kích hoạt sản phẩm khác</a></p>
+    </div>
+  );
+  return (
+    <div class="wrap sec narrow">
+      <link rel="stylesheet" href="/assets/scan.css?v=1" />
+      <script src="/assets/scan.js?v=1" defer></script>
+      <script src="/assets/warranty-scan.js?v=1" defer></script>
+      <script src="/assets/webp.js?v=1" defer></script>
+      <h1 class="page-title">Kích hoạt bảo hành</h1>
+      <p class="muted">Quét mã QR hoặc mã vạch trên sản phẩm để điền nhanh, hoặc nhập tay số serial.</p>
+      <form method="post" action="/bao-hanh/kich-hoat" enctype="multipart/form-data" class="track-form warranty-form" data-webp="1280">
+        {error && <p class="error" role="alert">{error}{typeof form.phone === 'string' ? ' Nếu đã chọn ảnh, vui lòng chọn lại.' : ''}</p>}
+        <button type="button" class="btn btn-primary btn-scan" data-warranty-scan="/api/v1/warranty/scan">Quét mã trên sản phẩm</button>
+        <p data-scan-note role="status" hidden></p>
+        <label>Số serial *<input name="serial" value={v('serial')} required maxlength={40} autocomplete="off" autocapitalize="characters" /></label>
+        <label>Sản phẩm (mã SKU) *<input name="sku" value={v('sku')} list="warranty-skus" required autocomplete="off" placeholder="Gõ mã hoặc tên sản phẩm rồi chọn" /></label>
+        <datalist id="warranty-skus">{skus.map((s) => <option value={s.sku}>{s.name}</option>)}</datalist>
+        <label>Số điện thoại *<input name="phone" type="tel" inputmode="tel" autocomplete="tel" value={v('phone')} required maxlength={20} /></label>
+        <label>Nơi mua<select name="source">{[['store', 'Cửa hàng Toyoko Quang Phú'], ['dealer', 'Đại lý, cửa hàng khác'], ['online', 'Mua online']].map(([value, label]) => <option value={value} selected={v('source') === value}>{label}</option>)}</select></label>
+        <label class="warranty-dealer">Tên đại lý, cửa hàng đã mua *<input name="shop_name" value={v('shop_name')} maxlength={150} /></label>
+        <label>Ảnh sản phẩm 1 (không bắt buộc)<input type="file" name="image1" accept="image/png,image/jpeg,image/webp" /></label>
+        <label>Ảnh sản phẩm 2 (không bắt buộc)<input type="file" name="image2" accept="image/png,image/jpeg,image/webp" /></label>
+        <p class="muted">Có ảnh sản phẩm hoặc hoá đơn thì cửa hàng duyệt nhanh hơn.</p>
+        <button class="btn btn-primary" type="submit">Gửi kích hoạt</button>
+      </form>
     </div>
   );
 }

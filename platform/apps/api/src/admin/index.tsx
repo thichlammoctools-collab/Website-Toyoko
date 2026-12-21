@@ -19,13 +19,15 @@ import { RefundFormPage, RefundPickPage } from './refund-views';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
+import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, getWarrantyImage, listAudit, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
+import { approveWarrantyRequest, countWarrantyRequests, getRequestImage, listWarrantyRequests, rejectWarrantyRequest, resolveScan } from '../data/warranty-requests';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
 
@@ -293,19 +295,7 @@ const stockAct = (path: string, ok: string, fn: (c: Context<AppEnv>, qty: number
 stockAct('/ton-kho/:id/nhap', 'Đã nhập kho', (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 stockAct('/ton-kho/:id/kiem-ke', 'Đã cập nhật tồn kho theo số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 
-const couponsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<CouponsPage staff={c.get('staff')} rows={await listCoupons(c.env.DB)} flash={flash} />, status);
-admin.get('/ma-giam-gia', requireStaff('coupons.write'), (c) => couponsPage(c, flashOf(c)));
-admin.post('/ma-giam-gia', requireStaff('coupons.write'), async (c) => {
-  try { await createCoupon(c.env.DB, c.get('staff').id, await c.req.parseBody()); return c.redirect(`/quan-tri/ma-giam-gia?ok=${encodeURIComponent('Đã tạo mã giảm giá')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
-});
-for (const [name, active, ok] of [['tat', false, 'Đã tắt mã'], ['bat', true, 'Đã bật mã']] as const) {
-  admin.post(`/ma-giam-gia/:id/${name}`, requireStaff('coupons.write'), async (c) => {
-    try { await setCouponActive(c.env.DB, c.get('staff').id, c.req.param('id')!, active); return c.redirect(`/quan-tri/ma-giam-gia?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return couponsPage(c, { err: e.message }, 422); throw e; }
-  });
-}
+admin.route('/', promo);
 
 // ── Khách hàng / đại lý ──
 const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
@@ -386,7 +376,7 @@ admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
 const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>) => {
   const q = qOf(c); const page = pageNo(c);
   const [dealers, skus] = can(c.get('staff'), 'warranty.write') ? await Promise.all([listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]) : [[], []];
-  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
+  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} waiting={await countWarrantyRequests(c.env.DB)} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
 };
 admin.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
 admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
@@ -396,9 +386,25 @@ admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
     return c.redirect(`/quan-tri/bao-hanh?ok=${encodeURIComponent('Đã kích hoạt bảo hành, mã ' + r.code)}`, 303);
   } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f); throw e; }
 });
+admin.get('/bao-hanh/doc-ma', requireStaff('warranty.write'), async (c) => c.json({ data: await resolveScan(c.env.DB, c.req.query('code')) }));
+const requestsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const [rows, dealers, skus] = await Promise.all([listWarrantyRequests(c.env.DB), listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]);
+  return c.html(<WarrantyRequestsPage staff={c.get('staff')} rows={rows} dealers={dealers} skus={skus} flash={flash} />, status);
+};
+admin.get('/bao-hanh/cho-duyet', requireStaff('warranty.read'), (c) => requestsPage(c, flashOf(c)));
+admin.post('/bao-hanh/cho-duyet/:id', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody(); const id = c.req.param('id')!; const actor = c.get('staff').id;
+  try {
+    const ok = f.to === 'reject'
+      ? (await rejectWarrantyRequest(c.env.DB, c.env.MEDIA, actor, id, f.reason), 'Đã từ chối yêu cầu')
+      : 'Đã duyệt, mã bảo hành ' + (await approveWarrantyRequest(c.env.DB, actor, id, f)).code;
+    return c.redirect(`/quan-tri/bao-hanh/cho-duyet?ok=${encodeURIComponent(ok)}`, 303);
+  } catch (e) { if (e instanceof ApiError) return requestsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+const photo = (c: Context<AppEnv>, obj: R2ObjectBody) => c.body(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+admin.get('/bao-hanh/cho-duyet/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c) => photo(c, await getRequestImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n')))));
 admin.get('/bao-hanh/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c) => {
-  const obj = await getWarrantyImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n')));
-  return c.body(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+  return photo(c, await getWarrantyImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n'))));
 });
 
 const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>

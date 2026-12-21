@@ -64,7 +64,10 @@ export function addMonthsVn(now: number, months: number): number {
 /** Ảnh khi mua nằm ở hai ô image1, image2 nên mỗi phiếu tối đa 2 ảnh; ô để trống thì bỏ qua. */
 const WARRANTY_IMAGE_FIELDS = ['image1', 'image2'];
 const WARRANTY_IMAGE_SIDE = 1280;
-export async function activateWarranty(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now(), media?: { bucket: R2Bucket; images?: ImagesBinding }) {
+export interface WarrantyMedia { bucket: R2Bucket; images?: ImagesBinding }
+export interface WarrantyInput { serial: string; phone: string; sku: string; variantId: string; months: number }
+/** Kiểm tra serial, số điện thoại, SKU; dùng chung cho nhân viên kích hoạt và khách tự gửi. */
+export async function checkWarrantyInput(db: D1Database, f: Record<string, unknown>): Promise<WarrantyInput> {
   const serial = String(f.serial ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9._\/-]{4,40}$/.test(serial)) throw new ApiError(422, 'bad_serial', 'Số serial gồm 4 đến 40 ký tự chữ, số');
   const phone = String(f.phone ?? '').replace(/[\s.]/g, '');
@@ -73,32 +76,63 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
   const v = await db.prepare('SELECT v.id, p.warranty_months FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.sku = ?').bind(sku).first<{ id: string; warranty_months: number }>();
   if (!v) throw new ApiError(422, 'bad_sku', 'Không tìm thấy mã SKU này');
   if (v.warranty_months <= 0) throw new ApiError(422, 'no_warranty', 'Sản phẩm này không có bảo hành');
-  if (await db.prepare('SELECT 1 AS x FROM warranties WHERE serial = ?').bind(serial).first()) throw new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành');
-  const source = ['store', 'dealer', 'online'].includes(String(f.source)) ? String(f.source) : 'store';
-  const dealerId = source === 'dealer' ? String(f.dealer_id ?? '').trim() : null;
-  if (dealerId === '') throw new ApiError(422, 'need_dealer', 'Chọn đại lý đã bán sản phẩm');
-  if (dealerId && !(await db.prepare("SELECT 1 AS x FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(dealerId).first())) throw new ApiError(422, 'bad_dealer', 'Không tìm thấy đại lý này');
-  const files = media ? WARRANTY_IMAGE_FIELDS.map((k) => f[k]).filter((x) => x instanceof File && x.size > 0) : [];
-  const photos = await Promise.all(files.map(readImageFile));
-  const id = crypto.randomUUID();
-  const code = 'BH' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-  const expires = addMonthsVn(now, v.warranty_months);
+  if (await db.prepare('SELECT 1 AS x FROM warranties WHERE serial = ?').bind(serial).first()) throw serialTaken();
+  return { serial, phone, sku, variantId: v.id, months: v.warranty_months };
+}
+export const warrantySource = (raw: unknown) => (['store', 'dealer', 'online'].includes(String(raw)) ? String(raw) : 'store');
+/** Đại lý bắt buộc khi nguồn là đại lý; nguồn khác thì bỏ qua. */
+export async function checkDealer(db: D1Database, source: string, raw: unknown): Promise<string | null> {
+  if (source !== 'dealer') return null;
+  const id = String(raw ?? '').trim();
+  if (!id) throw new ApiError(422, 'need_dealer', 'Chọn đại lý đã bán sản phẩm');
+  if (!(await db.prepare("SELECT 1 AS x FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(id).first())) throw new ApiError(422, 'bad_dealer', 'Không tìm thấy đại lý này');
+  return id;
+}
+/** Đọc và kiểm tra ảnh trong form trước, để ảnh sai thì chưa ghi gì. */
+export const readWarrantyPhotos = (f: Record<string, unknown>) => Promise.all(WARRANTY_IMAGE_FIELDS.map((k) => f[k]).filter((x) => x instanceof File && x.size > 0).map(readImageFile));
+/** Lưu ảnh rồi chạy `save` với các khoá ảnh; ghi dữ liệu lỗi thì xoá ảnh vừa lưu. */
+export async function withStoredPhotos(media: WarrantyMedia | undefined, photos: Awaited<ReturnType<typeof readWarrantyPhotos>>, save: (keys: string[]) => Promise<unknown>) {
   const keys: string[] = [];
   try {
-    for (const p of photos) {
+    for (const p of media ? photos : []) {
       const out = await toWebp(media!.images, p.bytes, p.kind, WARRANTY_IMAGE_SIDE);
       const key = `warranty/${crypto.randomUUID()}.${out.ext}`;
       await media!.bucket.put(key, out.bytes, { httpMetadata: { contentType: out.type } });
       keys.push(key);
     }
-    await db.batch([
-      db.prepare("INSERT INTO serials (serial, variant_id, status, sold_at) VALUES (?, ?, 'sold', ?) ON CONFLICT(serial) DO UPDATE SET status = 'sold', sold_at = excluded.sold_at"
-      ).bind(serial, v.id, now),
-      db.prepare('INSERT INTO warranties (id, code, serial, variant_id, phone, source, dealer_id, images, activated_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, code, serial, v.id, phone, source, dealerId, keys.length ? JSON.stringify(keys) : null, now, expires, now),
-      db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), actor, 'warranty.activate', 'warranty', id, JSON.stringify({ code, serial, sku, phone, source, dealer_id: dealerId, images: keys, expires }), now),
-    ]);
-  } catch (e) { if (keys.length) await media!.bucket.delete(keys); if (String(e).includes('UNIQUE')) throw new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành'); throw e; }
-  return { code, expires };
+    await save(keys);
+  } catch (e) { if (keys.length) await media!.bucket.delete(keys); throw e; }
+}
+/** Câu lệnh tạo phiếu bảo hành. Chạy trong db.batch để serial, phiếu và nhật ký cùng thành công hoặc cùng huỷ. */
+export function newWarranty(db: D1Database, actor: string, w: WarrantyInput & { source: string; dealerId: string | null; images: string[]; activatedAt: number }, now: number) {
+  const id = crypto.randomUUID();
+  const code = 'BH' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+  const expires = addMonthsVn(w.activatedAt, w.months);
+  const { serial, sku, phone, source, dealerId } = w;
+  return { id, code, expires, statements: [
+    db.prepare("INSERT INTO serials (serial, variant_id, status, sold_at) VALUES (?, ?, 'sold', ?) ON CONFLICT(serial) DO UPDATE SET status = 'sold', sold_at = excluded.sold_at").bind(serial, w.variantId, w.activatedAt),
+    db.prepare('INSERT INTO warranties (id, code, serial, variant_id, phone, source, dealer_id, images, activated_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, code, serial, w.variantId, phone, source, dealerId, w.images.length ? JSON.stringify(w.images) : null, w.activatedAt, expires, now),
+    db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), actor, 'warranty.activate', 'warranty', id, JSON.stringify({ code, serial, sku, phone, source, dealer_id: dealerId, images: w.images, expires }), now),
+  ] };
+}
+export const serialTaken = () => new ApiError(409, 'serial_taken', 'Serial này đã được kích hoạt bảo hành');
+
+export async function activateWarranty(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now(), media?: WarrantyMedia) {
+  const input = await checkWarrantyInput(db, f);
+  const source = warrantySource(f.source);
+  const dealerId = await checkDealer(db, source, f.dealer_id);
+  const photos = media ? await readWarrantyPhotos(f) : [];
+  let out = { code: '', expires: 0 };
+  try {
+    await withStoredPhotos(media, photos, async (images) => {
+      const w = newWarranty(db, actor, { ...input, source, dealerId, images, activatedAt: now }, now);
+      await db.batch(w.statements);
+      out = { code: w.code, expires: w.expires };
+    });
+  } catch (e) { if (String(e).includes('UNIQUE')) throw serialTaken(); throw e; }
+  return out;
 }
 export { notFound };
 
@@ -111,6 +145,12 @@ const normPhone = (s: unknown) => String(s ?? '').replace(/[\s.]/g, '');
 export async function lookupWarranty(db: D1Database, serialRaw: unknown, phoneRaw: unknown, now = Date.now()): Promise<WarrantyLookup> {
   const w = await db.prepare('SELECT w.id, w.code, w.serial, w.activated_at, w.expires_at, p.name AS product, v.sku FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id WHERE w.serial = ? AND w.phone = ?')
     .bind(normSerial(serialRaw), normPhone(phoneRaw)).first<{ id: string; code: string; serial: string; activated_at: number; expires_at: number; product: string; sku: string }>();
+  if (!w) {
+    // Khách đã gửi yêu cầu kích hoạt (đúng cả serial và số điện thoại) thì cho biết kết quả duyệt.
+    const r = await db.prepare('SELECT status, reject_reason FROM warranty_requests WHERE serial = ? AND phone = ? ORDER BY created_at DESC LIMIT 1').bind(normSerial(serialRaw), normPhone(phoneRaw)).first<{ status: string; reject_reason: string | null }>();
+    if (r?.status === 'pending') throw new ApiError(404, 'pending', 'Yêu cầu kích hoạt đã nhận và đang chờ cửa hàng duyệt.');
+    if (r?.status === 'rejected') throw new ApiError(404, 'rejected', `Yêu cầu kích hoạt chưa được chấp nhận: ${r.reject_reason}`);
+  }
   if (!w) throw notFound('Không tìm thấy bảo hành. Kiểm tra lại số serial và số điện thoại đã đăng ký.');
   const { results } = await db.prepare('SELECT id, description, status, resolution, created_at FROM warranty_claims WHERE warranty_id = ? ORDER BY created_at DESC LIMIT 20').bind(w.id).all<WarrantyLookup['claims'][number]>();
   return { code: w.code, serial: w.serial, product: w.product, sku: w.sku, activated_at: w.activated_at, expires_at: w.expires_at, active: w.expires_at > now, claims: results };

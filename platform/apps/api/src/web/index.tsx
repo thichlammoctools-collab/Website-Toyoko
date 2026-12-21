@@ -3,12 +3,16 @@ import type { Child } from 'hono/jsx';
 import { productListQuerySchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { submitDealerApplication } from '../data/dealer-applications';
+import { listWarrantySkus } from '../data/admin-extra';
+import { submitWarrantyRequest } from '../data/warranty-requests';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts } from '../data/catalog';
+import { runningPromotions } from '../data/promotions';
+import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
-import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
+import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
@@ -21,8 +25,9 @@ const LEGACY: Record<string, string> = {
   '/blog.html': '/tin-tuc', '/post.html': '/tin-tuc',
 };
 
-async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404; q?: string; private?: boolean } = {}) {
-  const [site, categories] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB)]);
+async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404 | 409 | 422 | 429; q?: string; private?: boolean } = {}) {
+  const [site, categories, promos] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB)]);
+  if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical)) body = <><PromoStrip promos={promos} />{body}</>;
   const origin = new URL(c.req.url).origin;
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
   c.header('Cache-Control', opts.status === 404 || opts.private ? 'no-store' : HTML_CACHE);
@@ -79,10 +84,10 @@ web.get('/', async (c) => {
   }, <HomePage site={site} categories={categories} covers={covers} newest={newest} total={total} />);
 });
 
-async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean }) {
+async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean; onSale?: boolean }) {
   const parsed = productListQuerySchema.safeParse({ ...c.req.query(), category: opts.category, q: opts.q, limit: 24 });
   const q = parsed.success ? parsed.data : productListQuerySchema.parse({ category: opts.category, q: opts.q, limit: 24 });
-  const { data, total } = await listProducts(c.env.DB, q);
+  const { data, total } = await listProducts(c.env.DB, q, { onSale: opts.onSale });
   const pages = Math.max(1, Math.ceil(total / q.limit));
   const base = listingUrl(opts.path, { q: opts.q, sort: q.sort, page: q.page });
   const filtered = q.sort !== 'newest' || q.minPrice != null || q.maxPrice != null || !!q.brand;
@@ -110,6 +115,16 @@ web.get('/san-pham', (c) => listing(c, {
   path: '/san-pham', title: 'Tất cả sản phẩm', crumbs: [{ name: 'Trang chủ', href: '/' }, { name: 'Sản phẩm' }],
   seoTitle: 'Sản phẩm Toyoko chính hãng | Toyoko Quang Phú', description: 'Danh sách máy cầm tay Toyoko: máy khoan, máy bắt vít, máy siết bu lông, máy mài, máy cắt, pin sạc.',
 }));
+
+web.get('/khuyen-mai', async (c) => {
+  const promos = await runningPromotions(c.env.DB);
+  return listing(c, {
+    path: '/khuyen-mai', title: 'Khuyến mãi', onSale: true, noindex: !promos.length,
+    intro: promos.length ? promos.map((p) => p.name + (p.ends_at ? ` (đến hết ${dayMonth(p.ends_at)})` : '')).join(', ') : 'Hiện chưa có chương trình khuyến mãi',
+    crumbs: [{ name: 'Trang chủ', href: '/' }, { name: 'Khuyến mãi' }],
+    seoTitle: 'Khuyến mãi máy cầm tay Toyoko | Toyoko Quang Phú', description: 'Sản phẩm Toyoko chính hãng đang giảm giá tại Toyoko Quang Phú, giao hàng toàn quốc.',
+  });
+});
 
 web.get('/danh-muc/:slug', async (c) => {
   const slug = c.req.param('slug');
@@ -182,6 +197,22 @@ web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Ph�
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
 web.get('/tai-khoan', (c) => render(c, { title: 'Tài khoản | Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage />, { private: true }));
 web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
+const activatePage = async (c: Context<AppEnv>, p: { form?: Record<string, unknown>; error?: string; sent?: boolean }, status: 200 | 409 | 422 | 429 = 200) => render(c,
+  { title: 'Kích hoạt bảo hành | Toyoko Quang Phú', canonical: '/bao-hanh/kich-hoat', description: 'Quét mã QR hoặc mã vạch trên sản phẩm Toyoko để kích hoạt bảo hành điện tử.' },
+  <WarrantyActivatePage skus={p.sent ? [] : await listWarrantySkus(c.env.DB)} {...p} />, { private: true, status });
+// ?serial=&sku= điền sẵn form, dùng cho tem QR in đường dẫn này: khách quét bằng camera thường là mở đúng trang.
+web.get('/bao-hanh/kich-hoat', (c) => activatePage(c, c.req.query('ok') ? { sent: true } : { form: { serial: (c.req.query('serial') ?? '').slice(0, 40), sku: (c.req.query('sku') ?? '').slice(0, 60) } }));
+web.post('/bao-hanh/kich-hoat', async (c) => {
+  await rateLimit(c.env.DB, 'wrequest-all', clientIp(c.req.raw), 60, 3600);
+  const form = await c.req.parseBody();
+  try {
+    await submitWarrantyRequest(c.env.DB, { bucket: c.env.MEDIA, images: c.env.IMAGES }, form, Date.now(), () => rateLimit(c.env.DB, 'wrequest', clientIp(c.req.raw), 10, 3600));
+  } catch (e) {
+    if (e instanceof ApiError) return activatePage(c, { form, error: e.message }, e.status === 409 || e.status === 429 ? e.status : 422);
+    throw e;
+  }
+  return c.redirect('/bao-hanh/kich-hoat?ok=1', 303);
+});
 web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
 
 web.get('/lien-he', async (c) => {
@@ -269,6 +300,7 @@ web.get('/sitemap.xml', async (c) => {
     { loc: '/', lastmod: latestMod },
     { loc: '/san-pham', lastmod: latestMod },
     { loc: '/bao-hanh' },
+    { loc: '/bao-hanh/kich-hoat' },
     { loc: '/lien-he' },
     { loc: '/dai-ly' },
     ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
