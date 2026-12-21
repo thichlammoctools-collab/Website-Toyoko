@@ -3,9 +3,9 @@ import { mediaUrl, vnd } from './format';
 
 export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: boolean; priority?: boolean; heading?: 'h2' | 'h3' }) {
   const off = p.price_compare && p.price_compare > p.price_min ? Math.round((1 - p.price_min / p.price_compare) * 100) : 0;
-  const canQuickAdd = p.in_stock && p.price_min > 0 && !!p.variant_id;
+  const canQuickAdd = (p.in_stock || p.allow_backorder === 1) && p.price_min > 0 && !!p.variant_id;
   const cartItem = canQuickAdd
-    ? JSON.stringify({ variantId: p.variant_id, slug: p.slug, name: p.name, sku: p.variant_sku, price: p.price_min, image: mediaUrl(p.image_key) })
+    ? JSON.stringify({ variantId: p.variant_id, slug: p.slug, name: p.name, sku: p.variant_sku, price: p.price_min, image: mediaUrl(p.image_key), maxQty: p.allow_backorder === 1 ? 99 : Math.max(1, Math.min(99, p.available)) })
     : '';
   return (
     <article class="card">
@@ -24,7 +24,9 @@ export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; e
         </div>
         {p.in_stock
           ? <div class="stock in">Còn hàng</div>
-          : <div class="stock oos">Tạm hết hàng</div>}
+          : p.allow_backorder === 1
+            ? <div class="stock in">Nhận đặt hàng trước</div>
+            : <div class="stock oos">Tạm hết hàng</div>}
         {canQuickAdd && <button type="button" class="btn btn-ghost btn-block card-add" data-add-to-cart={cartItem}>Thêm vào giỏ</button>}
       </div>
     </article>

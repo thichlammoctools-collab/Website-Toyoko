@@ -66,7 +66,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <script src="/assets/pwa.js?v=1" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=6" />
+        <link rel="stylesheet" href="/assets/app.css?v=7" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -140,7 +140,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
           </a>
         </div>
-        <script src="/assets/app.js?v=12" defer></script>
+        <script src="/assets/app.js?v=13" defer></script>
       </body>
     </html>
   );
