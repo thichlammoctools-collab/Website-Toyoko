@@ -33,7 +33,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=8" />
-        <script src="/assets/pwa.js?v=1" defer></script>
+        <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=2" defer></script>
       </head>
       <body>
