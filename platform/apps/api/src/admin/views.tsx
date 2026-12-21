@@ -253,7 +253,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
         <h2>Sản phẩm</h2>
         <div class="table-wrap cards"><table>
           <thead><tr><th>SKU</th><th>Tên</th><th class="num">Đơn giá</th><th class="num">SL</th><th class="num">Thành tiền</th></tr></thead>
-          <tbody>{d.items.map((i) => <tr><td><strong>{i.sku}</strong></td><td>{i.name}</td><td class="num" data-l="Đơn giá">{formatVnd(i.unit_price)}</td><td class="num" data-l="Số lượng"><strong>{i.quantity}</strong></td><td class="num" data-l="Thành tiền">{formatVnd(i.unit_price * i.quantity)}</td></tr>)}</tbody>
+          <tbody>{d.items.map((i) => <tr><td><strong>{i.sku}</strong></td><td>{i.name}{i.unit_discount > 0 && <div class="muted">Giá gốc {formatVnd(i.unit_price + i.unit_discount)}, giảm {formatVnd(i.unit_discount)} mỗi sản phẩm</div>}{i.note && <div><em>Ghi chú: {i.note}</em></div>}</td><td class="num" data-l="Đơn giá">{formatVnd(i.unit_price)}</td><td class="num" data-l="Số lượng"><strong>{i.quantity}</strong></td><td class="num" data-l="Thành tiền">{formatVnd(i.unit_price * i.quantity)}</td></tr>)}</tbody>
         </table></div>
         <p class="sum">Tạm tính {formatVnd(o.subtotal)} · Giảm giá {formatVnd(o.discount)}{o.coupon_code ? ` (${o.coupon_code})` : ''} · Vận chuyển {formatVnd(o.shipping_fee)}<br /><strong>Tổng cộng {formatVnd(o.total)}</strong></p>
       </section>
@@ -608,11 +608,14 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
         <label>Mô tả SEO (Meta Description)<textarea name="meta_description" rows={3} maxlength={320}>{p.meta_description ?? ''}</textarea></label>
         <p class="muted">Khuyến nghị 120–160 ký tự; để trống sẽ tự tạo từ mô tả ngắn và thông số.</p>
         <h2>Phiên bản và giá</h2>
+        <link rel="stylesheet" href="/assets/scan.css?v=1" />
+        <script src="/assets/scan.js?v=1" defer></script>
         <div class="table-wrap"><table>
-          <thead><tr><th>SKU</th><th>Giá bán lẻ (đ)</th><th>Giá đại lý (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Mã vạch</th><th>Giá bán lẻ (đ)</th><th>Giá đại lý (đ)</th><th>Giá gạch (đ)</th><th>Cho đặt khi hết hàng</th><th>Đang bán</th></tr></thead>
           <tbody>{p.variants.map((v) => (
             <tr>
               <td>{v.sku}{v.name && <div class="muted">{v.name}</div>}</td>
+              <td><span class="scan-field"><input id={`barcode_${v.id}`} name={`barcode_${v.id}`} value={v.barcode ?? ''} maxlength={64} autocomplete="off" aria-label={`Mã vạch của ${v.sku}`} /><button type="button" class="btn sm" data-scan-into={`barcode_${v.id}`}>Quét</button></span></td>
               <td><input name={`price_${v.id}`} inputmode="numeric" value={String(v.price_retail)} required /></td>
               <td><input name={`dealer_${v.id}`} inputmode="numeric" value={v.price_dealer == null ? '' : String(v.price_dealer)} placeholder="= giá lẻ" /></td>
               <td><input name={`compare_${v.id}`} inputmode="numeric" value={v.price_compare == null ? '' : String(v.price_compare)} /></td>

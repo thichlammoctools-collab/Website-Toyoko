@@ -5,7 +5,7 @@ import { ApiError } from '../lib/errors';
 import { can, requireStaff, type Staff } from './auth';
 import { AdminLayout } from './views';
 import { createOrder, getShopSettings, quoteCart } from '../data/orders';
-import { creditOf, dealerBuyer, dealerPrefill, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
+import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 
 const CREATE = 'orders.write';
 
@@ -16,6 +16,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
   return (
     <AdminLayout title={dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'} staff={staff} nav="orders">
       <link rel="stylesheet" href="/assets/order-new.css?v=1" />
+      <link rel="stylesheet" href="/assets/scan.css?v=1" />
       <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
       <h1>{dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'}</h1>
       {can(staff, 'customers.read') && (
@@ -35,7 +36,10 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
           <div>
             <section class="ad-card">
               <h2>Sản phẩm</h2>
-              <input id="on-search" type="search" placeholder="Tìm tên hoặc mã sản phẩm" aria-label="Tìm sản phẩm" />
+              <div class="on-find">
+                <input id="on-search" type="search" placeholder="Tên, SKU hoặc mã vạch" aria-label="Tìm sản phẩm" />
+                <button type="button" class="btn" id="on-scan">Quét mã</button>
+              </div>
               <div id="on-results" class="on-results" hidden></div>
               <div id="on-lines"></div>
               <p id="on-empty" class="muted">Chưa chọn sản phẩm nào.</p>
@@ -93,6 +97,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
         </form>
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants }) }} />
+      <script src="/assets/scan.js?v=1" defer></script>
       <script src="/assets/order-new.js?v=1" defer></script>
     </AdminLayout>
   );
@@ -140,9 +145,9 @@ orderNew.post('/tinh-gia', requireStaff(CREATE), json(async (c, f) => {
   const str = (v: unknown) => String(v ?? '').trim();
   const q = await quoteCart(c.env.DB, {
     items: parseItems(f), provinceCode: str(f.provinceCode) || undefined, couponCode: str(f.couponCode).toUpperCase() || undefined, phone: str(f.phone) || undefined,
-    dealer: !!buyer, terms: buyer?.terms, shippingFee: parseShippingFee(f),
+    dealer: !!buyer, terms: buyer?.terms, shippingFee: parseShippingFee(f), adjust: parseAdjust(f),
   });
-  return { ...q.quote, groupDiscount: q.groupDiscount, coupon: q.coupon, lines: q.lines.map((l) => ({ id: l.variantId, unitPrice: l.unitPrice, lineTotal: l.lineTotal })) };
+  return { ...q.quote, groupDiscount: q.groupDiscount, coupon: q.coupon, lines: q.lines.map((l) => ({ id: l.variantId, unitPrice: l.unitPrice, unitDiscount: l.unitDiscount })) };
 }));
 
 orderNew.post('/', requireStaff(CREATE), json(async (c, f) => {
@@ -150,7 +155,7 @@ orderNew.post('/', requireStaff(CREATE), json(async (c, f) => {
   const staff = c.get('staff');
   const input = parseOrderForm(f, !!buyer);
   try {
-    const o = await createOrder(c.env.DB, input, 'admin', Date.now(), undefined, buyer, { staffId: staff.id, shippingFee: parseShippingFee(f) });
+    const o = await createOrder(c.env.DB, input, 'admin', Date.now(), undefined, buyer, { staffId: staff.id, shippingFee: parseShippingFee(f), adjust: parseAdjust(f) });
     const ok = o.status === 'pending_payment'
       ? 'Đã tạo đơn, giữ hàng 24 giờ chờ chuyển khoản. Khách xem mã QR ở trang Tra cứu đơn bằng mã đơn và số điện thoại.'
       : 'Đã tạo đơn';

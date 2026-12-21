@@ -25,7 +25,11 @@ interface VariantRow {
 
 export interface QuoteLineOut {
   variantId: string; sku: string; name: string; slug: string; image_key: string | null; unitPrice: number; quantity: number; lineTotal: number;
+  /** Số tiền nhân viên giảm trên mỗi sản phẩm; unitPrice đã trừ khoản này. */
+  unitDiscount: number;
 }
+/** Giảm giá và ghi chú nhân viên nhập cho một dòng hàng, theo variantId. */
+export interface LineAdjust { kind: 'amount' | 'percent'; value: number; note?: string }
 export interface CouponResolved { id: string; code: string; coupon: Coupon }
 
 async function loadVariants(db: D1Database, ids: string[]): Promise<Map<string, VariantRow>> {
@@ -79,7 +83,7 @@ export interface CartQuote {
 }
 
 /** Tính lại toàn bộ giá từ cơ sở dữ liệu. Không bao giờ tin số tiền từ trình duyệt/app. */
-export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string; dealer?: boolean; terms?: Terms | null; shippingFee?: number }): Promise<CartQuote> {
+export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string; dealer?: boolean; terms?: Terms | null; shippingFee?: number; adjust?: Map<string, LineAdjust> }): Promise<CartQuote> {
   const items = mergeItems(input.items);
   const variants = await loadVariants(db, items.map((i) => i.variantId));
   const lines: QuoteLineOut[] = [];
@@ -87,12 +91,17 @@ export async function quoteCart(db: D1Database, input: { items: { variantId: str
     const v = variants.get(it.variantId);
     if (!v || !v.is_active || v.status !== 'active') throw new ApiError(422, 'variant_unavailable', 'Có sản phẩm trong giỏ không còn bán. Vui lòng xoá khỏi giỏ và thử lại.', { variantId: it.variantId });
     // Đại lý: dùng giá đại lý nếu đã nhập, chưa nhập thì dùng giá bán lẻ
-    const unit = input.dealer && v.price_dealer != null && v.price_dealer > 0 ? v.price_dealer : v.price_retail;
-    if (unit <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
+    const listPrice = input.dealer && v.price_dealer != null && v.price_dealer > 0 ? v.price_dealer : v.price_retail;
+    if (listPrice <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
     if (!v.allow_backorder && v.available < it.quantity) {
       throw new ApiError(409, 'out_of_stock', `"${v.name}" chỉ còn ${Math.max(v.available, 0)} sản phẩm`, { variantId: v.id, available: Math.max(v.available, 0) });
     }
-    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: unit, quantity: it.quantity, lineTotal: unit * it.quantity });
+    const adj = input.adjust?.get(v.id);
+    // Phần trăm có tối đa 2 số lẻ: nhân 100 để tính bằng số nguyên
+    const unitDiscount = !adj ? 0 : adj.kind === 'percent' ? Math.floor((listPrice * Math.round(adj.value * 100)) / 10_000) : adj.value;
+    if (unitDiscount > listPrice) throw new ApiError(422, 'bad_discount', `Giảm giá của "${v.name}" lớn hơn giá bán`);
+    const unit = listPrice - unitDiscount;
+    lines.push({ variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image_key: v.image_key, unitPrice: unit, quantity: it.quantity, lineTotal: unit * it.quantity, unitDiscount });
   }
   const settings = await getShopSettings(db);
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
@@ -168,7 +177,7 @@ const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
 const STAFF_PAYMENT_WINDOW_MS = 24 * 3600 * 1000;
 
 /** Đơn do nhân viên tạo: không cần bước chờ xác nhận, ghi tên người tạo và có thể đặt phí giao riêng. */
-export interface StaffOrder { staffId: string; shippingFee?: number }
+export interface StaffOrder { staffId: string; shippingFee?: number; adjust?: Map<string, LineAdjust> }
 
 export interface CreatedOrder { code: string; status: OrderStatus; total: number; paymentMethod: string; phone: string; expiresAt: number | null; checkoutUrl?: string }
 
@@ -248,7 +257,7 @@ async function withGateway(db: D1Database, created: CreatedOrder, input: Checkou
 
 async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number, dealer?: Buyer | null, staff?: StaffOrder | null): Promise<CreatedOrder> {
   const terms = dealer?.terms ?? null;
-  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone, dealer: !!dealer, terms, shippingFee: staff?.shippingFee });
+  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone, dealer: !!dealer, terms, shippingFee: staff?.shippingFee, adjust: staff?.adjust });
   // Ghi công nợ: chỉ đại lý đang trong nhóm có công nợ, và không vượt hạn mức
   let onCredit = false;
   if (input.onCredit) {
@@ -290,8 +299,8 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
           input.invoice ? JSON.stringify(input.invoice) : null, input.note ?? null, expiresAt, now, now, input.idempotencyKey ?? null, dealer ? 'dealer' : 'retail',
           onCredit ? 1 : 0, terms?.name ?? null, cart.groupDiscount, onCredit ? terms!.debt_days : null, onCredit ? terms!.debt_mode : null,
           staff?.staffId ?? null, status === 'confirmed' ? now : null),
-      ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity)),
+      ...cart.lines.map((l) => db.prepare('INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity, unit_discount, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), orderId, l.variantId, l.sku, l.name, l.unitPrice, l.quantity, l.unitDiscount, staff?.adjust?.get(l.variantId)?.note ?? null)),
       db.prepare("INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, actor_id, reason, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)")
         .bind(crypto.randomUUID(), orderId, status, staff ? 'staff' : 'customer', staff?.staffId ?? null, staff ? 'Nhân viên tạo đơn' : 'Khách đặt hàng', now),
       db.prepare("INSERT INTO payments (id, order_id, provider, amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)").bind(crypto.randomUUID(), orderId, payMethod, cart.quote.total, now),

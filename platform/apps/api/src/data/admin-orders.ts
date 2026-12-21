@@ -27,7 +27,7 @@ export async function getOrderDetail(db: D1Database, code: string) {
   const o = await db.prepare('SELECT * FROM orders WHERE code = ?').bind(code.toUpperCase()).first<Record<string, any>>();
   if (!o) throw notFound('Không tìm thấy đơn hàng');
   const [items, events, notes, payments, refundReqs] = await Promise.all([
-    db.prepare('SELECT sku, name, unit_price, quantity FROM order_items WHERE order_id = ?').bind(o.id).all<{ sku: string; name: string; unit_price: number; quantity: number }>(),
+    db.prepare('SELECT sku, name, unit_price, quantity, unit_discount, note FROM order_items WHERE order_id = ?').bind(o.id).all<{ sku: string; name: string; unit_price: number; quantity: number; unit_discount: number; note: string | null }>(),
     db.prepare('SELECT e.to_status, e.actor_type, e.reason, e.created_at, s.name AS staff_name FROM order_events e LEFT JOIN staff s ON s.id = e.actor_id WHERE e.order_id = ? ORDER BY e.created_at, e.rowid').bind(o.id).all<{ to_status: OrderStatus; actor_type: string; reason: string | null; created_at: number; staff_name: string | null }>(),
     db.prepare('SELECT n.body, n.created_at, s.name AS staff_name FROM order_notes n LEFT JOIN staff s ON s.id = n.staff_id WHERE n.order_id = ? ORDER BY n.created_at').bind(o.id).all<{ body: string; created_at: number; staff_name: string | null }>(),
     db.prepare('SELECT provider, amount, status, paid_at, provider_ref FROM payments WHERE order_id = ? ORDER BY created_at').bind(o.id).all<{ provider: string; amount: number; status: string; paid_at: number | null; provider_ref: string | null }>(),

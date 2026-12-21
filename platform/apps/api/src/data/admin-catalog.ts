@@ -65,7 +65,7 @@ export async function deleteCategory(db: D1Database, actor: string, id: string, 
 // ───────────── Sản phẩm ─────────────
 export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
 export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
-export interface AdminVariant { id: string; sku: string; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
+export interface AdminVariant { id: string; sku: string; barcode: string | null; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
   const like = likeOf(f.q);
@@ -81,7 +81,7 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
   const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
-  const { results } = await db.prepare('SELECT id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
+  const { results } = await db.prepare('SELECT id, sku, barcode, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
   return { ...p, variants: results, images: imgs.results };
 }
@@ -241,6 +241,13 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+function parseBarcode(v: unknown): string | null {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  if (!/^[\x21-\x7e]{4,64}$/.test(s)) throw new ApiError(422, 'bad_barcode', 'Mã vạch từ 4 đến 64 ký tự, không dấu và không có khoảng trắng');
+  return s;
+}
+
 export async function updateProduct(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
   const before = await getProductForEdit(db, id);
   const name = String(f.name ?? '').trim();
@@ -278,12 +285,20 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
       db.prepare('INSERT OR REPLACE INTO redirects (from_path, to_path, status_code, created_at) VALUES (?, ?, 301, ?)').bind(oldPath, newPath, now),
     );
   }
+  const seen = new Set<string>();
   for (const v of before.variants) {
     if (!(`price_${v.id}` in f)) continue;
     const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
     const compare = intIn(f[`compare_${v.id}`], 0, 1_000_000_000, `Giá gạch của ${v.sku}`, true);
     const dealer = intIn(f[`dealer_${v.id}`], 0, 1_000_000_000, `Giá đại lý của ${v.sku}`, true);
-    stmts.push(db.prepare('UPDATE product_variants SET price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
+    const barcode = `barcode_${v.id}` in f ? parseBarcode(f[`barcode_${v.id}`]) : v.barcode;
+    if (barcode && barcode !== v.barcode) {
+      const dup = await db.prepare('SELECT sku FROM product_variants WHERE barcode = ? AND product_id != ?').bind(barcode, id).first<{ sku: string }>();
+      if (dup) throw new ApiError(409, 'barcode_taken', `Mã vạch ${barcode} đang dùng cho SKU ${dup.sku}`);
+    }
+    if (barcode && seen.has(barcode)) throw new ApiError(409, 'barcode_taken', `Mã vạch ${barcode} bị nhập cho hai phiên bản`);
+    if (barcode) seen.add(barcode);
+    stmts.push(db.prepare('UPDATE product_variants SET barcode = ?, price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(barcode, price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
   }
   try { await db.batch(stmts); }
   catch (e) { if (String(e).includes('products.slug')) throw new ApiError(409, 'slug_taken', 'Slug sản phẩm đã tồn tại'); throw e; }

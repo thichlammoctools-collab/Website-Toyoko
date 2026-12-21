@@ -3,12 +3,13 @@
 .on-two{display:grid;gap:0 12px}@media(min-width:560px){.on-two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .on-grid label:not(.radio) :is(input,select,textarea){display:block;width:100%;margin:4px 0 0}
 .on-grid label.radio{min-height:36px}.on-grid [hidden]{display:none!important}
-#on-search{width:100%}
 .on-results{border:1px solid #e3e5ea;border-radius:8px;margin-top:6px;max-height:320px;overflow-y:auto}
 .on-results button{display:flex;justify-content:space-between;gap:12px;width:100%;padding:10px 12px;border:0;border-bottom:1px solid #eef0f3;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .on-results button:hover:not(:disabled),.on-results button:focus-visible{background:#f4f5f7}.on-results button:disabled{opacity:.55;cursor:default}
 .on-results p{margin:0;padding:10px 12px}.on-results small,.on-line small{display:block;color:#666}.on-results b{white-space:nowrap}
-.on-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 0;border-bottom:1px solid #eef0f3}.on-line b{white-space:nowrap;text-align:right}
-.on-qty{display:flex;gap:6px;align-items:center}.on-qty input{width:64px;text-align:center;padding:8px 4px}.on-qty .btn{min-width:40px;padding:8px 0;text-align:center}
-.on-line .on-del{justify-self:end;border:0;background:none;color:#c40000;font:inherit;padding:8px 0 8px 12px;cursor:pointer}
+.on-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid #eef0f3}.on-line b{white-space:nowrap;text-align:right}.on-line s{color:#777;font-weight:400;font-size:.85rem;margin-right:6px}
+.on-qty{display:flex;justify-self:end}.on-qty .btn{width:36px;padding:7px 0;text-align:center}.on-qty input{width:42px;text-align:center;padding:7px 2px;border-radius:0;border-left:0;border-right:0}.on-qty .btn:first-child{border-radius:8px 0 0 8px}.on-qty .btn:last-child{border-radius:0 8px 8px 0}
+.on-extra{grid-column:1/-1;display:grid;grid-template-columns:86px 54px minmax(0,1fr) 36px;gap:6px}.on-extra :is(input,select){width:100%;min-width:0;padding:7px 8px}
+.on-line .on-del{border:0;background:none;color:#c40000;font:inherit;font-size:1.1rem;padding:0;cursor:pointer}
+.on-find{display:flex;gap:8px}.on-find input{flex:1;min-width:0}.on-find .btn{white-space:nowrap}
 .on-totals{border-top:1px solid #e3e5ea;margin-top:12px;padding-top:8px}.on-totals div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.on-totals .sum{font-size:1.15rem;font-weight:700}

@@ -14,13 +14,25 @@
   function plain(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase(); }
   function price(v) { return data.dealer && v.dealer ? v.dealer : v.retail; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  /** Số tiền giảm trên mỗi sản phẩm; máy chủ tính lại theo cùng cách. */
+  function base(l) { return l.list == null ? price(l.v) : l.list; } // giá máy chủ vừa trả về, nếu đã có
+  function off(l) {
+    var pct = l.kind === 'percent', n = Number(pct ? l.discount.replace(',', '.') : l.discount.replace(/[.,\s]/g, ''));
+    if (!n || n < 0) return 0;
+    return Math.min(base(l), pct ? Math.floor(base(l) * Math.round(n * 100) / 10000) : n);
+  }
+  function bare(code) { return code.trim().toLowerCase().replace(/^0+(?=\d{8,}$)/, ''); } // UPC-A và EAN-13 của cùng một mã chỉ khác số 0 đầu
+  function byCode(code) {
+    var c = bare(code);
+    return c && data.variants.find(function (v) { return bare(v.sku) === c || (v.barcode && bare(v.barcode) === c); });
+  }
   function stockText(v) {
     if (v.stock == null) return v.backorder ? 'Chưa nhập tồn kho' : 'Hết hàng';
     if (v.stock > 0) return 'Còn ' + v.stock;
     return v.backorder ? 'Hết hàng, vẫn nhận đặt' : 'Hết hàng';
   }
   function maxQty(v) { return v.backorder ? 999 : Math.min(999, Math.max(v.stock || 0, 0)); }
-  data.variants.forEach(function (v) { v.key = plain(v.name + ' ' + v.sku); });
+  data.variants.forEach(function (v) { v.key = plain(v.name + ' ' + v.sku + ' ' + (v.barcode || '')); });
 
   function call(url, body) {
     return fetch(url, { method: body ? 'POST' : 'GET', body: body, credentials: 'same-origin' }).then(function (r) {
@@ -52,15 +64,33 @@
   }
   function add(v) {
     var line = cart.find(function (l) { return l.v === v; });
-    if (line) line.qty = Math.min(line.qty + 1, maxQty(v)); else cart.push({ v: v, qty: 1 });
+    if (line) line.qty = Math.min(line.qty + 1, maxQty(v)); else cart.push(line = { v: v, qty: 1, kind: 'amount', discount: '', note: '' });
     search.value = ''; results.hidden = true;
     renderCart();
+    return line;
   }
+  $('on-scan').addEventListener('click', function () {
+    window.openScanner(function (code) {
+      var v = byCode(code);
+      if (!v) return { ok: false, text: 'Chưa có sản phẩm mang mã ' + code + '. Thêm mã vạch ở trang sản phẩm.' };
+      if (!price(v)) return { ok: false, text: v.name + ': chưa có giá' };
+      if (maxQty(v) < 1) return { ok: false, text: v.name + ': hết hàng' };
+      var had = cart.find(function (l) { return l.v === v; });
+      if (had && had.qty >= maxQty(v)) return { ok: false, text: v.name + ': chỉ còn ' + maxQty(v) };
+      return { ok: true, text: v.name + ' × ' + add(v).qty };
+    });
+  });
   search.addEventListener('input', renderResults);
   search.addEventListener('focus', renderResults);
   search.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') results.hidden = true;
-    if (e.key === 'Enter') { e.preventDefault(); var first = results.querySelector('button:not(:disabled)'); if (first && search.value.trim()) first.click(); }
+    if (e.key === 'Enter') { e.preventDefault(); // Máy quét cầm tay gõ mã rồi Enter: trùng SKU hoặc mã vạch thì thêm đúng sản phẩm đó
+      if (!search.value.trim()) return;
+      var exact = byCode(search.value);
+      if (exact && price(exact) && maxQty(exact) > 0) { add(exact); return; }
+      renderResults();
+      var first = results.querySelector('button:not(:disabled)'); if (first && !exact) first.click();
+    }
   });
   document.addEventListener('click', function (e) { if (e.target !== search && !results.contains(e.target)) results.hidden = true; });
 
@@ -69,29 +99,48 @@
     $('on-empty').hidden = cart.length > 0;
     cart.forEach(function (l) {
       var row = el('div', 'on-line');
-      var name = el('span', '', l.v.name); name.appendChild(el('small', '', l.v.sku + ' · ' + vnd(price(l.v)) + ' · ' + stockText(l.v)));
-      var sum = el('b', '', vnd(price(l.v) * l.qty));
+      var name = el('span', '', l.v.name); var info = el('small');
+      var sum = el('b');
+      function total() {
+        sum.textContent = '';
+        info.textContent = l.v.sku + ' · ' + vnd(base(l)) + ' · ' + stockText(l.v);
+        if (off(l)) sum.appendChild(el('s', '', vnd(base(l) * l.qty)));
+        sum.appendChild(document.createTextNode(vnd((base(l) - off(l)) * l.qty)));
+      }
       var q = el('span', 'on-qty');
       var minus = el('button', 'btn', '−'), input = el('input'), plus = el('button', 'btn', '+');
       minus.type = plus.type = 'button'; minus.setAttribute('aria-label', 'Bớt một'); plus.setAttribute('aria-label', 'Thêm một');
       input.inputMode = 'numeric'; input.value = l.qty; input.setAttribute('aria-label', 'Số lượng ' + l.v.name);
-      function set(n) { l.qty = Math.max(1, Math.min(maxQty(l.v), Math.floor(n) || 1)); input.value = l.qty; sum.textContent = vnd(price(l.v) * l.qty); sync(); }
+      function set(n) { l.qty = Math.max(1, Math.min(maxQty(l.v), Math.floor(n) || 1)); input.value = l.qty; total(); sync(); }
       minus.addEventListener('click', function () { set(l.qty - 1); });
       plus.addEventListener('click', function () { set(l.qty + 1); });
       input.addEventListener('change', function () { set(Number(input.value)); });
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
       q.appendChild(minus); q.appendChild(input); q.appendChild(plus);
-      var del = el('button', 'on-del', 'Xoá'); del.type = 'button';
+      var extra = el('span', 'on-extra');
+      var disc = el('input'), kind = el('select'), note = el('input');
+      disc.inputMode = 'decimal'; disc.maxLength = 13; disc.placeholder = 'Giảm giá'; disc.value = l.discount; disc.setAttribute('aria-label', 'Giảm giá mỗi sản phẩm ' + l.v.name);
+      [['amount', 'đ'], ['percent', '%']].forEach(function (o) { var x = el('option', '', o[1]); x.value = o[0]; kind.appendChild(x); });
+      kind.value = l.kind; kind.setAttribute('aria-label', 'Giảm theo tiền hoặc phần trăm');
+      note.maxLength = 200; note.placeholder = 'Ghi chú'; note.value = l.note; note.setAttribute('aria-label', 'Ghi chú cho ' + l.v.name);
+      disc.addEventListener('input', function () { l.discount = disc.value; total(); sync(); });
+      kind.addEventListener('change', function () { l.kind = kind.value; total(); sync(); });
+      note.addEventListener('input', function () { l.note = note.value; writeItems(); });
+      [disc, note].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } }); });
+      l.refresh = total; total();
+      var del = el('button', 'on-del', '✕'); del.type = 'button'; del.setAttribute('aria-label', 'Xoá ' + l.v.name);
       del.addEventListener('click', function () { cart.splice(cart.indexOf(l), 1); renderCart(); });
-      [name, sum, q, del].forEach(function (n) { row.appendChild(n); });
+      [disc, kind, note, del].forEach(function (n) { extra.appendChild(n); });
+      [name, q, info, sum, extra].forEach(function (n) { row.appendChild(n); });
       linesEl.appendChild(row);
     });
     sync();
   }
 
   // ── Tính giá ──
+  function writeItems() { fld.items.value = JSON.stringify(cart.map(function (l) { return { id: l.v.id, qty: l.qty, discountKind: l.kind, discount: l.discount, note: l.note }; })); }
   function sync() {
-    fld.items.value = JSON.stringify(cart.map(function (l) { return { id: l.v.id, qty: l.qty }; }));
+    writeItems();
     clearTimeout(timer); timer = setTimeout(quote, 250);
   }
   function row(label, value, cls) { var d = el('div', cls); d.appendChild(el('span', '', label)); d.appendChild(el('span', '', value)); totals.appendChild(d); }
@@ -100,6 +149,7 @@
     if (!cart.length || (data.dealer && !fld.dealer_id.value)) { totals.textContent = ''; errEl.textContent = ''; return; }
     call(BASE + '/tinh-gia', new FormData(form)).then(function (q) {
       if (seq !== quoteSeq) return;
+      q.lines.forEach(function (s) { var l = cart.find(function (x) { return x.v.id === s.id; }); if (l) { l.list = s.unitPrice + s.unitDiscount; l.refresh(); } });
       totals.textContent = ''; errEl.textContent = '';
       var needProvince = fld.delivery.value !== 'pickup' && !fld.provinceCode.value && !fld.shipping_fee.value.trim() && q.shippingFee > 0;
       row('Tạm tính', vnd(q.subtotal));

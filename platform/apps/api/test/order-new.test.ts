@@ -122,6 +122,47 @@ describe('nhân viên tạo đơn đại lý', () => {
   });
 });
 
+describe('giảm giá, ghi chú từng sản phẩm và mã vạch', () => {
+  const line = (x: Record<string, unknown>) => ({ ...base(), shipping_fee: '0', items: JSON.stringify([{ id: 'vn1', qty: 3, ...x }]) });
+  const saved = async (f: Record<string, string>) => {
+    const { data } = await read(await post('', f));
+    return { code: data.code, order: (await row(data.code))!, item: (await env.DB.prepare('SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.code = ?').bind(data.code).first<Record<string, any>>())! };
+  };
+  it('giảm theo tiền trên mỗi sản phẩm, kèm ghi chú hiện ở chi tiết đơn', async () => {
+    const s = await saved(line({ discountKind: 'amount', discount: '10.000', note: ' Lấy hộp mới ' }));
+    expect(s.item).toMatchObject({ unit_price: 90000, unit_discount: 10000, note: 'Lấy hộp mới' });
+    expect(s.order).toMatchObject({ subtotal: 270000, total: 270000 });
+    const page = await (await call('/' + s.code, { headers: { cookie: who.sales!.cookie } })).text();
+    expect(page).toContain('Ghi chú: Lấy hộp mới'); expect(page).toContain('Giá gốc 100.000đ, giảm 10.000đ mỗi sản phẩm');
+  });
+  it('giảm theo phần trăm, kể cả số lẻ, và cộng với chiết khấu nhóm đại lý', async () => {
+    expect((await saved(line({ discountKind: 'percent', discount: '7,5' }))).item).toMatchObject({ unit_price: 92500, unit_discount: 7500 });
+    const q = (await read(await post('/tinh-gia', { ...line({ discountKind: 'percent', discount: '10' }), loai: 'dai-ly', dealer_id: 'dn1' }))).data;
+    expect(q).toMatchObject({ subtotal: 210000, groupDiscount: 21000, total: 189000 }); // 77.777 - 7.777 = 70.000 mỗi cái
+    expect(q.lines[0]).toEqual({ id: 'vn1', unitPrice: 70000, unitDiscount: 7777 });
+  });
+  it('chặn giảm quá giá, quá 100% và nhập sai', async () => {
+    for (const x of [{ discount: '100001' }, { discountKind: 'percent', discount: '101' }, { discount: '-5' }, { discount: 'abc' }]) expect((await read(await post('', line(x)))).error!.code).toBe('bad_discount');
+    expect((await saved(line({ discountKind: 'percent', discount: '100' }))).order.total).toBe(0); // hàng tặng
+  });
+  it('lưu mã vạch ở trang sản phẩm, không cho trùng, và trang tạo đơn tìm được', async () => {
+    const save = (pid: string, vid: string, code: string) => (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri/san-pham/${pid}`, {
+      method: 'POST', redirect: 'manual', headers: { cookie: who.chu!.cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ _csrf: who.chu!.csrf, name: 'Máy cắt N2', status: 'active', warranty_months: '12', [`price_${vid}`]: '500000', [`active_${vid}`]: '1', [`barcode_${vid}`]: code }).toString(),
+    });
+    expect((await save('pn2', 'vn2', '8934567890123')).status).toBe(303);
+    expect(await (await call('/tao?loai=le', { headers: { cookie: who.sales!.cookie } })).text()).toContain('"barcode":"8934567890123"');
+    const dup = await save('pn1', 'vn1', '8934567890123');
+    expect(dup.status).toBe(409); expect(await dup.text()).toContain('đang dùng cho SKU N2');
+    expect((await save('pn1', 'vn1', 'có dấu')).status).toBe(422);
+  });
+});
+
+it('bộ đọc mã vạch dự phòng được đóng gói nguyên tệp', async () => {
+  const js = await (await (exports as { default: Fetcher }).default.fetch('https://shop.test/assets/zxing.js')).text();
+  expect(js.length).toBeGreaterThan(100_000); // sai cấu hình "rules" thì tệp chỉ còn "[object Object]"
+});
+
 describe('quyền và trang tạo đơn', () => {
   it('kho không tạo được đơn và không thấy nút', async () => {
     expect((await call('/tao', { headers: { cookie: who.kho!.cookie } })).status).toBe(403);

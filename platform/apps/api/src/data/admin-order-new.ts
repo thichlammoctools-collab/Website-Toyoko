@@ -1,13 +1,13 @@
 import { checkoutSchema, type CheckoutInput } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
 import { activeTerms, outstandingFor, type Terms } from './groups';
-import type { Buyer } from './orders';
+import type { Buyer, LineAdjust } from './orders';
 
-export interface PickVariant { id: string; sku: string; name: string; retail: number; dealer: number | null; stock: number | null; backorder: number }
+export interface PickVariant { id: string; sku: string; barcode: string | null; name: string; retail: number; dealer: number | null; stock: number | null; backorder: number }
 
 /** Sản phẩm đang bán cho ô chọn hàng. stock = null: SKU chưa theo dõi tồn kho. */
 export async function pickVariants(db: D1Database): Promise<PickVariant[]> {
-  const { results } = await db.prepare(`SELECT v.id, v.sku, CASE WHEN v.name IS NULL OR v.name = '' THEN p.name ELSE p.name || ' - ' || v.name END AS name,
+  const { results } = await db.prepare(`SELECT v.id, v.sku, v.barcode, CASE WHEN v.name IS NULL OR v.name = '' THEN p.name ELSE p.name || ' - ' || v.name END AS name,
       v.price_retail AS retail, v.price_dealer AS dealer, v.allow_backorder AS backorder,
       (SELECT SUM(on_hand - reserved) FROM inventory i WHERE i.variant_id = v.id) AS stock
     FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.is_active = 1 AND p.status = 'active' ORDER BY p.name, v.sku LIMIT 2000`).all<PickVariant>();
@@ -58,6 +58,21 @@ export function parseItems(f: Form): { variantId: string; quantity: number }[] {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new ApiError(422, 'bad_quantity', 'Số lượng mỗi sản phẩm từ 1 đến 999');
     return { variantId: String(r.id ?? ''), quantity };
   });
+}
+
+/** Giảm giá (đ hoặc %) và ghi chú của từng dòng hàng. Chấp nhận "50.000" và "7,5". */
+export function parseAdjust(f: Form): Map<string, LineAdjust> {
+  const out = new Map<string, LineAdjust>();
+  for (const r of JSON.parse(text(f.items) || '[]') as Form[]) {
+    const note = text(r.note).slice(0, 200) || undefined;
+    const raw = text(r.discount);
+    const percent = r.discountKind === 'percent';
+    const s = percent ? raw.replace(',', '.') : raw.replace(/[.,\s]/g, '');
+    if (raw && !(percent ? /^\d{1,3}(\.\d{1,2})?$/ : /^\d{1,10}$/).test(s)) throw new ApiError(422, 'bad_discount', 'Giảm giá phải là số tiền hoặc phần trăm hợp lệ');
+    if (percent && Number(s) > 100) throw new ApiError(422, 'bad_discount', 'Giảm giá không quá 100%');
+    if (raw || note) out.set(String(r.id ?? ''), { kind: percent ? 'percent' : 'amount', value: Number(s), note });
+  }
+  return out;
 }
 
 export const isPickup = (f: Form) => f.delivery === 'pickup';
