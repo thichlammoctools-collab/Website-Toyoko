@@ -324,15 +324,16 @@ admin.post('/khach-hang/:id/nhom', requireStaff('customers.write'), async (c) =>
 });
 
 // ── Đại lý: doanh số và hạng ──
-const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<DealersPage staff={c.get('staff')} rows={await dealerBoard(c.env.DB)} groups={await listGroups(c.env.DB)} flash={flash} />, status);
+const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) =>
+  c.html(<DealersPage staff={c.get('staff')} rows={await dealerBoard(c.env.DB)} groups={await listGroups(c.env.DB)} q={qOf(c)} flash={flash} form={form} editId={editId} />, status);
 admin.get('/dai-ly', requireStaff('customers.read'), (c) => dealersPage(c, flashOf(c)));
 admin.post('/dai-ly', requireStaff('customers.write'), async (c) => {
+  const f = await c.req.parseBody();
   try {
-    await createAccount(c.env.DB, c.get('staff').id, { ...(await c.req.parseBody()), type: 'dealer' });
+    await createAccount(c.env.DB, c.get('staff').id, { ...f, type: 'dealer' });
     return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã tạo đại lý')}`, 303);
   } catch (e) {
-    if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422);
+    if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
     throw e;
   }
 });
@@ -344,6 +345,11 @@ admin.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
 admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c) => {
   try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
   catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
+});
+admin.post('/dai-ly/:id/nhom', requireStaff('customers.write'), async (c) => {
+  const f = await c.req.parseBody(); const id = c.req.param('id')!;
+  try { await assignGroup(c.env.DB, c.get('staff').id, id, f); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã cập nhật nhóm của đại lý')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422, f, id); throw e; }
 });
 
 // ── Nhóm khách ──

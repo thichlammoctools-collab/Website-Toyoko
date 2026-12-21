@@ -116,7 +116,8 @@ describe('khách lẻ và đại lý', () => {
     expect(custHtml).toContain('+ Thêm khách hàng / đại lý');
     const ownerCsrf = /name="_csrf" value="([^"]+)"/.exec(custHtml)![1]!;
     const dealHtml = await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text();
-    expect(dealHtml).toContain('+ Thêm đại lý mới');
+    expect(dealHtml).toContain('data-dialog="dealer-new"');
+    expect(dealHtml).not.toMatch(/<dialog[^>]* open/);
 
     // Nhân viên chỉ có quyền xem không thấy form tạo và bị 403 khi POST
     const salesCustHtml = await (await web('/quan-tri/khach-hang', { headers: { cookie: sales } })).text();
@@ -139,7 +140,21 @@ describe('khách lẻ và đại lý', () => {
     // Trùng email trả 409 kèm thông báo lỗi
     const dupRes = await web('/quan-tri/dai-ly', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: ownerCsrf, email: 'web-daily@test.vn' }).toString() });
     expect(dupRes.status).toBe(409);
-    expect(await dupRes.text()).toContain('Email này đã tồn tại');
+    const dupHtml = await dupRes.text();
+    expect(dupHtml).toContain('Email này đã tồn tại');
+    // Lỗi thì pop up mở lại và giữ dữ liệu đã nhập
+    expect(dupHtml).toMatch(/<dialog id="dealer-new"[^>]* open/); expect(dupHtml).toContain('value="web-daily@test.vn"');
+
+    // Đổi nhóm bằng pop up ngay trên danh sách
+    const dl = (await env.DB.prepare("SELECT id FROM customer_accounts WHERE email = 'web-daily@test.vn'").first<{ id: string }>())!.id;
+    const setGroup = (cookie: string, csrf: string, f: Record<string, string>) => web(`/quan-tri/dai-ly/${dl}/nhom`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf, ...f }).toString() });
+    expect((await setGroup(sales, salesCsrf, { group_id: 'g-dl-new' })).status).toBe(403);
+    const badGroup = await setGroup(owner, ownerCsrf, { group_id: 'g-dl-new', starts_on: '2026-12-31', ends_on: '2026-01-01' });
+    expect(badGroup.status).toBe(422); expect(await badGroup.text()).toMatch(new RegExp(`<dialog id="dealer-${dl}"[^>]* open`));
+    expect((await setGroup(owner, ownerCsrf, { group_id: 'g-dl-new', starts_on: '2026-01-01' })).status).toBe(303);
+    expect(await env.DB.prepare('SELECT group_id FROM customer_accounts WHERE id = ?').bind(dl).first()).toEqual({ group_id: 'g-dl-new' });
+    const found = await (await web('/quan-tri/dai-ly?q=c%E1%BB%A5m+kh%C3%B4ng+c%C3%B3', { headers: { cookie: owner } })).text();
+    expect(found).toContain('Không tìm thấy đại lý phù hợp');
 
     // Hiện diện trong cả hai danh sách
     expect(await (await web('/quan-tri/khach-hang', { headers: { cookie: owner } })).text()).toContain('web-khach@test.vn');

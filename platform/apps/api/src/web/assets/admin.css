@@ -76,3 +76,17 @@ td .inline{margin:2px 0}
 .kpis.two{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.two strong{overflow-wrap:anywhere}.kpi.bad{border-color:#d70000;background:#fff5f5}.kpi.bad strong{color:#c40000}
 .debt-list{display:flex;flex-direction:column;gap:8px}.debt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;background:#fff;border:1px solid #e3e5ea;border-radius:10px;padding:12px 14px;text-decoration:none;color:inherit}.debt.late{border-left:4px solid #c40000}
 .debt .who-name,.debt .money{display:flex;flex-direction:column;gap:2px;min-width:0}.debt .who-name{overflow-wrap:anywhere}.debt .money{align-items:flex-end}.debt .note{grid-column:1/-1;font-size:.88rem}
+/* Cửa sổ pop up (thẻ dialog), mở bằng nút data-dialog. */
+.ad-dialog{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:0 16px 16px;border:0;border-radius:12px;background:#fff;color:inherit;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.ad-dialog::backdrop{background:rgba(0,0,0,.5)}
+.ad-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:1;background:#fff;padding:12px 0;border-bottom:1px solid #e3e5ea}.ad-dialog-head h2{margin:0}
+.ad-dialog-head .btn{min-width:44px;min-height:44px}
+.ad-dialog .stack label{max-width:none}
+.ad-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.ad-head>.btn{margin-left:auto}
+.ad-dialog-foot{display:flex;justify-content:flex-end}
+.customer-form select{display:block;width:100%;margin-top:4px}.customer-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.customer-form .two input{min-width:0}.customer-form p{margin:4px 0;font-size:.85rem}.customer-form .btn{min-height:44px;margin-top:8px}
+@media(max-width:640px){.ad-dialog input,.ad-dialog select{font-size:16px;min-height:44px}}
+/* Trang đại lý: mỗi đại lý một thẻ, nút thao tác ở dưới bên phải. */
+.dealer-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr))}.dealer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:8px 12px;background:#fff;border:1px solid #e3e5ea;border-radius:10px;padding:12px 14px}
+.dealer .who-name,.dealer .money{display:flex;flex-direction:column;gap:2px;min-width:0}.dealer .who-name{overflow-wrap:anywhere}.dealer .money{align-items:flex-end}.dealer .note,.dealer .acts{grid-column:1/-1}.dealer .note{font-size:.9rem}.dealer progress{display:block;width:100%;height:8px;margin:6px 0 4px;accent-color:#d70000}
+.dealer .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-self:end}.dealer .acts form{margin:0}.dealer .acts .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box}
