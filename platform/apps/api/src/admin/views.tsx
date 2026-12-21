@@ -34,7 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=13" />
+        <link rel="stylesheet" href="/assets/admin.css?v=14" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=6" defer></script>
       </head>
@@ -1031,16 +1031,21 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
           {rows.map((a) => {
             const editing = a.id === editId;
             const saved: Record<string, string> = { type: a.type, company_name: a.company_name ?? '', tax_code: a.tax_code ?? '', contact_name: a.contact_name ?? '', contact_phone: a.contact_phone ?? '', address: a.address ?? '', group_id: a.group_id ?? '', starts_on: a.group_starts_at ? vnDay(a.group_starts_at) : '', ends_on: a.group_ends_at ? vnDay(a.group_ends_at) : '' };
+            const dealer = a.type === 'dealer';
+            // Đại lý lấy tên công ty làm tiêu đề; người liên hệ (hoặc chủ tài khoản) nằm cạnh nút gọi.
+            const title = (dealer && a.company_name) || a.name || a.email;
+            const person = dealer ? a.contact_name || (title !== a.name ? a.name : null) : null;
+            const phone = dealer ? a.contact_phone : null;
             return (
-              <tr>
-                <td class="c-who"><strong>{a.name || a.email}</strong>{a.name && <><br /><span class="muted">{a.email}</span></>}</td>
-                <td class="c-type"><span class={`st ${a.type === 'dealer' ? 'st-confirmed' : ''}`}>{a.type === 'dealer' ? 'Đại lý' : 'Khách lẻ'}</span></td>
-                <td class="c-info">{a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
+              <tr class={dealer ? 'dealer' : ''}>
+                <td class="c-who"><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</td>
+                <td class="c-type"><span class={`st ${dealer ? 'st-confirmed' : ''}`}>{dealer ? 'Đại lý' : 'Khách lẻ'}</span></td>
+                <td class="c-info c-company">{a.company_name !== title && a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
                 <td class="c-info c-contact">
-                  {a.type === 'dealer' && (a.contact_name || a.contact_phone) && <p>{a.contact_name}{a.contact_name && a.contact_phone && ' · '}{a.contact_phone && <a href={`tel:${a.contact_phone}`}>{a.contact_phone}</a>}</p>}
-                  {a.address && <p class="muted">{a.address}</p>}
+                  {(person || phone) && <p class="c-person">{person && <span>{person}</span>}{phone && <a class="c-call" href={`tel:${phone}`} aria-label={`Gọi ${person || title}: ${phone}`}>📞 {phone}</a>}</p>}
+                  {a.address && <p class="muted c-addr">{a.address}</p>}
                 </td>
-                <td class="c-info">{a.group_name && <><span class="m-only">Nhóm </span>{a.group_name}{a.group_ends_at && <div class="muted">đến {fmtDay(a.group_ends_at)}</div>}</>}</td>
+                <td class="c-info c-group">{a.group_name && <span class="c-chip">{a.group_name}{a.group_ends_at && <span class="muted"> · đến {fmtDay(a.group_ends_at)}</span>}</span>}</td>
                 <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
                 <td class="c-date"><span class="m-only">Tham gia </span>{fmtDay(a.created_at)}</td>
                 {canEdit && (

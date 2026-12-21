@@ -92,3 +92,19 @@ td .inline{margin:2px 0}
 .customer-cards .c-orders{grid-column:1;text-align:left}.customer-cards .c-date{color:#777}.customer-cards .c-date::before{content:"· "}.customer-cards .c-act{grid-column:3;text-align:right}.customer-cards .c-act>.btn{min-height:44px;min-width:64px}}
 .customer-filter{margin-bottom:12px}.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.filters select{min-width:0;text-overflow:ellipsis}.filters select.on{border-color:#c40000;background:#fff5f5;color:#c40000}
 @media(max-width:640px){.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.filters select{width:100%;min-height:44px}.filters a{grid-column:1/-1;justify-self:end;padding:6px 0}}
+/* Thẻ khách, nhất là đại lý: tiêu đề, nhóm, liên hệ, địa chỉ, rồi chân thẻ tách bằng đường kẻ. */
+.c-mail{display:block;overflow-wrap:anywhere}.c-person{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}.c-call{white-space:nowrap}
+@media(max-width:640px){
+.customer-cards .c-who strong{font-size:1.05rem;line-height:1.35;display:block}
+.customer-cards .c-mail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem}
+.customer-cards .c-who,.customer-cards .c-type{order:1}.customer-cards .c-group{order:2}.customer-cards .c-contact{order:3}.customer-cards .c-company{order:4;font-size:.85rem}
+.customer-cards .c-orders,.customer-cards .c-date,.customer-cards .c-act{order:5;border-top:1px solid #eef0f3;margin-top:6px;padding-top:8px;align-self:stretch;display:flex;align-items:center;gap:4px;font-size:.85rem}
+.customer-cards tr{column-gap:0}.customer-cards .c-who,.customer-cards .c-date{padding-right:8px}.customer-cards .c-date{padding-left:4px}
+.customer-cards .c-act{justify-content:flex-end}
+.customer-cards .c-chip{display:inline-block;background:#eef4ff;border-radius:6px;padding:3px 8px;font-size:.85rem}.customer-cards .c-group .m-only{display:none}
+.customer-cards .c-person{justify-content:space-between;flex-wrap:nowrap}.customer-cards .c-person span{min-width:0;font-weight:500}
+.customer-cards .c-call{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #cfd2d9;border-radius:8px;text-decoration:none}
+.customer-cards .c-person span+.c-call{margin-left:auto}.customer-cards .c-person{margin-bottom:6px}
+.customer-cards .c-addr{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.88rem}
+.customer-cards .c-company div{display:block}.customer-cards .c-company div::before{content:none}
+}
