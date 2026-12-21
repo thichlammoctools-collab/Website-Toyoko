@@ -3,6 +3,8 @@ import appCss from './assets/app.css';
 import adminCss from './assets/admin.css';
 import appJs from './assets/app.client.js';
 import adminJs from './assets/admin.client.js';
+import orderNewCss from './assets/order-new.css';
+import orderNewJs from './assets/order-new.client.js';
 import pwaJs from './assets/pwa.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
@@ -15,6 +17,8 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'admin.css': { body: adminCss, type: 'text/css; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
+  'order-new.css': { body: orderNewCss, type: 'text/css; charset=utf-8' },
+  'order-new.js': { body: orderNewJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },

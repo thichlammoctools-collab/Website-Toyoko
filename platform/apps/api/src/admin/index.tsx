@@ -15,6 +15,7 @@ import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtP
 import { completeRefund } from '../data/payments';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
+import { orderNew } from './order-new';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
@@ -89,6 +90,9 @@ admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
   const r = await listOrders(c.env.DB, { status, q, type, page });
   return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} />);
 });
+
+// Phải đứng trước /don-hang/:code để "tao" không bị hiểu là mã đơn
+admin.route('/don-hang/tao', orderNew);
 
 const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
   {

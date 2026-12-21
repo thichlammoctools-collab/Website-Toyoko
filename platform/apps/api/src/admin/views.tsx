@@ -156,6 +156,12 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
     <AdminLayout title="Đơn hàng" staff={p.staff} nav="orders">
       {p.pendingRefunds > 0 && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
       <h1>Đơn hàng <small>({p.total})</small></h1>
+      {can(p.staff, 'orders.write') && (
+        <div class="actions">
+          <a class="btn primary" href="/quan-tri/don-hang/tao?loai=le">+ Đơn lẻ</a>
+          {can(p.staff, 'customers.read') && <a class="btn primary" href="/quan-tri/don-hang/tao?loai=dai-ly">+ Đơn đại lý</a>}
+        </div>
+      )}
       <form class="ad-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
         <select name="type"><option value="">Tất cả khách</option><option value="retail" selected={p.type === 'retail'}>Khách lẻ</option><option value="dealer" selected={p.type === 'dealer'}>Đại lý</option></select>
