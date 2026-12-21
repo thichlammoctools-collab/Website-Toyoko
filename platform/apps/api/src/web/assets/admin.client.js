@@ -41,3 +41,17 @@
     if (form.hasAttribute && form.hasAttribute('data-confirm') && !window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
   });
 })();
+
+// Menu tài khoản ở đáy: bấm ra ngoài hoặc phím Esc thì đóng. Phần trên cuộn sẵn tới mục đang mở.
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    var acct = document.querySelector('.ad-acct'), nav = document.querySelector('.ad-side>nav');
+    if (!acct || !nav) return;
+    document.addEventListener('click', function (e) { if (acct.open && !acct.contains(e.target)) acct.open = false; });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && acct.open) { acct.open = false; acct.querySelector('summary').focus(); }
+    });
+    var on = nav.querySelector('a.on');
+    if (on && on.offsetTop + on.offsetHeight > nav.offsetTop + nav.clientHeight) nav.scrollTop = on.offsetTop - nav.offsetTop - nav.clientHeight / 2;
+  });
+})();

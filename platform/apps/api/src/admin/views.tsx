@@ -33,9 +33,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=10" />
+        <link rel="stylesheet" href="/assets/admin.css?v=13" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/admin.js?v=3" defer></script>
+        <script src="/assets/admin.js?v=6" defer></script>
       </head>
       <body>
         {staff ? (
@@ -49,22 +49,14 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
             <aside class="ad-side">
               <div class="ad-brand">Quản trị Toyoko</div>
               <nav aria-label="Menu quản trị">
-                {navGroups(staff).map((g) => {
-                  const links = g.items.map((i) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''}><span class="ic" aria-hidden="true">{i.icon}</span>{i.label}</a>);
-                  return g.fold ? (
-                    <details class="ad-group ad-fold" open={g.items.some((i) => i.key === nav)}>
-                      <summary class="ad-gt">{g.title}</summary>
-                      {links}
-                    </details>
-                  ) : (
-                    <div class="ad-group">
-                      {g.title && <div class="ad-gt">{g.title}</div>}
-                      {links}
-                    </div>
-                  );
-                })}
+                {navGroups(staff).filter((g) => !g.settings).map((g) => (
+                  <div class="ad-group">
+                    {g.title && <div class="ad-gt">{g.title}</div>}
+                    {g.items.map((i) => <NavLink i={i} nav={nav} />)}
+                  </div>
+                ))}
               </nav>
-              <form method="post" action="/quan-tri/dang-xuat" class="ad-user"><input type="hidden" name="_csrf" value={staff.csrf} /><span class="who">{staff.name}<small>{staff.role}</small></span><button class="btn sm">Đăng xuất</button></form>
+              <AccountMenu staff={staff} nav={nav} />
             </aside>
             <div class="ad-content"><main class="ad-main">{children}</main></div>
           </div>
@@ -79,7 +71,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
 type NavKey = 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
-interface NavGroup { title: string; items: NavItem[]; fold?: boolean }
+interface NavGroup { title: string; items: NavItem[]; settings?: boolean }
 function navGroups(staff: Staff): NavGroup[] {
   const owner = can(staff, '*');
   const groups: NavGroup[] = [
@@ -106,8 +98,8 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'report', path: 'bao-cao', label: 'Báo cáo', icon: '📊', show: can(staff, 'reports.read') },
       { key: 'export', path: 'xuat-misa', label: 'Xuất MISA', icon: '📤', show: can(staff, 'exports.write') },
     ] },
-    // Ít dùng: gom vào một nhóm thu gọn ở cuối.
-    { title: 'Cài đặt', fold: true, items: [
+    // Ít dùng: nằm trong menu tài khoản ở đáy, không lẫn với việc hằng ngày.
+    { title: 'Cài đặt', settings: true, items: [
       { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: '🗂️', show: can(staff, 'products.write') },
       { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: '👥', show: can(staff, 'customers.read') },
       { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: '🔔', show: owner },
@@ -118,6 +110,25 @@ function navGroups(staff: Staff): NavGroup[] {
   ];
   return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
 }
+
+const NavLink = ({ i, nav }: { i: NavItem; nav?: NavKey }) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''} aria-current={nav === i.key ? 'page' : undefined}><span class="ic" aria-hidden="true">{i.icon}</span>{i.label}</a>;
+
+/** Phần dưới của menu: luôn nằm ở đáy, bấm vào tên thì mở bảng cài đặt và đăng xuất. */
+const AccountMenu = ({ staff, nav }: { staff: Staff; nav?: NavKey }) => {
+  const g = navGroups(staff).find((x) => x.settings);
+  return (
+    <details class="ad-acct">
+      <summary class={g?.items.some((i) => i.key === nav) ? 'on' : ''}>
+        <span class="ad-ava" aria-hidden="true">{[...staff.name.trim()][0]?.toUpperCase() ?? '?'}</span>
+        <span class="who">{staff.name}<small>{staff.role}</small></span>
+      </summary>
+      <div class="ad-pop">
+        {g && <nav aria-label="Cài đặt"><div class="ad-gt">{g.title}</div>{g.items.map((i) => <NavLink i={i} nav={nav} />)}</nav>}
+        <form method="post" action="/quan-tri/dang-xuat"><input type="hidden" name="_csrf" value={staff.csrf} /><button><span class="ic" aria-hidden="true">🚪</span>Đăng xuất</button></form>
+      </div>
+    </details>
+  );
+};
 
 export const MessagePage = ({ staff, title, message }: { staff?: Staff; title: string; message: string }) => (
   <AdminLayout title={title} staff={staff}>
