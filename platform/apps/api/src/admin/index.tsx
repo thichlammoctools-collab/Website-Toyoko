@@ -16,6 +16,7 @@ import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtP
 import { completeRefund } from '../data/payments';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
+import { ReportPage } from './report-views';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
@@ -25,7 +26,7 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
