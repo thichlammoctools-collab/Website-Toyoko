@@ -220,7 +220,7 @@ describe('quản trị: SEO sản phẩm', () => {
   it('sửa SEO: slug tự tạo redirect 301, chặn slug trùng/sai, lưu meta và alt ảnh', async () => {
     await env.DB.prepare("INSERT OR IGNORE INTO products (id, slug, name, category_id, created_at, updated_at) VALUES ('pc2','khoan-c2','Máy khoan C2','cc',?,?)").bind(now, now).run();
     const editHtml = await (await call('/quan-tri/san-pham/pc1', { headers: { cookie: ownerCk } })).text();
-    expect(editHtml).toContain('Tối ưu SEO');
+    expect(editHtml).toContain('Hiển thị trên Google');
     expect(editHtml).toContain('name="slug"');
     expect(editHtml).toContain('name="meta_title"');
     expect(editHtml).toContain('name="meta_description"');
