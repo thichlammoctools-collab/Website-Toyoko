@@ -27,7 +27,17 @@ export async function listWarranties(db: D1Database, f: { q?: string; page: numb
   return { rows: results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
-const MONTH = 30.4375 * 86_400_000;
+const VN_OFFSET = 7 * 3_600_000;
+/** Cộng tháng lịch theo giờ Việt Nam: kích hoạt ngày nào, hết hạn đúng ngày đó sau số tháng bảo hành, cùng giờ.
+ *  Tính theo tháng trung bình 30,4375 ngày làm giờ hết hạn trôi dần (12 tháng lệch 6 giờ). */
+export function addMonthsVn(now: number, months: number): number {
+  const d = new Date(now + VN_OFFSET);
+  const day = d.getUTCDate();
+  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.getTime() - VN_OFFSET;
+}
 export async function activateWarranty(db: D1Database, actor: string, f: Record<string, unknown>, now = Date.now()) {
   const serial = String(f.serial ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9._\/-]{4,40}$/.test(serial)) throw new ApiError(422, 'bad_serial', 'Số serial gồm 4 đến 40 ký tự chữ, số');
@@ -41,7 +51,7 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
   const source = ['store', 'dealer', 'online'].includes(String(f.source)) ? String(f.source) : 'store';
   const id = crypto.randomUUID();
   const code = 'BH' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-  const expires = now + Math.round(v.warranty_months * MONTH);
+  const expires = addMonthsVn(now, v.warranty_months);
   try {
     await db.batch([
       db.prepare("INSERT INTO serials (serial, variant_id, status, sold_at) VALUES (?, ?, 'sold', ?) ON CONFLICT(serial) DO UPDATE SET status = 'sold', sold_at = excluded.sold_at"

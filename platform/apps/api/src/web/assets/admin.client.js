@@ -32,3 +32,11 @@
     });
   });
 })();
+
+// Xác nhận trước khi xoá: form có data-confirm thì hỏi lại, bấm Huỷ là dừng.
+(function () {
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (form.hasAttribute && form.hasAttribute('data-confirm') && !window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
+  });
+})();

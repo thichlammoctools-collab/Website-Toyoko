@@ -39,6 +39,7 @@ export async function createStaff(db: D1Database, actor: string, p: { email: str
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(422, 'bad_email', 'Email không hợp lệ');
   if (name.length < 2 || name.length > 100) throw new ApiError(422, 'bad_name', 'Nhập họ tên nhân viên');
   checkPassword(p.password);
+  if (!p.roleId) throw new ApiError(422, 'bad_role', 'Hãy chọn vai trò cho nhân viên');
   if (!(await db.prepare('SELECT 1 AS x FROM roles WHERE id = ?').bind(p.roleId).first())) throw new ApiError(422, 'bad_role', 'Vai trò không tồn tại');
   const id = crypto.randomUUID();
   try {

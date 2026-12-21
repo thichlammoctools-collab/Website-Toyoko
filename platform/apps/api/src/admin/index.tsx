@@ -19,7 +19,7 @@ import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPa
 import { addProductImage, addVariant, createCategory, createCoupon, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listCoupons, listProducts, listStock, makeFirstImage, receiveStock, setCouponActive, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
-import { emailEnabled, telegramEnabled } from '../lib/notify';
+import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
 import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, CouponsPage, LoginPage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
@@ -207,8 +207,16 @@ admin.post('/san-pham/moi', requireStaff('products.write'), async (c) => {
     throw e;
   }
 });
-const productPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} categories={await listCategoriesAdmin(c.env.DB)} flash={flash} />, status);
+const productPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  // Trang quản trị chạy trên tên miền riêng (admin.*) nên link xem sản phẩm phải trỏ về tên miền bán hàng.
+  const u = new URL(c.req.url);
+  const siteOrigin = u.hostname.startsWith('admin.')
+    ? `${u.protocol}//${u.hostname.slice('admin.'.length)}${u.port ? ':' + u.port : ''}`
+    : c.env.ADMIN_HOST && u.hostname === c.env.ADMIN_HOST && c.env.APP_ENV === 'production'
+      ? 'https://quangphugroup.com'
+      : u.origin;
+  return c.html(<ProductEditPage staff={c.get('staff')} p={await getProductForEdit(c.env.DB, c.req.param('id')!)} categories={await listCategoriesAdmin(c.env.DB)} flash={flash} siteOrigin={siteOrigin} />, status);
+};
 admin.get('/san-pham/:id', requireStaff('products.read'), (c) => productPage(c, flashOf(c)));
 admin.post('/san-pham/:id', requireStaff('products.write'), async (c) => {
   try { await updateProduct(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody()); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent('Đã lưu sản phẩm')}`, 303); }
@@ -350,7 +358,7 @@ admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
 });
 
 const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
-  c.html(<NotifyPage staff={c.get('staff')} emails={await getNotifyEmails(c.env.DB)} rows={await recentNotifications(c.env.DB)} channels={{ email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }} flash={flash} />, status);
+  c.html(<NotifyPage staff={c.get('staff')} emails={await getNotifyEmails(c.env.DB)} rows={await recentNotifications(c.env.DB)} channels={{ email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }} flash={flash} envRecipient={adminEmails(c.env).length > 0} />, status);
 admin.get('/thong-bao', requireStaff(OWNER), (c) => notifyPage(c, flashOf(c)));
 admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
   try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
