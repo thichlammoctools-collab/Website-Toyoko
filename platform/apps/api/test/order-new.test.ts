@@ -174,6 +174,22 @@ it('bộ đọc mã vạch dự phòng được đóng gói nguyên tệp', asyn
   expect(js.length).toBeGreaterThan(100_000); // sai cấu hình "rules" thì tệp chỉ còn "[object Object]"
 });
 
+describe('trang đơn lẻ và trang đơn đại lý tách riêng', () => {
+  it('mỗi trang chỉ có đơn, số đếm và nút tạo của loại mình; chi tiết quay về đúng trang', async () => {
+    const web = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri${path}`, { headers: { cookie: who.sales!.cookie } })).text();
+    const r = (await read(await post('', base()))).data.code; const d = (await read(await post('', dealer()))).data.code;
+    const le = await web('/don-le'); const dl = await web('/don-dai-ly');
+    expect(le).toContain(r); expect(le).not.toContain(d); expect(le).toContain('+ Tạo đơn lẻ'); expect(le).not.toContain('+ Tạo đơn đại lý');
+    expect(dl).toContain(d); expect(dl).not.toContain(r); expect(dl).toContain('+ Tạo đơn đại lý'); expect(dl).toContain('Cty N');
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE customer_type = 'dealer'").first<{ n: number }>())!.n;
+    expect(dl).toContain(`Tất cả (${n})`);
+    expect(await web('/don-dai-ly?q=Cty N')).toContain(d); expect(await web('/don-le?q=Cty N')).not.toContain(d);
+    const all = await web('/don-hang'); expect(all).toContain(r); expect(all).toContain(d);
+    expect(await web('/don-hang/' + d)).toContain('<a href="/quan-tri/don-dai-ly">← Đơn đại lý</a>');
+    expect(await web('/don-hang/' + r)).toContain('<a href="/quan-tri/don-le">← Đơn lẻ</a>');
+  });
+});
+
 describe('quyền và trang tạo đơn', () => {
   it('kho không tạo được đơn và không thấy nút', async () => {
     expect((await call('/tao', { headers: { cookie: who.kho!.cookie } })).status).toBe(403);
@@ -184,7 +200,7 @@ describe('quyền và trang tạo đơn', () => {
   });
   it('không có quyền xem khách thì chỉ tạo đơn lẻ', async () => {
     const list = await (await call('', { headers: { cookie: who.only!.cookie } })).text();
-    expect(list).toContain('+ Đơn lẻ'); expect(list).not.toContain('+ Đơn đại lý');
+    expect(list).toContain('+ Tạo đơn lẻ'); expect(list).not.toContain('+ Tạo đơn đại lý');
     expect((await post('', dealer(), 'only')).status).toBe(403);
     expect((await call('/tao/dai-ly/dn1', { headers: { cookie: who.only!.cookie } })).status).toBe(403);
   });

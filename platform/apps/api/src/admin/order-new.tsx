@@ -3,7 +3,7 @@ import { PROVINCES } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { can, requireStaff, type Staff } from './auth';
-import { AdminLayout } from './views';
+import { AdminLayout, ORDER_LIST } from './views';
 import { createOrder, getShopSettings, quoteCart } from '../data/orders';
 import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 
@@ -13,18 +13,13 @@ const CREATE = 'orders.write';
 const embed = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
 function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: Staff; dealer: boolean; variants: PickVariant[]; dealers: { id: string; label: string; email: string }[]; hasBank: boolean }) {
+  const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
   return (
-    <AdminLayout title={dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'} staff={staff} nav="orders">
+    <AdminLayout title={dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'} staff={staff} nav={list.nav}>
       <link rel="stylesheet" href="/assets/order-new.css?v=1" />
       <link rel="stylesheet" href="/assets/scan.css?v=1" />
-      <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
+      <p><a href={list.path}>← {list.title}</a></p>
       <h1>{dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'}</h1>
-      {can(staff, 'customers.read') && (
-        <div class="tabs">
-          <a href="/quan-tri/don-hang/tao?loai=le" class={dealer ? '' : 'on'}>Đơn lẻ</a>
-          <a href="/quan-tri/don-hang/tao?loai=dai-ly" class={dealer ? 'on' : ''}>Đơn đại lý</a>
-        </div>
-      )}
       {dealer && dealers.length === 0 ? (
         <p class="alert">Chưa có đại lý nào. <a href="/quan-tri/dai-ly">Thêm đại lý</a> trước khi tạo đơn.</p>
       ) : (

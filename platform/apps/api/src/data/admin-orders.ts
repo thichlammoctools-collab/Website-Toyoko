@@ -3,21 +3,22 @@ import { ApiError, notFound } from '../lib/errors';
 import { ensureRefundRequest } from './payments';
 import { transitionOrder } from './orders';
 
-export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; on_credit: number; created_at: number }
+export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; on_credit: number; created_at: number; company_name: string | null }
 const PAGE = 25;
 
-export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: string; page: number }) {
+export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: 'retail' | 'dealer'; page: number }) {
   const where: string[] = []; const args: unknown[] = [];
   // Nhận nhiều trạng thái cách nhau bằng dấu phẩy (ô "Cần đóng gói" ở Tổng quan gồm confirmed và packing).
   const statuses = (f.status ?? '').split(',').filter(Boolean).slice(0, 20);
   if (statuses.length) { where.push(`status IN (${statuses.map(() => '?').join(',')})`); args.push(...statuses); }
-  if (f.type === 'retail' || f.type === 'dealer') { where.push('customer_type = ?'); args.push(f.type); }
-  if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ?)'); args.push(like, like, like); }
+  if (f.type) { where.push('customer_type = ?'); args.push(f.type); }
+  if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ? OR customer_email IN (SELECT email FROM customer_accounts WHERE company_name LIKE ?))'); args.push(like, like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total, counts, refunds] = await Promise.all([
-    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at FROM orders ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
+    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at,
+      CASE WHEN customer_type = 'dealer' THEN (SELECT company_name FROM customer_accounts a WHERE a.email = orders.customer_email) END AS company_name FROM orders ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
     db.prepare(`SELECT COUNT(*) AS n FROM orders ${w}`).bind(...args).first<{ n: number }>(),
-    db.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all<{ status: string; n: number }>(),
+    db.prepare(`SELECT status, COUNT(*) AS n FROM orders ${f.type ? 'WHERE customer_type = ?' : ''} GROUP BY status`).bind(...(f.type ? [f.type] : [])).all<{ status: string; n: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").first<{ n: number }>(),
   ]);
   return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)), counts: Object.fromEntries(counts.results.map((c) => [c.status, c.n])) as Record<string, number>, pendingRefunds: refunds?.n ?? 0 };

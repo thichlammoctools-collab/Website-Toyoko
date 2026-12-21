@@ -39,7 +39,8 @@ export const staffApi = new Hono<AppEnv>()
 
   .get('/staff/orders', async (c) => {
     await need(c, 'orders.read');
-    const r = await listOrders(c.env.DB, { status: c.req.query('status') || undefined, q: q(c), type: c.req.query('type') || undefined, page: page(c) });
+    const type = c.req.query('type');
+    const r = await listOrders(c.env.DB, { status: c.req.query('status') || undefined, q: q(c), type: type === 'dealer' || type === 'retail' ? type : undefined, page: page(c) });
     return c.json({ data: r.rows, meta: { total: r.total, pages: r.pages, counts: r.counts, pendingRefunds: r.pendingRefunds } });
   })
   .get('/staff/orders/:code', async (c) => {

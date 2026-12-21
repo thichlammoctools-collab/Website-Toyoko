@@ -86,14 +86,17 @@ admin.get('/tong-quan', requireStaff(), async (c) => {
 admin.get('/ban-le', requireStaff('reports.read'), async (c) => c.html(<RetailPage staff={c.get('staff')} r={await buildRetail(c.env.DB, Number(c.req.query('ngay')) || 30)} />));
 
 // ── Đơn hàng ──
-admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
+const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   const status = c.req.query('status') || undefined;
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
-  const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
   const r = await listOrders(c.env.DB, { status, q, type, page });
   return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} />);
-});
+};
+admin.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
+admin.get('/don-dai-ly', requireStaff('orders.read'), (c) => ordersList(c, 'dealer'));
+/** Gộp cả hai loại: các ô "Việc cần xử lý" ở Tổng quan mở trang này vì số đếm gồm cả đơn lẻ lẫn đơn đại lý. */
+admin.get('/don-hang', requireStaff('orders.read'), (c) => ordersList(c));
 
 // Phải đứng trước /don-hang/:code để "tao" không bị hiểu là mã đơn
 admin.route('/don-hang/tao', orderNew);

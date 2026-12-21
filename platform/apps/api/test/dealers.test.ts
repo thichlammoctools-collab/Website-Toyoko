@@ -81,7 +81,7 @@ describe('khách lẻ và đại lý', () => {
     const csrf = /name="_csrf" value="([^"]+)"/.exec(await (await web('/quan-tri/don-hang', { headers: { cookie: sales } })).text())![1]!;
     const res = await web('/quan-tri/khach-hang/ad2', { method: 'POST', headers: { cookie: sales, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf, type: 'dealer' }).toString() });
     expect(res.status).toBe(403);
-    const orders = await (await web('/quan-tri/don-hang?type=dealer', { headers: { cookie: owner } })).text();
+    const orders = await (await web('/quan-tri/don-dai-ly', { headers: { cookie: owner } })).text();
     expect(orders).toContain('Đại lý');
   });
   it('tạo khách hàng và đại lý mới: kiểm tra dữ liệu, trùng email, phân quyền và ghi nhật ký', async () => {

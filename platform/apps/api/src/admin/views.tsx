@@ -77,7 +77,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
   );
 }
 
-type NavKey = 'home' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
+type NavKey = 'home' | 'retail' | 'orders-retail' | 'orders-dealer' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 interface NavGroup { title: string; items: NavItem[]; fold?: boolean }
@@ -88,7 +88,8 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: '🏠', show: true },
     ] },
     { title: 'Bán hàng', items: [
-      { key: 'orders', path: 'don-hang', label: 'Đơn hàng', icon: '🧾', show: can(staff, 'orders.read') },
+      { key: 'orders-retail', path: 'don-le', label: 'Đơn lẻ', icon: '🧾', show: can(staff, 'orders.read') },
+      { key: 'orders-dealer', path: 'don-dai-ly', label: 'Đơn đại lý', icon: '📋', show: can(staff, 'orders.read') },
       { key: 'refunds', path: 'hoan-tien', label: 'Hoàn tiền', icon: '↩️', show: can(staff, REFUND_VIEW) },
       { key: 'coupons', path: 'ma-giam-gia', label: 'Khuyến mãi', icon: '🏷️', show: can(staff, 'coupons.write') },
     ] },
@@ -159,29 +160,36 @@ export const SetupPage = ({ error }: { error?: string }) => (
   </AdminLayout>
 );
 
-export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: string }) {
+/** Danh sách, mục menu và tên gọi của từng loại đơn. */
+export const ORDER_LIST = {
+  retail: { nav: 'orders-retail', path: '/quan-tri/don-le', title: 'Đơn lẻ', create: '/quan-tri/don-hang/tao?loai=le' },
+  dealer: { nav: 'orders-dealer', path: '/quan-tri/don-dai-ly', title: 'Đơn đại lý', create: '/quan-tri/don-hang/tao?loai=dai-ly' },
+} as const;
+
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer' }) {
+  const list = p.type && ORDER_LIST[p.type];
+  const canCreate = (t: 'retail' | 'dealer') => can(p.staff, 'orders.write') && (t === 'retail' || can(p.staff, 'customers.read')) && (!p.type || p.type === t);
   const href = (o: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
-    for (const [k, v] of Object.entries({ status: p.status, q: p.q, type: p.type, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
+    for (const [k, v] of Object.entries({ status: p.status, q: p.q, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
     const s = u.toString();
-    return '/quan-tri/don-hang' + (s ? '?' + s : '');
+    return (list ? list.path : '/quan-tri/don-hang') + (s ? '?' + s : '');
   };
   const picked = (p.status ?? '').split(',');
   const allCount = Object.values(p.counts).reduce((a, b) => a + b, 0);
   return (
-    <AdminLayout title="Đơn hàng" staff={p.staff} nav="orders">
+    <AdminLayout title={list ? list.title : 'Tất cả đơn hàng'} staff={p.staff} nav={list?.nav}>
       {p.pendingRefunds > 0 && can(p.staff, REFUND_VIEW) && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
-      <h1>Đơn hàng <small>({p.total})</small></h1>
-      {can(p.staff, 'orders.write') && (
+      <h1>{list ? list.title : 'Tất cả đơn hàng'} <small>({p.total})</small></h1>
+      {(canCreate('retail') || canCreate('dealer')) && (
         <div class="actions">
-          <a class="btn primary" href="/quan-tri/don-hang/tao?loai=le">+ Đơn lẻ</a>
-          {can(p.staff, 'customers.read') && <a class="btn primary" href="/quan-tri/don-hang/tao?loai=dai-ly">+ Đơn đại lý</a>}
+          {canCreate('retail') && <a class="btn primary" href={ORDER_LIST.retail.create}>+ Tạo đơn lẻ</a>}
+          {canCreate('dealer') && <a class="btn primary" href={ORDER_LIST.dealer.create}>+ Tạo đơn đại lý</a>}
         </div>
       )}
       <form class="ad-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
-        <select name="type"><option value="">Tất cả khách</option><option value="retail" selected={p.type === 'retail'}>Khách lẻ</option><option value="dealer" selected={p.type === 'dealer'}>Đại lý</option></select>
-        <input name="q" value={p.q ?? ''} placeholder="Tìm mã đơn, số điện thoại, tên khách" />
+        <input name="q" value={p.q ?? ''} placeholder={p.type === 'dealer' ? 'Mã đơn, số điện thoại, tên đại lý' : 'Mã đơn, số điện thoại, tên khách'} aria-label="Tìm đơn" />
         <button class="btn">Tìm</button>
       </form>
       <div class="tabs">
@@ -197,7 +205,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
               <tr>
                 <td><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
                 <td>{fmtTime(o.created_at)}</td>
-                <td>{o.customer_name} {o.customer_type === 'dealer' && <span class="st st-confirmed">Đại lý</span>}<br /><span class="muted">{o.customer_phone}</span></td>
+                <td>{o.company_name || o.customer_name} {!p.type && o.customer_type === 'dealer' && <span class="st st-confirmed">Đại lý</span>}<br /><span class="muted">{o.company_name ? `${o.customer_name} · ` : ''}{o.customer_phone}</span></td>
                 <td>{o.on_credit ? 'Công nợ' : PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><span class="muted">{PAYST_LABEL[o.payment_status]}</span></td>
                 <td class="num">{formatVnd(o.total)}</td>
                 <td><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status]}</span></td>
@@ -224,14 +232,15 @@ const CARRIER: Record<string, string> = { store: 'Tự giao / thủ công', ghn:
 
 export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; flash?: { ok?: string; err?: string } }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
+  const list = ORDER_LIST[o.customer_type === 'dealer' ? 'dealer' : 'retail'];
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const act = (name: string) => `/quan-tri/don-hang/${o.code}/${name}`;
   const w = can(staff, 'orders.write');
   const sw = can(staff, 'shipments.write');
   const money = can(staff, REFUND_VIEW);
   return (
-    <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav="orders">
-      <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
+    <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav={list.nav}>
+      <p><a href={list.path}>← {list.title}</a></p>
       {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
       {flash?.err && <p class="err" role="alert">{flash.err}</p>}
       <h1>Đơn {o.code} <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></h1>
