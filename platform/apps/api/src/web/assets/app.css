@@ -200,7 +200,7 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
 .checkout legend,.checkout h2{font-weight:700;padding:0 6px;font-size:1.05rem}
 .checkout legend{margin-left:-6px;line-height:1.4}
 .checkout label,.track-form label{display:block;margin:10px 0;font-size:.92rem;color:var(--muted)}
-.checkout input:not([type=radio]),.checkout select,.checkout textarea,.track-form input{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--text,#111);background:#fff;min-width:0}
+.checkout input:not([type=radio]),.checkout select,.checkout textarea,.track-form input,.track-form textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--text,#111);background:#fff;min-width:0}
 .checkout label.radio{display:flex;gap:8px;align-items:center;color:inherit}
 .checkout .cart-summary .row{display:flex;justify-content:space-between;gap:8px;margin:8px 0;font-size:1rem}
 .checkout .cart-summary .row.total{font-size:1.15rem;border-top:1px solid var(--line);padding-top:10px}

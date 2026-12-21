@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { can, login, revokeStaffToken, staffFromToken, type Staff } from '../admin/auth';
+import { REFUND_VIEW } from '../admin/permissions';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listStock, receiveStock, setStock } from '../data/admin-catalog';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
@@ -13,7 +14,7 @@ import { clientIp } from '../lib/ratelimit';
 
 /** API cho app nhân viên: đăng nhập bằng Bearer token (cùng bảng phiên với trang quản trị), không dùng cookie nên không cần CSRF. */
 const bearer = (c: Context<AppEnv>) => /^Bearer ([A-Za-z0-9_-]{20,80})$/.exec(c.req.header('authorization') ?? '')?.[1];
-async function need(c: Context<AppEnv>, perm?: string): Promise<Staff> {
+async function need(c: Context<AppEnv>, perm?: string | string[]): Promise<Staff> {
   const s = await staffFromToken(c.env.DB, bearer(c));
   if (!s) throw new ApiError(401, 'unauthorized', 'Vui lòng đăng nhập');
   if (perm && !can(s, perm)) throw new ApiError(403, 'forbidden', 'Bạn không có quyền thực hiện thao tác này');
@@ -42,9 +43,10 @@ export const staffApi = new Hono<AppEnv>()
     return c.json({ data: r.rows, meta: { total: r.total, pages: r.pages, counts: r.counts, pendingRefunds: r.pendingRefunds } });
   })
   .get('/staff/orders/:code', async (c) => {
-    await need(c, 'orders.read');
+    const s = await need(c, 'orders.read');
     const d = await getOrderDetail(c.env.DB, c.req.param('code'));
-    return c.json({ data: { ...d, shipments: await getShipments(c.env.DB, d.order.id) } });
+    const money = can(s, REFUND_VIEW);
+    return c.json({ data: { ...d, payments: money ? d.payments : [], refundRequests: money ? d.refundRequests : [], shipments: await getShipments(c.env.DB, d.order.id) } });
   })
   .post('/staff/orders/:code/:action', async (c) => {
     const code = c.req.param('code'); const action = c.req.param('action');
@@ -76,7 +78,7 @@ export const staffApi = new Hono<AppEnv>()
   })
 
   .get('/staff/refunds', async (c) => {
-    await need(c, 'orders.read');
+    await need(c, REFUND_VIEW);
     return c.json({ data: { pending: await listRefundRequests(c.env.DB, 'pending'), done: await listRefundRequests(c.env.DB, 'done') } });
   })
   .post('/staff/refunds/:id/done', async (c) => {

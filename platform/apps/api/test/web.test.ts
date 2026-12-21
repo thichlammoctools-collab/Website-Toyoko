@@ -125,6 +125,15 @@ describe('trang web khách', () => {
     expect((await get('/')).headers.get('x-robots-tag')).toBe('noindex');
   });
 
+  it('trang đại lý và liên hệ hiện thông tin thật, không lộ giá đại lý', async () => {
+    const dealer = await (await get('/dai-ly')).text();
+    expect(dealer).toContain('Đăng ký đại lý');
+    expect(dealer).toContain('Bảng giá đại lý không công khai');
+    const contact = await (await get('/lien-he')).text();
+    expect(contact).toContain('Hotline');
+    expect(contact).not.toContain('đang được hoàn thiện');
+  });
+
   it('sitemap có sản phẩm, ảnh sản phẩm, bảo hành; trang 404 thân thiện', async () => {
     const xml = await (await get('/sitemap.xml')).text();
     expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');

@@ -121,6 +121,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
               <ul>
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
+                <li><a href="/dai-ly">Đăng ký đại lý</a></li>
+                <li><a href="/lien-he">Liên hệ</a></li>
                 <li><a href="/chinh-sach/doi-tra">Chính sách đổi trả</a></li>
                 <li><a href="/chinh-sach/van-chuyen">Chính sách vận chuyển</a></li>
               </ul>
