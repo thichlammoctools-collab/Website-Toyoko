@@ -40,7 +40,7 @@ export function RolesPage({ staff, roles, people, flash }: { staff: Staff; roles
   const editable = roles.filter((r) => !r.is_owner);
   return (
     <AdminLayout title="Phân quyền" staff={staff} nav="roles">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=1" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=2" />
       <h1>Vai trò và phân quyền</h1>
       <PeopleTabs on="roles" />
       <FlashMsg f={flash} />
@@ -57,6 +57,7 @@ export function RolesPage({ staff, roles, people, flash }: { staff: Staff; roles
           <div class="right"><button class="btn primary">Tạo vai trò</button></div>
         </form>
       </details>
+      <div class="rl-list">
       {roles.map((r) => {
         const who = people.filter((p) => p.role_id === r.id).map((p) => p.name);
         const count = r.is_owner ? TOTAL : r.permissions.length;
@@ -83,6 +84,7 @@ export function RolesPage({ staff, roles, people, flash }: { staff: Staff; roles
           </details>
         );
       })}
+      </div>
     </AdminLayout>
   );
 }
@@ -136,7 +138,7 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
   };
   return (
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=1" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=2" />
       <h1>Nhân viên <small>({rows.length})</small></h1>
       <PeopleTabs on="staff" />
       <FlashMsg f={flash} />

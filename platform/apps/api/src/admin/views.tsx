@@ -34,6 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=13" />
+        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=1" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=6" defer></script>
       </head>
@@ -69,6 +70,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
 }
 
 type NavKey = 'home' | 'account' | 'retail' | 'orders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
+const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit'];
 interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 interface NavGroup { title: string; items: NavItem[]; settings?: boolean }
@@ -379,48 +381,50 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin }: { staff: Staf
     <AdminLayout title="Danh mục" staff={staff} nav="categories">
       <h1>Danh mục sản phẩm <small>({rows.length})</small></h1>
       <FlashMsg f={flash} />
-      <div class="table-wrap"><table>
-        <thead><tr><th>Tên danh mục</th><th>Slug</th><th class="num">Thứ tự</th><th class="num">Sản phẩm</th><th>Hiển thị</th>{w && <th>Thao tác</th>}</tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr>
-            <td><strong>{r.name}</strong>{r.description && <div class="muted">{r.description}</div>}</td>
-            <td class="muted"><a href={`${siteOrigin ?? ''}/danh-muc/${r.slug}`} target="_blank" rel="noopener">{r.slug}</a></td>
-            <td class="num">{r.sort_order}</td>
-            <td class="num">{r.product_count}</td>
-            <td>{r.is_visible ? 'Đang hiện' : 'Đang ẩn'}</td>
-            {w && (
-              <td>
-                <details>
-                  <summary class="btn sm">Sửa</summary>
-                  <form method="post" action={`/quan-tri/danh-muc/${r.id}`} class="stack" style="margin-top:8px">{csrf}
-                    <label>Tên danh mục<input name="name" value={r.name} required minlength={2} maxlength={100} /></label>
-                    <label>Slug<input name="slug" value={r.slug} required maxlength={100} /></label>
-                    <label>Thứ tự hiển thị<input name="sort_order" type="number" value={r.sort_order} /></label>
-                    <label>Mô tả<textarea name="description" rows={2} maxlength={500}>{r.description ?? ''}</textarea></label>
-                    <label class="radio"><input type="checkbox" name="is_visible" value="1" checked={!!r.is_visible} /> Hiển thị trên website</label>
-                    <button class="btn sm primary">Lưu</button>
-                  </form>
-                </details>
-                <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="inline" style="margin-top:6px" data-confirm={`Xoá danh mục "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá</button></form>
-              </td>
-            )}
-          </tr>
-        ))}</tbody>
-      </table></div>
-      {rows.length === 0 && <p class="muted">Chưa có danh mục nào.</p>}
-      {w && (
-        <section class="ad-card">
-          <h2>Tạo danh mục mới</h2>
-          <form method="post" action="/quan-tri/danh-muc" class="stack">{csrf}
-            <label>Tên danh mục<input name="name" required minlength={2} maxlength={100} placeholder="Ví dụ: Máy khoan pin" /></label>
-            <label>Slug (để trống sẽ tự tạo theo tên)<input name="slug" maxlength={100} placeholder="may-khoan-pin" /></label>
-            <label>Thứ tự hiển thị<input name="sort_order" type="number" value="0" /></label>
-            <label>Mô tả ngắn (tuỳ chọn)<textarea name="description" rows={2} maxlength={500}></textarea></label>
-            <label class="radio"><input type="checkbox" name="is_visible" value="1" checked /> Hiển thị trên website</label>
-            <button class="btn primary">Tạo danh mục</button>
-          </form>
-        </section>
-      )}
+      <div class={w ? 'st-split' : ''}>
+        <div class="cat-list">
+          <div class="cat-row cat-head" aria-hidden="true"><span>Tên danh mục</span><span>Đường dẫn</span><span class="num">Thứ tự</span><span class="num">Sản phẩm</span><span>Hiển thị</span></div>
+          {rows.map((r) => (
+            <div class="cat-row">
+              <div class="cat-name"><strong>{r.name}</strong>{r.description && <div class="muted">{r.description}</div>}</div>
+              <a class="cat-slug" href={`${siteOrigin ?? ''}/danh-muc/${r.slug}`} target="_blank" rel="noopener">{r.slug}</a>
+              <span class="num" data-l="Thứ tự">{r.sort_order}</span>
+              <span class="num" data-l="Sản phẩm">{r.product_count}</span>
+              <span>{r.is_visible ? <span class="st st-completed">Đang hiện</span> : <span class="st">Đang ẩn</span>}</span>
+              {w && (
+                <>
+                  <details class="cat-edit">
+                    <summary class="btn sm">Sửa</summary>
+                    <form method="post" action={`/quan-tri/danh-muc/${r.id}`} class="st-fields">{csrf}
+                      <label>Tên danh mục<input name="name" value={r.name} required minlength={2} maxlength={100} /></label>
+                      <label>Slug<input name="slug" value={r.slug} required maxlength={100} /></label>
+                      <label>Thứ tự hiển thị<input name="sort_order" type="number" value={r.sort_order} /></label>
+                      <label class="wide">Mô tả<textarea name="description" rows={2} maxlength={500}>{r.description ?? ''}</textarea></label>
+                      <label class="radio"><input type="checkbox" name="is_visible" value="1" checked={!!r.is_visible} /> Hiển thị trên website</label>
+                      <div class="right wide"><button class="btn primary">Lưu</button></div>
+                    </form>
+                  </details>
+                  <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="cat-del" data-confirm={`Xoá danh mục "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá</button></form>
+                </>
+              )}
+            </div>
+          ))}
+          {rows.length === 0 && <p class="muted cat-none">Chưa có danh mục nào.</p>}
+        </div>
+        {w && (
+          <section class="ad-card st-side">
+            <h2>Tạo danh mục mới</h2>
+            <form method="post" action="/quan-tri/danh-muc">{csrf}
+              <label>Tên danh mục<input name="name" required minlength={2} maxlength={100} placeholder="Ví dụ: Máy khoan pin" /></label>
+              <label>Slug (để trống sẽ tự tạo theo tên)<input name="slug" maxlength={100} placeholder="may-khoan-pin" /></label>
+              <label>Thứ tự hiển thị<input name="sort_order" type="number" value="0" /></label>
+              <label>Mô tả ngắn (tuỳ chọn)<textarea name="description" rows={2} maxlength={500}></textarea></label>
+              <label class="radio"><input type="checkbox" name="is_visible" value="1" checked /> Hiển thị trên website</label>
+              <button class="btn primary block">Tạo danh mục</button>
+            </form>
+          </section>
+        )}
+      </div>
     </AdminLayout>
   );
 }
@@ -702,11 +706,11 @@ export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff
     <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
       <h1>Nhật ký thao tác <small>({total})</small></h1>
       <Search action="/quan-tri/nhat-ky" q={q} placeholder="Tìm theo thao tác, người làm, mã..." />
-      <div class="table-wrap"><table>
+      <div class="table-wrap log"><table>
         <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr><td>{fmtTime(r.created_at)}</td><td>{r.staff_name ?? '—'}</td><td>{r.action}</td><td>{r.entity_type} {r.entity_id ? String(r.entity_id).slice(0, 12) : ''}</td>
-            <td><details><summary>Xem</summary><pre style="white-space:pre-wrap;max-width:360px;font-size:12px">{(r.before_json ? 'Trước: ' + r.before_json + '\n' : '') + (r.after_json ? 'Sau: ' + r.after_json : '')}</pre></details></td></tr>
+            <td><details><summary>Xem</summary><pre>{(r.before_json ? 'Trước: ' + r.before_json + '\n' : '') + (r.after_json ? 'Sau: ' + r.after_json : '')}</pre></details></td></tr>
         ))}</tbody>
       </table></div>
       <Pager base="/quan-tri/nhat-ky" page={page} pages={pages} q={q} />
@@ -755,20 +759,24 @@ export function NotifyPage({ staff, emails, rows, channels, flash, envRecipient 
       <FlashMsg f={flash} />
       <p>Email gửi cho khách: {channels.email ? 'đang bật' : 'chưa bật (chưa cấu hình Cloudflare Email Sending)'}. Telegram cho admin: {channels.telegram ? 'đang bật' : 'chưa bật'}.</p>
       {emails.length === 0 && !envRecipient && <p class="alert" role="alert">Chưa cài email nhận thông báo đơn mới. Hệ thống đang gửi về địa chỉ mặc định {DEFAULT_ADMIN_EMAIL} cho tới khi anh chị thêm email ở ô bên dưới.</p>}
-      <section class="ad-card">
+      <div class="st-split rev">
+      <section class="ad-card st-side">
         <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
-        <form method="post" action="/quan-tri/thong-bao" class="stack">{csrf}
+        <form method="post" action="/quan-tri/thong-bao">{csrf}
           <label>Các email (cách nhau bằng dấu phẩy hoặc xuống dòng)<textarea name="emails" rows={3}>{emails.join(', ')}</textarea></label>
-          <button class="btn">Lưu</button>
+          <div class="right"><button class="btn primary">Lưu</button></div>
         </form>
       </section>
+      <div>
       <h2>30 thông báo gần nhất</h2>
       <div class="table-wrap"><table>
         <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td>{ST[r.status]}{r.last_error ? ` (${r.last_error})` : ''}</td></tr>
-        ))}</tbody>
+        ))}{rows.length === 0 && <tr><td colspan={5} class="muted">Chưa có thông báo nào được gửi.</td></tr>}</tbody>
       </table></div>
+      </div>
+      </div>
     </AdminLayout>
   );
 }
@@ -889,7 +897,7 @@ export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRo
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   const form = (g?: GroupRow) => (
-    <form method="post" action={g ? `/quan-tri/nhom-khach/${g.id}` : '/quan-tri/nhom-khach'} class="stack">{csrf}
+    <form method="post" action={g ? `/quan-tri/nhom-khach/${g.id}` : '/quan-tri/nhom-khach'} class="st-fields">{csrf}
       <label>Tên nhóm<input name="name" value={g?.name ?? ''} required minlength={2} maxlength={60} /></label>
       <label>Chiết khấu (%) trên giá đang áp dụng<input name="discount_percent" type="number" min="0" max="50" value={String(g?.discount_percent ?? 0)} /></label>
       <label>Số ngày công nợ (0 = không cho ghi nợ)<input name="debt_days" type="number" min="0" max="365" value={String(g?.debt_days ?? 0)} /></label>
@@ -899,7 +907,7 @@ export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRo
       <label>Hạng: doanh số 12 tháng tối thiểu để đạt nhóm này (đ, để trống = không xét hạng)<input name="rank_min_sales" inputmode="numeric" value={g?.rank_min_sales == null ? '' : String(g.rank_min_sales)} /></label>
       <label>Ghi chú<input name="note" value={g?.note ?? ''} maxlength={300} /></label>
       <label class="radio"><input type="checkbox" name="is_active" checked={g ? !!g.is_active : true} /> Đang hoạt động</label>
-      <button class="btn primary">{g ? 'Lưu nhóm' : 'Tạo nhóm'}</button>
+      <div class="right wide"><button class="btn primary">{g ? 'Lưu nhóm' : 'Tạo nhóm'}</button></div>
     </form>
   );
   return (
@@ -907,14 +915,16 @@ export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRo
       <h1>Nhóm khách hàng</h1>
       <FlashMsg f={flash} />
       <p class="muted">Khách trong nhóm được hưởng chiết khấu, công nợ và ưu đãi của nhóm trong khoảng ngày được gán (tính theo giờ Việt Nam, gồm cả ngày bắt đầu và ngày kết thúc). Điều khoản được chốt vào từng đơn lúc đặt hàng.</p>
-      {rows.map((g) => (
-        <section class="ad-card">
-          <h2>{g.name} <small>({g.members} khách{g.is_active ? '' : ', đã tắt'})</small></h2>
-          <p class="muted">Chiết khấu {g.discount_percent}% · {g.debt_days ? `Công nợ ${g.debt_days} ngày, ${g.debt_mode === 'monthly' ? 'chốt cuối tháng' : 'theo từng đơn'}` : 'Không ghi nợ'} · {g.credit_limit ? `Hạn mức ${formatVnd(g.credit_limit)}` : 'Không giới hạn hạn mức'}{g.free_ship_threshold != null ? ` · Miễn ship từ ${formatVnd(g.free_ship_threshold)}` : ''}{g.rank_min_sales != null ? ` · Đạt hạng từ doanh số ${formatVnd(g.rank_min_sales)}/12 tháng` : ''}</p>
-          {canEdit && <details><summary>Sửa nhóm</summary>{form(g)}</details>}
-        </section>
-      ))}
-      {canEdit && <section class="ad-card"><h2>Tạo nhóm mới</h2>{form()}</section>}
+      {canEdit && <details class="ad-card fold" open={rows.length === 0 || !!flash?.err}><summary><h2>Tạo nhóm mới</h2></summary>{form()}</details>}
+      <div class="st-cards">
+        {rows.map((g) => (
+          <section class="ad-card">
+            <h2>{g.name} <small>({g.members} khách{g.is_active ? '' : ', đã tắt'})</small></h2>
+            <p class="muted">Chiết khấu {g.discount_percent}% · {g.debt_days ? `Công nợ ${g.debt_days} ngày, ${g.debt_mode === 'monthly' ? 'chốt cuối tháng' : 'theo từng đơn'}` : 'Không ghi nợ'} · {g.credit_limit ? `Hạn mức ${formatVnd(g.credit_limit)}` : 'Không giới hạn hạn mức'}{g.free_ship_threshold != null ? ` · Miễn ship từ ${formatVnd(g.free_ship_threshold)}` : ''}{g.rank_min_sales != null ? ` · Đạt hạng từ doanh số ${formatVnd(g.rank_min_sales)}/12 tháng` : ''}</p>
+            {canEdit && <details class="st-more"><summary>Sửa nhóm</summary>{form(g)}</details>}
+          </section>
+        ))}
+      </div>
     </AdminLayout>
   );
 }
