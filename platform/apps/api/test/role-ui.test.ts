@@ -73,6 +73,26 @@ describe('giao diện theo vai trò', () => {
     expect(await page('/quan-tri/dai-ly/ra', ck.chu!)).toContain('Đang nợ');
   });
 
+  it('nhập số hóa đơn từ trang đại lý, hiện ở đơn, công nợ và ô tìm đơn', async () => {
+    const list = await page('/quan-tri/dai-ly/ra', ck.chu!);
+    expect(list).toContain('data-dialog="invoice-ROLE3"');
+    expect(await page('/quan-tri/dai-ly/ra', ck.dealercare!)).not.toContain('data-dialog="invoice-');
+    const send = async (who: string, f: Record<string, string>) => {
+      const csrf = /name="_csrf" value="([^"]+)"/.exec(await page('/quan-tri/tong-quan', ck[who]!))![1]!;
+      return (exports as { default: Fetcher }).default.fetch('https://shop.test/quan-tri/don-hang/ROLE3/hoa-don', { method: 'POST', redirect: 'manual', headers: { cookie: ck[who]!, origin: 'https://shop.test', 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: csrf, ...f }).toString() });
+    };
+    const inv = { invoice_no: '1C26TQP-00000123', invoice_date: '2026-01-05' };
+    expect((await send('warehouse', inv)).status).toBe(403);
+    expect((await send('accountant', { ...inv, ve: 'cong-no/ra' })).headers.get('location')).toMatch(/^\/quan-tri\/cong-no\/ra\?ok=/);
+    expect((await send('chu', { ...inv, ve: '//evil.test' })).headers.get('location')).toMatch(/^\/quan-tri\/don-hang\/ROLE3\?ok=/);
+    expect((await send('chu', { ...inv, invoice_date: '2999-01-01' })).headers.get('location')).toContain('?err=');
+    for (const [u, who] of [['/quan-tri/dai-ly/ra', 'chu'], ['/quan-tri/cong-no/ra', 'accountant'], ['/quan-tri/don-hang/ROLE3', 'accountant']] as const) expect(await page(u, ck[who]!)).toContain('1C26TQP-00000123');
+    const found = await page('/quan-tri/don-hang?q=00000123', ck.chu!);
+    expect(found).toContain('ROLE3'); expect(found).not.toContain('ROLE1');
+    await send('chu', { invoice_no: '' });
+    expect(await env.DB.prepare("SELECT invoice_no, invoice_date FROM orders WHERE code = 'ROLE3'").first()).toEqual({ invoice_no: null, invoice_date: null });
+  });
+
   it('kế toán ghi nhận trả nợ và duyệt hoàn tiền được, nhưng không xử lý đơn', async () => {
     const debt = await page('/quan-tri/cong-no/ra', ck.accountant!);
     expect(debt).toContain('Ghi nhận thanh toán');

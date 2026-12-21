@@ -55,7 +55,7 @@ export async function dealerDetail(db: D1Database, accountId: string, now = Date
   if (!acc) return null;
   const [stats, groups, orders, debt] = await Promise.all([
     salesOf(db, acc.email, now), rankGroupsOf(db),
-    db.prepare('SELECT code, status, total, on_credit, created_at FROM orders WHERE lower(customer_email) = ? ORDER BY created_at DESC LIMIT 50').bind(acc.email).all<{ code: string; status: string; total: number; on_credit: number; created_at: number }>(),
+    db.prepare('SELECT code, status, total, on_credit, created_at, invoice_no, invoice_date FROM orders WHERE lower(customer_email) = ? ORDER BY created_at DESC LIMIT 50').bind(acc.email).all<{ code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }>(),
     accountLedger(db, accountId, now),
   ]);
   return { acc, ...stats, rank: rankFor(stats.sales, groups), orders_list: orders.results, debt: debt.ledger };

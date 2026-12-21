@@ -1,3 +1,4 @@
+import { dayRange, vnDay } from './groups';
 import type { OrderStatus } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 import { ensureRefundRequest } from './payments';
@@ -12,7 +13,7 @@ export async function listOrders(db: D1Database, f: { status?: string; q?: strin
   const statuses = (f.status ?? '').split(',').filter(Boolean).slice(0, 20);
   if (statuses.length) { where.push(`status IN (${statuses.map(() => '?').join(',')})`); args.push(...statuses); }
   if (f.type === 'retail' || f.type === 'dealer') { where.push('customer_type = ?'); args.push(f.type); }
-  if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ?)'); args.push(like, like, like); }
+  if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ? OR invoice_no LIKE ?)'); args.push(like, like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total, counts, refunds] = await Promise.all([
     db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at FROM orders ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
@@ -41,6 +42,22 @@ export async function addNote(db: D1Database, code: string, staffId: string, bod
   if (text.length < 1 || text.length > 1000) throw new ApiError(422, 'bad_note', 'Ghi chú từ 1 đến 1000 ký tự');
   const r = await db.prepare('INSERT INTO order_notes (id, order_id, staff_id, body, created_at) SELECT ?, id, ?, ?, ? FROM orders WHERE code = ?').bind(crypto.randomUUID(), staffId, text, now, code).run();
   if (r.meta.changes !== 1) throw notFound('Không tìm thấy đơn hàng');
+}
+
+/** Ghi số hóa đơn VAT của đơn; để trống số là xoá. Ngày để trống thì lấy hôm nay (giờ VN). */
+export async function setInvoice(db: D1Database, code: string, staffId: string, f: { invoice_no?: unknown; invoice_date?: unknown }, now = Date.now()) {
+  const no = String(f.invoice_no ?? '').trim().replace(/\s+/g, ' ');
+  if (no.length > 40) throw new ApiError(422, 'bad_invoice', 'Số hóa đơn tối đa 40 ký tự');
+  const day = dayRange(String(f.invoice_date ?? '').trim() || vnDay(now));
+  if (no && (!day || day.start > now)) throw new ApiError(422, 'bad_date', 'Ngày hóa đơn không hợp lệ');
+  const before = await db.prepare('SELECT id, invoice_no, invoice_date FROM orders WHERE code = ?').bind(code).first<{ id: string; invoice_no: string | null; invoice_date: number | null }>();
+  if (!before) throw notFound('Không tìm thấy đơn hàng');
+  const after = { invoice_no: no || null, invoice_date: no ? day!.start : null };
+  await db.batch([
+    db.prepare('UPDATE orders SET invoice_no = ?, invoice_date = ?, updated_at = ? WHERE id = ?').bind(after.invoice_no, after.invoice_date, now, before.id),
+    db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), staffId, 'order.invoice', 'order', before.id, JSON.stringify({ invoice_no: before.invoice_no, invoice_date: before.invoice_date }), JSON.stringify(after), now),
+  ]);
 }
 
 async function load(db: D1Database, code: string) {

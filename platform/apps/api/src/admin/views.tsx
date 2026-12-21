@@ -15,7 +15,7 @@ import type { Retail } from '../data/retail';
 import type { DealerRow, RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
 import type { AuditRow, ClaimRow, WarrantyRow } from '../data/admin-extra';
-import { PERMISSION_GROUPS, REFUND_VIEW } from './permissions';
+import { INVOICE_EDIT, PERMISSION_GROUPS, REFUND_VIEW } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -34,7 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=12" />
+        <link rel="stylesheet" href="/assets/admin.css?v=13" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=4" defer></script>
       </head>
@@ -175,7 +175,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
       <form class="ad-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
         <select name="type"><option value="">Tất cả khách</option><option value="retail" selected={p.type === 'retail'}>Khách lẻ</option><option value="dealer" selected={p.type === 'dealer'}>Đại lý</option></select>
-        <input name="q" value={p.q ?? ''} placeholder="Tìm mã đơn, số điện thoại, tên khách" />
+        <input name="q" value={p.q ?? ''} placeholder="Tìm mã đơn, SĐT, tên khách, số hóa đơn" />
         <button class="btn">Tìm</button>
       </form>
       <div class="tabs">
@@ -223,6 +223,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
   const w = can(staff, 'orders.write');
   const sw = can(staff, 'shipments.write');
   const money = can(staff, REFUND_VIEW);
+  const inv = o.invoice_info ? JSON.parse(o.invoice_info) as { companyName: string; taxCode: string; address: string; email?: string } : null;
   return (
     <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav="orders">
       <p><a href="/quan-tri/don-hang">← Danh sách đơn</a></p>
@@ -242,6 +243,11 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
           <p>{o.on_credit ? `Công nợ ${o.debt_days} ngày (${o.debt_mode === 'monthly' ? 'chốt tháng' : 'theo đơn'})` : PAY_LABEL[o.payment_method] ?? o.payment_method} · <strong>{PAYST_LABEL[o.payment_status]}</strong>{o.group_name ? ` · Nhóm ${o.group_name}` : ''}{o.group_discount ? ` · Chiết khấu nhóm ${formatVnd(o.group_discount)}` : ''}</p>
           {money && d.payments.map((p) => <p class="muted">{PAY_LABEL[p.provider] ?? p.provider}: {formatVnd(p.amount)} · {PAYTX_LABEL[p.status] ?? p.status}{p.paid_at ? ` · ${fmtTime(p.paid_at)}` : ''}{p.provider_ref ? ` · mã ${p.provider_ref}` : ''}</p>)}
           {money && d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}</p>)}
+        </section>
+        <section class="ad-card">
+          <h2>Hóa đơn</h2>
+          <p>Số hóa đơn: <InvoiceNo staff={staff} o={{ code: o.code, invoice_no: o.invoice_no, invoice_date: o.invoice_date }} /></p>
+          {inv && <p>{inv.companyName}<br />MST {inv.taxCode}<br />{inv.address}{inv.email && <><br />{inv.email}</>}</p>}
         </section>
       </div>
       <section class="ad-card">
@@ -1117,11 +1123,12 @@ export function DebtDetailPage({ staff, d, flash, prefill }: { staff: Staff; d: 
       <td data-l="Hạn trả">{day(l.due)}</td>
       <td class="num" data-l="Giá trị">{formatVnd(l.total)}</td>
       <td class="num" data-l="Còn nợ"><strong>{formatVnd(l.remaining)}</strong></td>
+      <td data-l="Hóa đơn"><InvoiceNo staff={staff} o={l} ve={`cong-no/${d.account.id}`} /></td>
     </tr>
   );
   const table = (rows: Ledger['lines']) => (
     <div class="table-wrap cards"><table>
-      <thead><tr><th>Đơn</th><th>Ngày giao</th><th>Hạn trả</th><th class="num">Giá trị</th><th class="num">Còn nợ</th></tr></thead>
+      <thead><tr><th>Đơn</th><th>Ngày giao</th><th>Hạn trả</th><th class="num">Giá trị</th><th class="num">Còn nợ</th><th>Số hóa đơn</th></tr></thead>
       <tbody>{rows.map(line)}</tbody>
     </table></div>
   );
@@ -1165,6 +1172,31 @@ export function DebtDetailPage({ staff, d, flash, prefill }: { staff: Staff; d: 
     </AdminLayout>
   );
 }
+
+/** Số hóa đơn VAT của đơn, kèm nút mở pop up nhập hoặc sửa. `ve` là trang quay lại sau khi lưu. */
+const InvoiceNo = ({ staff, o, ve }: { staff: Staff; o: { code: string; invoice_no?: string | null; invoice_date?: number | null }; ve?: string }) => {
+  const id = `invoice-${o.code}`;
+  return (
+    <span class="invoice-no">
+      {o.invoice_no ? <span><strong>{o.invoice_no}</strong>{o.invoice_date && <span class="muted"> · {fmtDay(o.invoice_date)}</span>}</span> : <span class="muted">Chưa có</span>}
+      {can(staff, INVOICE_EDIT) && (
+        <>
+          <button type="button" class="btn sm" data-dialog={id} aria-label={`${o.invoice_no ? 'Sửa' : 'Nhập'} số hóa đơn của đơn ${o.code}`}>{o.invoice_no ? 'Sửa' : '+ Nhập'}</button>
+          <dialog id={id} class="ad-dialog" aria-label={`Số hóa đơn của đơn ${o.code}`}>
+            <div class="ad-dialog-head"><h2>Hóa đơn của đơn {o.code}</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+            <form method="post" action={`/quan-tri/don-hang/${o.code}/hoa-don`} class="stack customer-form">
+              <input type="hidden" name="_csrf" value={staff.csrf} />{ve && <input type="hidden" name="ve" value={ve} />}
+              <label>Số hóa đơn<input name="invoice_no" value={o.invoice_no ?? ''} maxlength={40} placeholder="Ví dụ: 1C26TQP-00000123" autocomplete="off" /></label>
+              <label>Ngày hóa đơn (để trống = hôm nay)<input type="date" name="invoice_date" value={o.invoice_date ? vnDay(o.invoice_date) : ''} max={vnDay(Date.now())} /></label>
+              {o.invoice_no && <p class="muted">Xoá trắng số hóa đơn rồi lưu nếu nhập nhầm đơn.</p>}
+              <div class="ad-dialog-foot"><button class="btn primary">Lưu</button></div>
+            </form>
+          </dialog>
+        </>
+      )}
+    </span>
+  );
+};
 
 /** Ô chọn nhóm và thời hạn, dùng chung cho pop up thêm đại lý và đổi nhóm. */
 const DealerGroupFields = ({ v, groups }: { v: (k: string) => string; groups: GroupRow[] }) => (
@@ -1259,7 +1291,7 @@ export function DealersPage({ staff, rows, groups, q, flash, form, editId }: { s
   );
 }
 
-export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
+export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
   return (
     <AdminLayout title="Chi tiết đại lý" staff={staff} nav="dealers">
       <p><a href="/quan-tri/dai-ly">← Đại lý</a></p>
@@ -1273,9 +1305,20 @@ export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: 
         <tbody>{d.byMonth.length === 0 && <tr><td colspan={3} class="muted">Chưa có đơn đã giao.</td></tr>}{d.byMonth.map((m) => <tr><td>{m.month}</td><td class="num">{m.orders}</td><td class="num">{formatVnd(m.sales)}</td></tr>)}</tbody>
       </table></div>
       <h2>Đơn hàng gần đây</h2>
-      <div class="table-wrap fit"><table>
-        <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Trạng thái</th><th class="num">Tổng tiền</th></tr></thead>
-        <tbody>{d.orders_list.length === 0 && <tr><td colspan={4} class="muted">Chưa có đơn.</td></tr>}{d.orders_list.map((o) => <tr><td><OrderCode staff={staff} code={o.code} />{o.on_credit ? ' (công nợ)' : ''}</td><td>{fmtTime(o.created_at)}</td><td><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status as keyof typeof ORDER_STATUS_LABEL] ?? o.status}</span></td><td class="num">{formatVnd(o.total)}</td></tr>)}</tbody>
+      <div class="table-wrap cards"><table>
+        <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Trạng thái</th><th class="num">Tổng tiền</th><th>Số hóa đơn</th></tr></thead>
+        <tbody>
+          {d.orders_list.length === 0 && <tr><td colspan={5} class="muted">Chưa có đơn.</td></tr>}
+          {d.orders_list.map((o) => (
+            <tr>
+              <td><OrderCode staff={staff} code={o.code} />{o.on_credit ? ' (công nợ)' : ''}</td>
+              <td data-l="Thời gian">{fmtTime(o.created_at)}</td>
+              <td data-l="Trạng thái"><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status as keyof typeof ORDER_STATUS_LABEL] ?? o.status}</span></td>
+              <td class="num" data-l="Tổng tiền">{formatVnd(o.total)}</td>
+              <td data-l="Hóa đơn"><InvoiceNo staff={staff} o={o} ve={`dai-ly/${d.acc.id}`} /></td>
+            </tr>
+          ))}
+        </tbody>
       </table></div>
     </AdminLayout>
   );

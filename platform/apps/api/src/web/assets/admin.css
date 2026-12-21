@@ -89,4 +89,6 @@ td .inline{margin:2px 0}
 /* Trang đại lý: mỗi đại lý một thẻ, nút thao tác ở dưới bên phải. */
 .dealer-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr))}.dealer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:8px 12px;background:#fff;border:1px solid #e3e5ea;border-radius:10px;padding:12px 14px}
 .dealer .who-name,.dealer .money{display:flex;flex-direction:column;gap:2px;min-width:0}.dealer .who-name{overflow-wrap:anywhere}.dealer .money{align-items:flex-end}.dealer .note,.dealer .acts{grid-column:1/-1}.dealer .note{font-size:.9rem}.dealer progress{display:block;width:100%;height:8px;margin:6px 0 4px;accent-color:#d70000}
-.dealer .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-self:end}.dealer .acts form{margin:0}.dealer .acts .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box}
+.dealer .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-self:end}.dealer .acts form{margin:0}
+.invoice-no{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.invoice-no>span{overflow-wrap:anywhere}.invoice-no dialog{text-align:left}
+@media(max-width:640px){.cards .invoice-no{justify-content:flex-end;text-align:right}}
