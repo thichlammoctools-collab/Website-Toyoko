@@ -1,6 +1,9 @@
 /* Toyoko Quang Phú – giao diện khách. Thiết kế cho điện thoại trước, mở rộng dần lên máy tính. */
 :root{--red:#d70000;--red-d:#a80000;--ink:#16181d;--muted:#5f6672;--line:#e6e8ec;--bg:#f6f7f9;--card:#fff;--r:12px;--r-s:8px;--sh:0 1px 2px rgba(16,24,40,.06),0 4px 16px rgba(16,24,40,.06);--wrap:1200px}
 *,*::before,*::after{box-sizing:border-box}
+/* Thuộc tính hidden phải thắng mọi display ở dưới (form thanh toán, nhãn phương thức thanh toán...):
+   thiếu dòng này, giỏ trống vẫn hiện form đặt hàng và khách lẻ vẫn thấy "Ghi công nợ". */
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;overflow-wrap:break-word;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg)}
 img{max-width:100%;height:auto;display:block}
@@ -72,6 +75,9 @@ button,input{font:inherit}
 .card-price strong{color:var(--red);font-size:1.05rem}
 .card-price s{color:var(--muted);font-size:.8rem}
 .oos{font-size:.8rem;color:var(--muted)}
+.stock{font-size:.85rem;font-weight:600}
+.stock.in{color:#137333}
+.card-add{margin-top:6px;padding:8px 10px;font-size:.9rem}
 .empty{padding:32px;text-align:center;color:var(--muted);background:#fff;border-radius:var(--r)}
 /* Vì sao */
 .why{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:28px 0;margin-top:16px}
@@ -194,6 +200,9 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
 .co-line{display:flex;justify-content:space-between;gap:8px;font-size:.9rem;margin:6px 0}
 .coupon{display:flex;gap:8px;margin:12px 0}.coupon input{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;min-width:0}
 .error{color:#b00020;font-size:.92rem;margin:8px 0}
+.coupon-msg{font-size:.9rem;margin:-4px 0 8px}
+.coupon-msg.ok{color:#137333}
+.coupon-msg.err{color:#b00020}
 .order-box{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:16px 0}
 .order-box h2{margin:0 0 8px;font-size:1.1rem}
 .order-box .qr{max-width:260px;width:100%;display:block;margin:8px 0}

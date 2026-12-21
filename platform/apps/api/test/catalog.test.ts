@@ -28,7 +28,7 @@ describe('API danh mục', () => {
     const res = await api('/catalog/products?category=may-khoan');
     const body = (await res.json()) as { data: { slug: string; available: number; price_min: number }[]; meta: { total: number } };
     expect(body.meta.total).toBe(1);
-    expect(body.data[0]).toMatchObject({ slug: 'may-khoan-pin-t0121f', available: 7, price_min: 1386000, in_stock: true });
+    expect(body.data[0]).toMatchObject({ slug: 'may-khoan-pin-t0121f', available: 7, price_min: 1386000, in_stock: true, variant_id: 'v1', variant_sku: 'T0121G' });
   });
 
   it('tìm theo SKU', async () => {
