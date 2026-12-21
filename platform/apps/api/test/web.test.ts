@@ -158,9 +158,9 @@ describe('tệp tĩnh', () => {
     expect(html).toContain('data-checkout');
     expect(html).toContain('Hồ Chí Minh');
     // Ghi công nợ mặc định ẩn, chỉ hiện khi máy chủ xác nhận đại lý có hạn mức.
-    expect(html).toContain('data-pay-debt hidden');
+    expect(html).toMatch(/data-pay-debt[^>]*hidden/);
     expect(html).toContain('data-coupon-msg');
-    expect(html).toContain('data-checkout-empty hidden');
+    expect(html).toMatch(/data-checkout-empty[^>]*hidden/);
     const tr = await get('/tra-cuu-don?code=QP1');
     expect(tr.headers.get('cache-control')).toBe('no-store');
     expect(await tr.text()).toContain('data-track-form');
