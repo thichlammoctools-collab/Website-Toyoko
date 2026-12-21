@@ -29,4 +29,12 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'exports.write', label: 'Xuất file cho MISA' },
   ] },
 ];
+/** Ai xử lý hoặc theo dõi tiền thì xem được trang hoàn tiền; chỉ xem đơn (như kho) thì không. */
+export const REFUND_VIEW = ['refunds.write', 'payments.read', 'orders.write'];
+/** Quyền thao tác luôn cần quyền xem trang chứa thao tác đó. */
+const NEEDS: Record<string, string> = {
+  'orders.write': 'orders.read', 'refunds.write': 'orders.read', 'payments.read': 'orders.read', 'shipments.write': 'orders.read',
+  'customers.write': 'customers.read', 'debts.write': 'debts.read', 'products.write': 'products.read', 'inventory.write': 'inventory.read', 'warranty.write': 'warranty.read',
+};
+export const withRequiredReads = (perms: string[]) => [...new Set(perms.flatMap((p) => (NEEDS[p] ? [p, NEEDS[p]] : [p])))];
 export const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
