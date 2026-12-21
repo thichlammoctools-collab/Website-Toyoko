@@ -91,7 +91,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
     : v.available > 0 ? 'Còn hàng'
     : v.allow_backorder === 1 ? 'Nhận đặt hàng trước'
     : 'Tạm hết hàng';
-  const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key) }) : '';
+  const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key), maxQty }) : '';
   const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
   return (
     <div class="wrap sec">

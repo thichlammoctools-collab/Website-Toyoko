@@ -7,12 +7,13 @@
 
   function read() { try { var v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function write(items) { localStorage.setItem(KEY, JSON.stringify(items)); renderCount(); }
-  function add(item, qty) {
+  function add(item, qty, replace) {
     var items = read();
     var found = items.find(function (i) { return i.variantId === item.variantId; });
-    var next = (found ? found.quantity : 0) + qty;
-    if (next > 99) return 'Giỏ hàng tối đa 99 sản phẩm cho mỗi mặt hàng. Bạn đang có ' + (found ? found.quantity : 0) + ' trong giỏ.';
-    if (found) found.quantity = next;
+    var max = Math.min(99, item.maxQty || (found && found.maxQty) || 99);
+    var next = replace ? qty : (found ? found.quantity : 0) + qty;
+    if (next > max) return max < 99 ? 'Sản phẩm chỉ còn ' + max + ' trong kho. Bạn đang có ' + (found ? found.quantity : 0) + ' trong giỏ.' : 'Giỏ hàng tối đa 99 sản phẩm cho mỗi mặt hàng. Bạn đang có ' + (found ? found.quantity : 0) + ' trong giỏ.';
+    if (found) { found.quantity = next; if (item.maxQty) found.maxQty = item.maxQty; }
     else items.push(Object.assign({}, item, { quantity: qty }));
     write(items);
     return '';
@@ -49,7 +50,7 @@
     if (!t) return;
     if (t.hasAttribute('data-add-to-cart') || t.hasAttribute('data-buy-now')) {
       var qty = qtyValue(); if (!qty) return;
-      var err = add(JSON.parse(t.getAttribute(t.hasAttribute('data-buy-now') ? 'data-buy-now' : 'data-add-to-cart')), qty);
+      var err = add(JSON.parse(t.getAttribute(t.hasAttribute('data-buy-now') ? 'data-buy-now' : 'data-add-to-cart')), qty, t.hasAttribute('data-buy-now'));
       if (err) { qtyError(err); return; }
       if (t.hasAttribute('data-buy-now')) location.href = '/thanh-toan';
       else toast('Đã thêm vào giỏ hàng');
@@ -70,8 +71,8 @@
       var id = t.getAttribute('data-id'); var items = read();
       var it = items.find(function (i) { return i.variantId === id; }); if (!it) return;
       if (t.hasAttribute('data-cart-remove')) items = items.filter(function (i) { return i !== it; });
-      else if (t.hasAttribute('data-cart-inc') && it.quantity >= 99) { toast('Số lượng tối đa là 99 cho mỗi mặt hàng.'); return; }
-      else it.quantity = Math.max(1, Math.min(99, it.quantity + (t.hasAttribute('data-cart-inc') ? 1 : -1)));
+      else if (t.hasAttribute('data-cart-inc') && it.quantity >= Math.min(99, it.maxQty || 99)) { toast(it.maxQty && it.maxQty < 99 ? 'Sản phẩm chỉ còn ' + it.maxQty + ' trong kho.' : 'Số lượng tối đa là 99 cho mỗi mặt hàng.'); return; }
+      else it.quantity = Math.max(1, Math.min(99, it.maxQty || 99, it.quantity + (t.hasAttribute('data-cart-inc') ? 1 : -1)));
       write(items); renderCart();
     }
   });
@@ -100,8 +101,9 @@
     if (!it) return;
     var raw = String(input.value).trim();
     var n = /^[0-9]+$/.test(raw) ? parseInt(raw, 10) : NaN;
-    if (!n || n < 1 || n > 99) {
-      toast(!n || n < 1 ? 'Số lượng phải từ 1 trở lên. Muốn bỏ mặt hàng này, bạn bấm Xoá nhé.' : 'Số lượng tối đa là 99 cho mỗi mặt hàng.');
+    var maxQty = Math.min(99, it.maxQty || 99);
+    if (!n || n < 1 || n > maxQty) {
+      toast(!n || n < 1 ? 'Số lượng phải từ 1 trở lên. Muốn bỏ mặt hàng này, bạn bấm Xoá nhé.' : maxQty < 99 ? 'Sản phẩm chỉ còn ' + maxQty + ' trong kho.' : 'Số lượng tối đa là 99 cho mỗi mặt hàng.');
       input.value = it.quantity;
       return;
     }
@@ -153,7 +155,7 @@
           $('[data-q-subtotal]').textContent = fmt(q.subtotal);
           $('[data-q-discount]').textContent = q.discount ? '-' + fmt(q.discount) : '0đ';
           $('[data-q-shipping]').textContent = form.provinceCode.value ? (q.shippingFee ? fmt(q.shippingFee) : 'Miễn phí') : 'Chọn tỉnh/thành';
-          $('[data-q-total]').textContent = fmt(q.total);
+          $('[data-q-total]').textContent = fmt(form.provinceCode.value ? q.total : q.total - (q.shippingFee || 0));
           $('[data-pay-bank]').hidden = q.paymentMethods.indexOf('bank_transfer') < 0;
           $('[data-pay-payos]').hidden = q.paymentMethods.indexOf('payos') < 0;
           var debt = $('[data-pay-debt]');

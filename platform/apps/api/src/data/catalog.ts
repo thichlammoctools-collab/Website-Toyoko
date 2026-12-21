@@ -4,7 +4,7 @@ export interface Category { id: string; slug: string; name: string; parent_id: s
 export interface ProductCard {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
   short_description: string | null; price_min: number; price_compare: number | null; image_key: string | null;
-  available: number; in_stock: boolean; created_at: number;
+  available: number; in_stock: boolean; allow_backorder: number; created_at: number;
   /** Phiên bản rẻ nhất còn bán, để nút thêm giỏ nhanh trên thẻ sản phẩm dùng đúng giá price_min. */
   variant_id: string | null; variant_sku: string | null;
 }
@@ -65,9 +65,9 @@ export async function listProducts(db: D1Database, q: ProductListQuery): Promise
     db.prepare(sql).bind(...params, q.limit, (q.page - 1) * q.limit),
     db.prepare(countSql).bind(...params),
   ]);
-  const rows = (list?.results ?? []) as (Omit<ProductCard, 'in_stock'> & { allow_backorder: number })[];
+  const rows = (list?.results ?? []) as Omit<ProductCard, 'in_stock'>[];
   return {
-    data: rows.map(({ allow_backorder, ...r }) => ({ ...r, in_stock: r.available > 0 || allow_backorder === 1 })),
+    data: rows.map((r) => ({ ...r, in_stock: r.available > 0 })),
     total: (count?.results[0] as { n: number } | undefined)?.n ?? 0,
   };
 }
