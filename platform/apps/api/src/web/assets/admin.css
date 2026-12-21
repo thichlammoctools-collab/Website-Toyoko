@@ -61,3 +61,6 @@ td .inline{margin:2px 0}
 @media(max-width:640px){.cards table{min-width:0}.cards thead{display:none}.cards tbody,.cards tr,.cards td{display:block}.cards tr{padding:10px 12px;border-bottom:1px solid #e3e5ea}.cards tr:last-child{border-bottom:0}.cards td{padding:2px 0;border:0;text-align:left}.cards td[data-l]{display:flex;justify-content:space-between;gap:12px}.cards td[data-l]::before{content:attr(data-l);color:#777}}
 .fit table{min-width:0}
 @media(max-width:640px){.order-cards tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.order-cards td:nth-child(n+4){text-align:right}.order-cards td:nth-child(1){order:1}.order-cards td:nth-child(6){order:2}.order-cards td:nth-child(3){order:3}.order-cards td:nth-child(5){order:4;font-weight:600}.order-cards td:nth-child(2){order:5;color:#777}.order-cards td:nth-child(4){order:6}.order-cards td[colspan]{grid-column:1/-1}}
+/* Đầu trang: tiêu đề bên trái, nút chính bên phải (điện thoại hẹp thì nút xuống dòng, vẫn nằm bên phải). */
+.ad-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.ad-head>.btn{margin-left:auto}
+.ad-dialog-foot{display:flex;justify-content:flex-end}

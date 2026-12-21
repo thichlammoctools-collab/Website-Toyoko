@@ -783,12 +783,10 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, skus
   const now = Date.now();
   return (
     <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
-      <h1>Bảo hành điện tử <small>({total})</small></h1>
+      <div class="ad-head"><h1>Bảo hành điện tử <small>({total})</small></h1>{can(staff, 'warranty.write') && <button type="button" class="btn primary" data-dialog="warranty-new">+ Kích hoạt bảo hành</button>}</div>
       {!form && <FlashMsg f={flash} />}
       <p><a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
       {can(staff, 'warranty.write') && (
-        <>
-        <p><button type="button" class="btn primary" data-dialog="warranty-new">+ Kích hoạt bảo hành</button></p>
         <dialog id="warranty-new" class="ad-dialog" aria-labelledby="warranty-new-title" open={!!form}>
           <div class="ad-dialog-head"><h2 id="warranty-new-title">Kích hoạt bảo hành</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
           {form && <FlashMsg f={flash} />}
@@ -805,10 +803,9 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, dealers, skus
             <label>Ảnh sản phẩm khi mua 1 (không bắt buộc)<input type="file" name="image1" accept="image/png,image/jpeg,image/webp" /></label>
             <label>Ảnh sản phẩm khi mua 2 (không bắt buộc)<input type="file" name="image2" accept="image/png,image/jpeg,image/webp" /></label>
             <p class="muted">Tối đa 2 ảnh, tự nén trước khi tải lên.{form ? ' Nếu đã chọn ảnh, vui lòng chọn lại.' : ''}</p>
-            <button class="btn">Kích hoạt</button>
+            <div class="ad-dialog-foot"><button class="btn primary">Kích hoạt</button></div>
           </form>
         </dialog>
-        </>
       )}
       <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
       <div class="table-wrap"><table>
