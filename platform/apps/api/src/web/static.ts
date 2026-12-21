@@ -5,6 +5,7 @@ import promoCss from './assets/admin-promo.css';
 import promoJs from './assets/admin-promo.client.js';
 import appJs from './assets/app.client.js';
 import adminJs from './assets/admin.client.js';
+import productJs from './assets/product-form.client.js';
 import pwaJs from './assets/pwa.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
@@ -19,6 +20,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'admin-promo.js': { body: promoJs, type: 'text/javascript; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
+  'product-form.js': { body: productJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },
