@@ -196,6 +196,48 @@ web.get('/lien-he', async (c) => {
     </SimplePage>);
 });
 
+web.get('/dai-ly', (c) => render(c, { title: 'Đăng ký đại lý | Toyoko Quang Phú', canonical: '/dai-ly', description: 'Đăng ký trở thành đại lý Toyoko Quang Phú để được tư vấn chính sách giá và hỗ trợ bán hàng.' },
+  <SimplePage title="Đăng ký đại lý">
+    <p class="muted">Toyoko Quang Phú mời hợp tác với cửa hàng và đơn vị phân phối dụng cụ cầm tay, máy pin trên toàn quốc. Đăng ký để đội ngũ liên hệ tư vấn chính sách đại lý phù hợp với quy mô của anh chị. Bảng giá đại lý không công khai trên website.</p>
+    <ul>
+      <li>Sản phẩm chính hãng Toyoko, bảo hành điện tử tra cứu bằng số điện thoại.</li>
+      <li>Tư vấn kỹ thuật và hỗ trợ chọn mã hàng theo nhu cầu khách tại địa phương.</li>
+      <li>Chính sách giá và điều kiện hợp tác được trao đổi trực tiếp sau khi đăng ký.</li>
+    </ul>
+    {c.req.query('ok') && <p class="ok" role="status">Đã nhận đăng ký. Toyoko Quang Phú sẽ liên hệ lại theo số điện thoại anh chị đã để lại.</p>}
+    {c.req.query('err') && <p class="error" role="alert">Anh chị điền họ tên và số điện thoại hợp lệ giúp nhé.</p>}
+    <form method="post" action="/dai-ly" class="stack">
+      <label>Họ tên *<input name="name" required maxlength={100} autocomplete="name" /></label>
+      <label>Số điện thoại *<input name="phone" required maxlength={20} inputmode="tel" autocomplete="tel" /></label>
+      <label>Email<input name="email" type="email" maxlength={120} autocomplete="email" /></label>
+      <label>Tên cửa hàng hoặc công ty<input name="company" maxlength={150} autocomplete="organization" /></label>
+      <label>Tỉnh/thành<input name="province" maxlength={80} /></label>
+      <label>Ghi chú<textarea name="note" maxlength={500} rows={3}></textarea></label>
+      <button class="btn btn-primary" type="submit">Gửi đăng ký đại lý</button>
+    </form>
+  </SimplePage>));
+
+web.post('/dai-ly', async (c) => {
+  const body = await c.req.parseBody();
+  const name = String(body.name ?? '').trim().slice(0, 100);
+  const phone = String(body.phone ?? '').trim().slice(0, 20);
+  if (!name || !/^[0-9+\s.]{9,15}$/.test(phone)) return c.redirect('/dai-ly?err=1', 303);
+  const email = String(body.email ?? '').trim().slice(0, 120) || null;
+  const company = String(body.company ?? '').trim().slice(0, 150) || null;
+  const province = String(body.province ?? '').trim().slice(0, 80) || null;
+  const note = String(body.note ?? '').trim().slice(0, 500) || null;
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT INTO dealer_applications (id, name, phone, email, company_name, province, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, name, phone, email, company, province, note, now),
+    c.env.DB.prepare("INSERT OR IGNORE INTO notifications (id, dedupe_key, audience, channel, recipient, subject, body, next_try_at, created_at) VALUES (?, ?, 'admin', 'email', 'info@quangphugroup.com', ?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), `dealer:${id}`, `Đăng ký đại lý mới: ${name} - ${phone}`,
+        [`Họ tên: ${name}`, `Điện thoại: ${phone}`, email && `Email: ${email}`, company && `Cửa hàng/công ty: ${company}`, province && `Tỉnh/thành: ${province}`, note && `Ghi chú: ${note}`].filter(Boolean).join('\n'), now, now),
+  ]);
+  return c.redirect('/dai-ly?ok=1', 303);
+});
+
 const COMING: Record<string, string> = {
   '/tin-tuc': 'Tin tức', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
 };
@@ -233,6 +275,7 @@ web.get('/sitemap.xml', async (c) => {
     { loc: '/san-pham', lastmod: latestMod },
     { loc: '/bao-hanh' },
     { loc: '/lien-he' },
+    { loc: '/dai-ly' },
     ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
     ...prods.map((p) => ({
       loc: `/san-pham/${p.slug}`,
