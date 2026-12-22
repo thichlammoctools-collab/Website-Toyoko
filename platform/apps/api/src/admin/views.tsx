@@ -49,7 +49,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=38" />
+        <link rel="stylesheet" href="/assets/admin.css?v=39" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=4" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -1268,7 +1268,87 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, page, flash
   );
 }
 
-export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
+type DealerChartData = Awaited<ReturnType<typeof import('../data/dealer-stats').dealerCharts>>;
+const monthName = (m: string) => `T${Number(m.slice(5))}/${m.slice(0, 4)}`;
+
+function DealerCharts({ id, c }: { id: string; c: DealerChartData }) {
+  const { range, months } = c;
+  const first = months[0]!.month; const last = months[months.length - 1]!.month;
+  const period: Record<string, string> = range.preset ? (range.preset === 12 ? {} : { ky: String(range.preset) }) : { tu: first, den: last };
+  const href = (q: Record<string, string>) => { const u = new URLSearchParams(q).toString(); return `/quan-tri/dai-ly/${id}${u ? '?' + u : ''}#bieu-do`; };
+  const sortQ: Record<string, string> = c.sort === 'so-luong' ? { theo: 'so-luong' } : {};
+  const max = Math.max(1, ...months.map((m) => m.sales));
+  const best = months.reduce((a, m) => (m.sales > a.sales ? m : a), months[0]!);
+  const value = (p: DealerChartData['top'][number]) => (c.sort === 'so-luong' ? p.quantity : p.amount);
+  const topMax = Math.max(1, ...c.top.map(value));
+  const years = new Set(months.map((m) => m.month.slice(0, 4))).size;
+  const step = Math.ceil(months.length / 12);
+  return (
+    <div class="dc" id="bieu-do">
+      <section class="ad-card dc-sales">
+        <div class="dc-head">
+          <div><h2>Doanh số theo thời gian</h2><p class="muted">Đơn đã giao, không gồm phí ship</p></div>
+          <nav class="dc-pick" aria-label="Khoảng thời gian">
+            {([3, 6, 12] as const).map((n) => <a href={href({ ...(n === 12 ? {} : { ky: String(n) }), ...sortQ })} class={range.preset === n ? 'on' : ''}>{n} tháng</a>)}
+            <details class={range.preset ? '' : 'on'}>
+              <summary>Tuỳ chọn</summary>
+              <form method="get" action={`/quan-tri/dai-ly/${id}#bieu-do`}>
+                {c.sort === 'so-luong' && <input type="hidden" name="theo" value="so-luong" />}
+                <label>Từ tháng<input type="month" name="tu" value={first} required /></label>
+                <label>Đến tháng<input type="month" name="den" value={last} required /></label>
+                <button class="btn primary">Xem</button>
+              </form>
+            </details>
+          </nav>
+        </div>
+        {c.orders === 0 ? (
+          <div class="dc-none"><strong>Chưa có đơn đã giao</strong><span>Biểu đồ sẽ hiện khi đại lý có đơn giao xong trong khoảng này.</span></div>
+        ) : (
+          <>
+            <p class="dc-sum">Tổng {formatVnd(c.sales)} · {c.orders} đơn · <span>cao nhất {monthName(best.month)}: {formatVnd(best.sales)}</span></p>
+            <div class="dc-bars" role="img" aria-label="Biểu đồ doanh số theo tháng, số liệu có trong bảng bên dưới">
+              {months.map((m, i) => (
+                <div class={m === best ? 'best' : ''} title={`${monthName(m.month)}: ${formatVnd(m.sales)} (${m.orders} đơn)`}>
+                  <span class="dc-col">{m === best && <em>{shortVnd(m.sales)}</em>}{m.sales > 0 && <i style={`height:${Math.max(2, (m.sales / max) * 100).toFixed(1)}%`} />}</span>
+                  <small>{i % step === 0 ? `T${Number(m.month.slice(5))}${years > 1 && (i === 0 || m.month.endsWith('-01')) ? `/${m.month.slice(2, 4)}` : ''}` : ''}</small>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <details class="dc-more">
+          <summary>Xem bảng số</summary>
+          <table><thead><tr><th>Tháng</th><th class="num">Số đơn</th><th class="num">Doanh số</th></tr></thead>
+            <tbody>{[...months].reverse().map((m) => <tr><td>{monthName(m.month)}</td><td class="num">{m.orders}</td><td class="num">{formatVnd(m.sales)}</td></tr>)}</tbody></table>
+        </details>
+      </section>
+      <section class="ad-card dc-top">
+        <h2>Sản phẩm đại lý mua nhiều nhất</h2>
+        <p class="muted">Cùng khoảng thời gian với biểu đồ doanh số</p>
+        <nav class="dc-pick" aria-label="Xếp theo">
+          <a href={href(period)} class={c.sort === 'tien' ? 'on' : ''}>Theo tiền</a>
+          <a href={href({ ...period, theo: 'so-luong' })} class={c.sort === 'so-luong' ? 'on' : ''}>Theo số lượng</a>
+        </nav>
+        {c.top.length === 0 ? <div class="dc-none"><strong>Chưa mua sản phẩm nào</strong></div> : (
+          <ol>
+            {c.top.map((p) => (
+              <li>
+                {p.image_key ? <img src={mediaUrl(p.image_key)} alt="" loading="lazy" width="42" height="42" /> : <span class="none" aria-hidden="true"><Ic name="box" size={18} /></span>}
+                <div>
+                  <div class="dc-line"><strong>{p.name}</strong><b>{c.sort === 'so-luong' ? `${p.quantity} cái` : shortVnd(p.amount)}</b></div>
+                  <span class="dc-meter"><i style={`width:${((value(p) / topMax) * 100).toFixed(1)}%`} /></span>
+                  <small class="muted">{p.sku} · {c.sort === 'so-luong' ? formatVnd(p.amount) : `${p.quantity} cái`}</small>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
   return (
     <AdminLayout title="Chi tiết đại lý" staff={staff} nav="dealers" parent={DEALERS}>
       <PageHead title={d.acc.company_name || d.acc.name || d.acc.email} back={DEALERS} sub={d.acc.email}>{can(staff, 'customers.write') && <a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(d.acc.email)}`}>Sửa hồ sơ</a>}</PageHead>
@@ -1278,6 +1358,7 @@ export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: 
         <div class="kpi"><span>Hạng đạt được</span><strong>{d.rank.current?.name ?? '—'}</strong><small>{d.rank.next ? `Còn thiếu ${formatVnd(d.rank.missing)} để lên ${d.rank.next.name}` : 'Không còn hạng cao hơn'}</small></div>
         {can(staff, 'debts.read') && <div class={d.debt.overdue ? 'kpi bad' : 'kpi'}><span>Đang nợ</span><strong>{formatVnd(d.debt.owed)}</strong><small>{d.debt.overdue ? `Quá hạn ${formatVnd(d.debt.overdue)} · ` : ''}<a href={`/quan-tri/cong-no/${d.acc.id}`}>Xem công nợ</a></small></div>}
       </div>
+      <DealerCharts id={d.acc.id} c={charts} />
       <section class="ad-card">
         <h2>Thông tin đại lý</h2>
         <dl class="facts">
@@ -1287,11 +1368,6 @@ export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: 
           {d.acc.tax_code && <div><dt>Mã số thuế</dt><dd>{d.acc.tax_code}</dd></div>}
         </dl>
       </section>
-      <h2 class="sec">Doanh số theo tháng</h2>
-      <div class="table-wrap fit"><table>
-        <thead><tr><th>Tháng</th><th class="num">Số đơn</th><th class="num">Doanh số</th></tr></thead>
-        <tbody>{d.byMonth.length === 0 && <tr><td colspan={3} class="muted">Chưa có đơn đã giao.</td></tr>}{d.byMonth.map((m) => <tr><td>{m.month}</td><td class="num">{m.orders}</td><td class="num">{formatVnd(m.sales)}</td></tr>)}</tbody>
-      </table></div>
       <h2 class="sec">Đơn hàng gần đây</h2>
       <div class="table-wrap cards"><table>
         <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Trạng thái</th><th class="num">Tổng tiền</th><th>Số hóa đơn</th></tr></thead>

@@ -50,6 +50,50 @@ export async function dealerBoard(db: D1Database, now = Date.now()): Promise<Dea
   }).sort((a, b) => b.sales - a.sales);
 }
 
+// ───────────── Biểu đồ trang chi tiết đại lý ─────────────
+export const CHART_MONTHS = [3, 6, 12] as const;
+const MAX_MONTHS = 36;
+const VN_OFFSET = 7 * 3_600_000;
+/** Kỳ xem biểu đồ: số tháng tính đến tháng này, hoặc khoảng tháng tuỳ chọn. `preset` là null khi tuỳ chọn. */
+export interface ChartRange { preset: (typeof CHART_MONTHS)[number] | null; months: string[]; from: number; to: number }
+export interface ChartQuery { ky?: string; tu?: string; den?: string }
+
+const monthIndex = (s?: string) => { const m = /^(20\d\d)-(0[1-9]|1[0-2])$/.exec(s ?? ''); return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : null; };
+export function chartRange(q: ChartQuery, now = Date.now()): ChartRange {
+  const current = monthIndex(vnMonth(now))!;
+  let a = monthIndex(q.tu); let b = monthIndex(q.den);
+  let preset: ChartRange['preset'] = null;
+  if (a === null && b === null) { preset = CHART_MONTHS.find((n) => String(n) === q.ky) ?? 12; a = current - preset + 1; b = current; }
+  else {
+    b = Math.min(b ?? current, current); a = a ?? b - 11;
+    if (a > b) [a, b] = [b, Math.min(a, current)];
+    a = Math.max(a, b - MAX_MONTHS + 1);
+  }
+  const start = (i: number) => Date.UTC(Math.floor(i / 12), i % 12, 1) - VN_OFFSET;
+  const months = Array.from({ length: b - a + 1 }, (_, k) => `${Math.floor((a + k) / 12)}-${String(((a + k) % 12) + 1).padStart(2, '0')}`);
+  return { preset, months, from: start(a), to: start(b + 1) };
+}
+
+export interface DealerProduct { sku: string; name: string; quantity: number; amount: number; image_key: string | null }
+export type ProductSort = 'tien' | 'so-luong';
+/** Doanh số từng tháng (đơn đã giao, không gồm ship) và 5 sản phẩm đại lý mua nhiều nhất trong cùng kỳ. */
+export async function dealerCharts(db: D1Database, email: string, range: ChartRange, sort: ProductSort = 'tien') {
+  const where = `lower(o.customer_email) = ? AND o.status IN ${DONE} AND o.delivered_at >= ? AND o.delivered_at < ?`;
+  const [orders, top] = await Promise.all([
+    db.prepare(`SELECT o.delivered_at, o.total - o.shipping_fee AS amount FROM orders o WHERE ${where}`).bind(email, range.from, range.to).all<{ delivered_at: number; amount: number }>(),
+    // Tiền tính theo giá từng dòng hàng (đã trừ giảm giá trên dòng), chưa trừ giảm giá chung của đơn.
+    db.prepare(`SELECT t.sku, t.name, t.quantity, t.amount,
+        (SELECT im.r2_key FROM product_variants v JOIN product_images im ON im.product_id = v.product_id WHERE v.id = t.variant_id ORDER BY im.sort_order LIMIT 1) AS image_key
+      FROM (SELECT i.sku, MAX(i.name) AS name, MAX(i.variant_id) AS variant_id, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_price) AS amount
+        FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${where} GROUP BY i.sku) t
+      ORDER BY ${sort === 'so-luong' ? 't.quantity DESC, t.amount' : 't.amount DESC, t.quantity'} DESC, t.sku LIMIT 5`).bind(email, range.from, range.to).all<DealerProduct>(),
+  ]);
+  const by = new Map(range.months.map((month) => [month, { month, sales: 0, orders: 0 }]));
+  for (const r of orders.results) { const m = by.get(vnMonth(r.delivered_at)); if (m) { m.sales += r.amount; m.orders += 1; } }
+  const months = [...by.values()];
+  return { range, sort, months, sales: months.reduce((s, m) => s + m.sales, 0), orders: orders.results.length, top: top.results };
+}
+
 export async function dealerDetail(db: D1Database, accountId: string, now = Date.now()) {
   const acc = await db.prepare("SELECT a.id, a.email, a.name, a.company_name, a.tax_code, a.contact_name, a.contact_phone, a.address, a.group_id, a.group_starts_at, a.group_ends_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name FROM customer_accounts a WHERE a.id = ?").bind(accountId)
     .first<{ id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_id: string | null; group_starts_at: number | null; group_ends_at: number | null; group_name: string | null }>();
