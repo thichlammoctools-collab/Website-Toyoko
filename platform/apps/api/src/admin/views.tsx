@@ -247,7 +247,11 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
         <select name="pay" aria-label="Trạng thái thanh toán"><option value="">Mọi thanh toán</option>{PAY_FILTERS.map((k) => <option value={k} selected={p.pay === k}>{PAY_FILTER_LABEL[k]}</option>)}</select>
         <input name="q" value={p.q ?? ''} placeholder={p.type === 'dealer' ? 'Mã đơn, SĐT, tên đại lý, số hóa đơn' : 'Mã đơn, SĐT, tên khách, số hóa đơn'} aria-label="Tìm đơn" />
         <button class="btn">Tìm</button>
+        <button type="button" class="btn" data-order-scan>Quét mã đơn</button>
       </form>
+      <link rel="stylesheet" href="/assets/scan.css?v=1" />
+      <script src="/assets/scan.js?v=1" defer></script>
+      <script src="/assets/order-scan.js?v=1" defer></script>
       <div class="tabs">
         <a href={href({ status: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả ({allCount})</a>
         {ORDER_STATUSES.filter((s) => p.counts[s]).map((s) => <a href={href({ status: s, page: 1 })} class={picked.includes(s) ? 'on' : ''}>{ORDER_STATUS_LABEL[s]} ({p.counts[s]})</a>)}
@@ -284,7 +288,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
 type Detail = Awaited<ReturnType<typeof import('../data/admin-orders').getOrderDetail>>;
 
 type Shipment = Awaited<ReturnType<typeof import('../data/shipments').getShipments>>;
-const CARRIER: Record<string, string> = { store: 'Tự giao / thủ công', ghn: 'GHN' };
+export const CARRIER: Record<string, string> = { store: 'Tự giao / thủ công', ghn: 'GHN' };
 
 type CreditState = Awaited<ReturnType<typeof import('../data/groups').creditOrderState>>;
 
@@ -293,6 +297,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
   const list = ORDER_LIST[o.customer_type === 'dealer' ? 'dealer' : 'retail'];
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const act = (name: string) => `/quan-tri/don-hang/${o.code}/${name}`;
+  const pickup = a.ward === ''; // khách nhận tại cửa hàng: không có gì để giao
   const w = can(staff, 'orders.write');
   const sw = can(staff, 'shipments.write');
   const money = can(staff, REFUND_VIEW);
@@ -310,7 +315,13 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
       <p><a href={list.path}>← {list.title}</a></p>
       {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
       {flash?.err && !(payForm && canPay) && <p class="err" role="alert">{flash.err}</p>}
-      <h1>Đơn {o.code}</h1>
+      <div class="ad-head">
+        <h1>Đơn {o.code}</h1>
+        <div class="actions">
+          <a class="btn" href={act('in?mau=don')} target="_blank">In đơn hàng</a>
+          {!pickup && <a class="btn" href={act('in?mau=giao')} target="_blank">In đơn vận chuyển</a>}
+        </div>
+      </div>
       <p class="two-states"><span>Giao hàng <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></span><span>Thanh toán <PayBadge o={{ on_credit: o.on_credit, payment_status: o.payment_status, paid: d.payments.filter((p) => p.status === 'succeeded').reduce((n, p) => n + p.amount, 0) }} /></span></p>
       <div class="grid2">
         <section class="ad-card">

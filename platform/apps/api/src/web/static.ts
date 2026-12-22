@@ -10,6 +10,9 @@ import appJs from './assets/app.client.js';
 import adminJs from './assets/admin.client.js';
 import orderNewCss from './assets/order-new.css';
 import orderNewJs from './assets/order-new.client.js';
+import orderPrintCss from './assets/order-print.css';
+import orderPrintJs from './assets/order-print.client.js';
+import orderScanJs from './assets/order-scan.client.js';
 import scanCss from './assets/scan.css';
 import scanJs from './assets/scan.client.js';
 import zxingJs from '@zxing/library/umd/index.min.js';
@@ -38,6 +41,9 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
   'order-new.css': { body: orderNewCss, type: 'text/css; charset=utf-8' },
   'order-new.js': { body: orderNewJs, type: 'text/javascript; charset=utf-8' },
+  'order-print.css': { body: orderPrintCss, type: 'text/css; charset=utf-8' },
+  'order-print.js': { body: orderPrintJs, type: 'text/javascript; charset=utf-8' },
+  'order-scan.js': { body: orderScanJs, type: 'text/javascript; charset=utf-8' },
   'scan.css': { body: scanCss, type: 'text/css; charset=utf-8' },
   'scan.js': { body: scanJs, type: 'text/javascript; charset=utf-8' },
   // Chỉ tải khi trình duyệt không có sẵn bộ đọc mã vạch (iPhone, máy tính)

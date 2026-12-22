@@ -18,6 +18,9 @@ export async function getShipments(db: D1Database, orderId: string) {
   return results;
 }
 
+/** Số tiền còn phải thu khi giao hàng: đúng phần còn thiếu; đơn ghi công nợ thu sau nên không thu khi giao. */
+export const codDue = (o: { on_credit: number; payment_status: string; total: number; paid: number }) => (o.on_credit || o.payment_status !== 'unpaid' ? 0 : Math.max(0, o.total - o.paid));
+
 export interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string }
 
 /** Giao cho hãng vận chuyển: tạo vận đơn rồi chuyển đơn sang "đã giao cho hãng" (trừ kho). */
@@ -25,8 +28,7 @@ export async function createShipment(db: D1Database, ghn: GhnConfig | null, code
   const o = await load(db, code);
   if (o.status !== 'packing') throw new ApiError(409, 'bad_state', 'Chỉ giao cho hãng vận chuyển được khi đơn đang đóng gói');
   if (await db.prepare("SELECT 1 AS x FROM shipments WHERE order_id = ? AND status NOT IN ('cancelled')").bind(o.id).first()) throw new ApiError(409, 'shipment_exists', 'Đơn đã có vận đơn');
-  // Thu hộ đúng phần còn thiếu; đơn ghi công nợ thu sau nên không thu hộ
-  const cod = o.on_credit || o.payment_status !== 'unpaid' ? 0 : Math.max(0, o.total - o.paid);
+  const cod = codDue(o);
   const weightG = Math.max(100, Math.min(input.weightG ?? 1000, 50000));
   let tracking = (input.trackingCode ?? '').trim() || null; let fee: number | null = null; let raw: unknown = null;
 
