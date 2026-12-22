@@ -7,7 +7,7 @@ import { listWarrantySkus } from '../data/admin-extra';
 import { submitWarrantyRequest } from '../data/warranty-requests';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
-import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts } from '../data/catalog';
+import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts, type Category, type ProductCard } from '../data/catalog';
 import { runningPromotions } from '../data/promotions';
 import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
@@ -75,14 +75,28 @@ web.get('/', async (c) => {
     listCategories(c.env.DB),
     listCategoryCovers(c.env.DB),
   ]);
+  const rows = await homeRows(c.env.DB, categories, newest.slice(0, 10));
   const origin = new URL(c.req.url).origin;
   return render(c, {
     title: 'Toyoko Quang Phú – Máy khoan, máy mài, máy cầm tay chính hãng',
     description: site.hero?.description || 'Máy khoan pin, máy bắt vít, máy mài, máy cắt Toyoko chính hãng. Giao hàng toàn quốc, bảo hành điện tử.',
     canonical: '/', image: legacyImage(site.hero?.image),
     jsonLd: [websiteJsonLd(origin)],
-  }, <HomePage site={site} categories={categories} covers={covers} newest={newest} total={total} />);
+  }, <HomePage site={site} categories={categories} covers={covers} newest={newest} rows={rows} total={total} />);
 });
+
+/** Các hàng theo danh mục trên trang chủ máy tính: ba danh mục nhiều sản phẩm nhất, bỏ món đã có ở "Sản phẩm mới". */
+async function homeRows(db: D1Database, categories: Category[], shown: ProductCard[]) {
+  const seen = new Set(shown.map((p) => p.id));
+  const top = categories.filter((c) => (c.product_count ?? 0) >= 5)
+    .sort((a, b) => (b.product_count ?? 0) - (a.product_count ?? 0)).slice(0, 3)
+    .sort((a, b) => a.sort_order - b.sort_order);
+  const rows = await Promise.all(top.map(async (category) => {
+    const { data } = await listProducts(db, productListQuerySchema.parse({ category: category.slug, limit: 15 }));
+    return { category, products: data.filter((p) => !seen.has(p.id)).slice(0, 5) };
+  }));
+  return rows.filter((r) => r.products.length === 5);
+}
 
 async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean; onSale?: boolean }) {
   const parsed = productListQuerySchema.safeParse({ ...c.req.query(), category: opts.category, q: opts.q, limit: 24 });

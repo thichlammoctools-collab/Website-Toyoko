@@ -50,6 +50,26 @@ describe('trang web khách', () => {
     expect(await (await get('/thanh-toan')).text()).not.toContain('class="tabbar"');
   });
 
+  it('trang chủ máy tính: hàng theo danh mục chỉ hiện khi đủ 5 món chưa có ở Sản phẩm mới', async () => {
+    const row = '<section class="wrap sec home-row d-only">';
+    expect(await (await get('/')).text()).not.toContain(row);
+    const old = now - 1e9;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO categories (id, slug, name, created_at, updated_at) VALUES ('chr','hang-rieng','Hàng riêng',?,?)").bind(now, now),
+      ...Array.from({ length: 16 }, (_, i) => [
+        env.DB.prepare('INSERT INTO products (id, slug, name, category_id, warranty_months, created_at, updated_at) VALUES (?,?,?,?,6,?,?)').bind(`phr${i}`, `hang-rieng-${i}`, `Hàng riêng ${i}`, 'chr', old - i, now),
+        env.DB.prepare('INSERT INTO product_variants (id, product_id, sku, price_retail, is_default, created_at, updated_at) VALUES (?,?,?,100000,1,?,?)').bind(`vhr${i}`, `phr${i}`, `HR-${i}`, now, now),
+      ]).flat(),
+    ]);
+    const html = await (await get('/?r=2')).text();
+    const section = html.split(row)[1]!.split('</section>')[0]!;
+    expect(section).toContain('Xem tất cả 16 sản phẩm');
+    expect(section.match(/<article/g)).toHaveLength(5);
+    const newest = [...html.split('sec-new')[1]!.split('</section>')[0]!.matchAll(/href="(\/san-pham\/[^"]+)" class="card-img"/g)].slice(0, 10).map((x) => x[1]!);
+    expect(newest).toHaveLength(10);
+    for (const href of newest) expect(section).not.toContain(`"${href}"`);
+  });
+
   it('chi tiết sản phẩm: giá, thông số, OG/Twitter SEO, JSON-LD Product, AggregateOffer, thoát ký tự HTML', async () => {
     const html = await (await get('/san-pham/may-mai-t100')).text();
     expect(html).toContain('890.000đ');

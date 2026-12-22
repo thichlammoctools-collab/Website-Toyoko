@@ -142,7 +142,7 @@ export async function findRedirect(db: D1Database, path: string) {
 
 export interface SiteConfig {
   hero?: { badge?: string; titlePrefix?: string; titleRest?: string; description?: string; image?: string; imageAlt?: string };
-  about?: { title?: string; description1?: string; description2?: string; image?: string };
+  about?: { title?: string; description1?: string; description2?: string; image?: string; imageAlt?: string };
   why?: { title?: string; cards?: { icon: string; title: string; description: string }[] };
   footer?: { desc?: string; phone?: string; email?: string; address?: string; hours?: string; copyright?: string };
 }

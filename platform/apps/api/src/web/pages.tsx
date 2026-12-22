@@ -5,8 +5,13 @@ import { Breadcrumbs, Grid, Pagination } from './components';
 import { PromoNote } from './promo';
 import { legacyImage, mediaUrl, telHref, vnd, zaloHref, DEFAULT_PHONE } from './format';
 
-export function HomePage({ site, categories, covers, newest, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; total: number }) {
+export function HomePage({ site, categories, covers, newest, rows, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; rows: { category: Category; products: ProductCard[] }[]; total: number }) {
   const h = site.hero ?? {};
+  const about = site.about;
+  const cats = categories.filter((c) => (c.product_count ?? 0) > 0);
+  // Số cột trên máy tính sao cho hàng cuối (kể cả ô "Tất cả sản phẩm") ít bị trống nhất.
+  const gap = (cols: number) => (cols - ((cats.length + 1) % cols)) % cols;
+  const catCols = [7, 8, 6].reduce((best, n) => (gap(n) < gap(best) ? n : best));
   const why = site.why?.cards ?? [
     { icon: '🏆', title: 'Chính hãng 100%', description: 'Nhập khẩu và phân phối trực tiếp thương hiệu Toyoko.' },
     { icon: '🚚', title: 'Giao hàng toàn quốc', description: 'Hơn 400 đại lý, giao nhanh, theo dõi đơn trực tuyến.' },
@@ -32,13 +37,14 @@ export function HomePage({ site, categories, covers, newest, total }: { site: Si
 
       <section class="wrap sec sec-cats">
         <div class="sec-head"><h2 class="sec-title">Danh mục sản phẩm</h2><a href="/san-pham" class="m-only">Tất cả ›</a></div>
-        <div class="cat-grid">
-          {categories.filter((c) => (c.product_count ?? 0) > 0).map((c) => (
+        <div class="cat-grid" style={`--cols:${catCols}`}>
+          {cats.map((c) => (
             <a href={`/danh-muc/${c.slug}`} class="cat-tile">
               <img src={mediaUrl(c.image_key || covers[c.id])} alt="" loading="lazy" decoding="async" width="64" height="64" />
               <span>{c.name}</span><small>{c.product_count} sản phẩm</small>
             </a>
           ))}
+          <a href="/san-pham" class="cat-tile cat-all d-only"><span>Tất cả sản phẩm</span><small>{total} sản phẩm ›</small></a>
         </div>
       </section>
 
@@ -50,6 +56,42 @@ export function HomePage({ site, categories, covers, newest, total }: { site: Si
         <Grid products={newest} eagerFirst={2} />
         <a href="/san-pham" class="btn btn-ghost btn-block m-only more">Xem tất cả {total} sản phẩm</a>
       </section>
+
+      {/* Từ đây tới phần lợi ích chỉ hiện trên máy tính; ảnh tải lười nên điện thoại không tải thêm */}
+      {rows.map(({ category, products }) => (
+        <section class="wrap sec home-row d-only">
+          <div class="sec-head"><h2 class="sec-title">{category.name}</h2><a href={`/danh-muc/${category.slug}`}>Xem tất cả {category.product_count} sản phẩm ›</a></div>
+          <Grid products={products} />
+        </section>
+      ))}
+
+      <section class="wrap sec panels d-only">
+        <div class="panel panel-dealer">
+          <h2>Trở thành đại lý Toyoko</h2>
+          <p>Chính sách đại lý hấp dẫn, hỗ trợ trưng bày và marketing.</p>
+          <a href="/dai-ly" class="btn">Đăng ký đại lý</a>
+        </div>
+        <div class="panel">
+          <h2>Bảo hành điện tử</h2>
+          <p>Kích hoạt và tra cứu bảo hành bằng số điện thoại.</p>
+          <div class="hero-cta"><a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành</a><a href="/bao-hanh" class="btn btn-line">Tra cứu bảo hành</a></div>
+        </div>
+      </section>
+
+      {about?.title && (
+        <section class="about d-only">
+          <div class="wrap about-row">
+            {about.image && <img src={legacyImage(about.image)} alt={about.imageAlt || about.title} loading="lazy" decoding="async" width="560" height="560" />}
+            <div>
+              <h2>{about.title}</h2>
+              {/* Nội dung do admin nhập, cho phép HTML cơ bản như phần chân trang */}
+              {about.description1 && <p>{raw(about.description1)}</p>}
+              {about.description2 && <p>{raw(about.description2)}</p>}
+              <a href="/lien-he" class="btn btn-ghost">Liên hệ Quang Phú</a>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section class="why">
         <div class="wrap">
