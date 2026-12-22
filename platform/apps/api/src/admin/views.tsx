@@ -4,6 +4,7 @@ import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
+import { shortVnd } from './format';
 import { PAY_FILTER_LABEL, PAY_FILTERS, PAY_STATE_LABEL, payStateOf, type PayFilter } from '../data/pay-state';
 import { avatarUrl } from '../data/staff-avatar';
 import type { AdminOrderRow } from '../data/admin-orders';
@@ -40,7 +41,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=20" />
+        <link rel="stylesheet" href="/assets/admin.css?v=21" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=2" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -192,7 +193,32 @@ export const ORDER_LIST = {
   dealer: { nav: 'orders-dealer', path: '/quan-tri/don-dai-ly', title: 'Đơn đại lý', create: '/quan-tri/don-hang/tao?loai=dai-ly' },
 } as const;
 
-export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter }) {
+/** Ô theo dõi nhanh ở đầu trang đơn hàng, theo thứ tự xử lý. `todo` là việc cửa hàng đang phải làm nên tô đỏ khi có đơn. Mỗi trạng thái nằm trong đúng một ô. */
+export const ORDER_BOARD: { label: string; statuses: OrderStatus[]; todo?: boolean }[] = [
+  { label: 'Mới đặt', statuses: ['pending_payment'] },
+  { label: 'Chờ xác nhận', statuses: ['pending_confirm'], todo: true },
+  { label: 'Cần đóng gói', statuses: ['confirmed', 'packing'], todo: true },
+  { label: 'Đang giao', statuses: ['handed_over', 'shipping'] },
+  { label: 'Đã giao', statuses: ['delivered', 'completed'] },
+  { label: 'Hoàn hàng', statuses: ['returning', 'returned'] },
+  { label: 'Đã huỷ', statuses: ['cancelled'] },
+];
+
+/** Số đơn và tổng tiền theo trạng thái. Bấm vào ô thì bỏ từ khoá và lọc thanh toán, để danh sách khớp đúng số trên ô. */
+const OrderBoard = ({ base, status, counts, values }: { base: string; status?: string; counts: Record<string, number>; values: Record<string, number> }) => {
+  const sum = (m: Record<string, number>, keys: readonly string[]) => keys.reduce((n, k) => n + (m[k] ?? 0), 0);
+  const tiles = [{ label: 'Tất cả đơn', statuses: undefined, todo: false }, ...ORDER_BOARD];
+  return (
+    <nav class="order-board" aria-label="Theo dõi nhanh trạng thái đơn hàng">
+      {tiles.map((t) => {
+        const key = t.statuses?.join(','); const n = sum(counts, t.statuses ?? ORDER_STATUSES); const v = sum(values, t.statuses ?? ORDER_STATUSES);
+        return <a href={key ? `${base}?status=${key}` : base} class={t.todo && n ? 'hot' : n ? '' : 'zero'} aria-current={(status ?? '') === (key ?? '') ? 'true' : undefined}><span>{t.label}</span><strong>{n}</strong><small title={formatVnd(v)}>{shortVnd(v)}</small></a>;
+      })}
+    </nav>
+  );
+};
+
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; values: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter }) {
   const list = p.type && ORDER_LIST[p.type];
   const canCreate = (t: 'retail' | 'dealer') => can(p.staff, 'orders.write') && (t === 'retail' || can(p.staff, 'customers.read')) && (!p.type || p.type === t);
   const href = (o: Record<string, string | number | undefined>) => {
@@ -215,6 +241,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
           </div>
         )}
       </div>
+      <OrderBoard base={list ? list.path : '/quan-tri/don-hang'} status={p.status} counts={p.counts} values={p.values} />
       <form class="ad-search order-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
         <select name="pay" aria-label="Trạng thái thanh toán"><option value="">Mọi thanh toán</option>{PAY_FILTERS.map((k) => <option value={k} selected={p.pay === k}>{PAY_FILTER_LABEL[k]}</option>)}</select>

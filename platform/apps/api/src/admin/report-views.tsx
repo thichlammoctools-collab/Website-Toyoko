@@ -1,3 +1,4 @@
+import { num, shortVnd } from './format';
 import type { Child } from 'hono/jsx';
 import { formatVnd } from '@toyoko/shared';
 import { vnDay, vnDayStart } from '../data/groups';
@@ -9,9 +10,6 @@ import { AdminLayout, PAY_LABEL } from './views';
 const DAY = 86_400_000;
 const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 const dmy = (d: string) => `${dm(d)}/${d.slice(0, 4)}`;
-const num = (n: number) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(n);
-/** Số gọn cho trục biểu đồ: 500 nghìn, 12,5 tr, 1,2 tỷ. */
-export const shortVnd = (n: number) => (n >= 1e9 ? `${num(n / 1e9)} tỷ` : n >= 1e6 ? `${num(n / 1e6)} tr` : n >= 1e3 ? `${num(n / 1e3)} nghìn` : num(n));
 /** Đỉnh trục tròn số, để nửa trục cũng là số dễ đọc. */
 export const niceTop = (max: number) => {
   if (max <= 0) return 0;

@@ -23,10 +23,10 @@ export async function listOrders(db: D1Database, f: { status?: string; q?: strin
     db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at, ${PAID_SUM} AS paid,
       CASE WHEN customer_type = 'dealer' THEN (SELECT company_name FROM customer_accounts a WHERE a.email = o.customer_email) END AS company_name FROM orders o ${w} ORDER BY created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
     db.prepare(`SELECT COUNT(*) AS n FROM orders o ${w}`).bind(...args).first<{ n: number }>(),
-    db.prepare(`SELECT status, COUNT(*) AS n FROM orders ${f.type ? 'WHERE customer_type = ?' : ''} GROUP BY status`).bind(...(f.type ? [f.type] : [])).all<{ status: string; n: number }>(),
+    db.prepare(`SELECT status, COUNT(*) AS n, SUM(total) AS v FROM orders ${f.type ? 'WHERE customer_type = ?' : ''} GROUP BY status`).bind(...(f.type ? [f.type] : [])).all<{ status: string; n: number; v: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").first<{ n: number }>(),
   ]);
-  return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)), counts: Object.fromEntries(counts.results.map((c) => [c.status, c.n])) as Record<string, number>, pendingRefunds: refunds?.n ?? 0 };
+  return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)), counts: Object.fromEntries(counts.results.map((c) => [c.status, c.n])) as Record<string, number>, values: Object.fromEntries(counts.results.map((c) => [c.status, c.v])) as Record<string, number>, pendingRefunds: refunds?.n ?? 0 };
 }
 
 export async function getOrderDetail(db: D1Database, code: string) {
