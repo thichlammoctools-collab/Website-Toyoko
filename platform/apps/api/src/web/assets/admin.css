@@ -124,3 +124,16 @@ td .inline{margin:2px 0}
 .dealer .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-self:end}.dealer .acts form{margin:0}
 .invoice-no{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.invoice-no>span{overflow-wrap:anywhere}.invoice-no dialog{text-align:left}
 @media(max-width:640px){.cards .invoice-no{justify-content:flex-end;text-align:right}}
+/* Ghi nhận thanh toán */
+.pay-form .ad-dialog-foot{position:sticky;bottom:-16px;align-items:center;justify-content:space-between;gap:12px;margin:12px -16px -16px;padding:10px 16px;background:#fff;border-top:1px solid #e3e5ea}.pay-form .ad-dialog-foot .btn{white-space:nowrap}
+.pay-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;border:1px solid #e3e5ea;border-radius:10px;padding:2px 12px 6px;margin-bottom:10px}.pay-line label{margin:6px 0}.pay-line label:nth-of-type(n+3){grid-column:1/-1}.pay-line input[type=file]{padding:7px}.pay-line select{padding-left:7px;padding-right:2px}
+.pay-remove{display:none;grid-column:1/-1;justify-self:end}.many .pay-remove{display:block}.pay-form [hidden]{display:none}
+@media(max-width:640px){.pay-form input,.pay-form select{font-size:16px;min-height:44px}}
+.pay-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.pay-kpis span{display:block;color:#666;font-size:.82rem}.pay-kpis strong{overflow-wrap:anywhere}.pay-kpis .left strong{color:#c40000}
+.pay-list{list-style:none;margin:8px 0;padding:0}.pay-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eef0f3}.pay-info{min-width:0;overflow-wrap:anywhere}.pay-info .st{margin-left:6px}.pay-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.pay-side form{margin:0}.pay-list .voided .pay-side strong{text-decoration:line-through;color:#777}
+
+/* Hai trạng thái riêng của đơn: giao hàng (st-*) và thanh toán (pay-*) */
+.two-states{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 12px;color:#555}
+td .st[class*=pay-]{margin-top:4px}
+.pay-unpaid{background:#fee2e2;color:#991b1b}.pay-partial{background:#fff3cd;color:#664d03}.pay-paid{background:#dcfce7;color:#14532d}.pay-credit{background:#ede9fe;color:#4c1d95}
+@media(max-width:640px){.order-search{flex-wrap:wrap}.order-search select{flex:1 1 40%;min-width:0}.order-search input[name=q]{flex:1 1 60%}}

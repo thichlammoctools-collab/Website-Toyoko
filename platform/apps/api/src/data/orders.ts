@@ -3,9 +3,10 @@ import {
   shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
 } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
-import { outstandingFor, type Terms } from './groups';
+import { outstandingFor, type Terms, syncCreditOrder } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
-import { ensureRefundRequest } from './payments';
+import { ensureRefundRequest, PAID_SUM } from './payments';
+import { PAY_STATE_LABEL, payStateOf } from './pay-state';
 import { promotionsByIds, saleSql } from './promotions';
 import { deductStatements, restockStatements } from './stock';
 
@@ -342,7 +343,7 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
 
 // ───────────── Xem, huỷ, chuyển trạng thái ─────────────
 export interface OrderView {
-  code: string; status: OrderStatus; status_label: string; payment_method: string; payment_status: string;
+  code: string; status: OrderStatus; status_label: string; payment_method: string; payment_status: string; payment_label: string;
   subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null;
   customer_name: string; customer_phone: string; shipping_address: Record<string, string>; customer_note: string | null;
   payment_expires_at: number | null; created_at: number; can_cancel: boolean;
@@ -351,7 +352,7 @@ export interface OrderView {
   payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
 }
 
-interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number }
+interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number; on_credit: number; paid: number }
 
 export const bankQrUrl = (bank: BankInfo, amount: number, content: string) =>
   `https://img.vietqr.io/image/${encodeURIComponent(bank.bankId)}-${encodeURIComponent(bank.accountNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(content)}&accountName=${encodeURIComponent(bank.accountName)}`;
@@ -359,7 +360,7 @@ export const bankQrUrl = (bank: BankInfo, amount: number, content: string) =>
 async function findOrder(db: D1Database, code: string, phone: string): Promise<OrderRow | null> {
   const p = normalizeVnPhone(phone);
   if (!p) return null;
-  return db.prepare('SELECT * FROM orders WHERE code = ? AND customer_phone = ?').bind(code.trim().toUpperCase(), p).first<OrderRow>();
+  return db.prepare(`SELECT o.*, ${PAID_SUM} AS paid FROM orders o WHERE o.code = ? AND o.customer_phone = ?`).bind(code.trim().toUpperCase(), p).first<OrderRow>();
 }
 
 export async function getOrderView(db: D1Database, code: string, phone: string): Promise<OrderView | null> {
@@ -373,7 +374,7 @@ export async function getOrderView(db: D1Database, code: string, phone: string):
   const payosLink = o.payment_method === 'payos' ? (await db.prepare("SELECT checkout_url FROM payments WHERE order_id = ? AND status = 'pending'").bind(o.id).first<{ checkout_url: string | null }>())?.checkout_url ?? null : null;
   const showQr = o.payment_method === 'bank_transfer' && o.status === 'pending_payment' && settings.bank;
   return {
-    code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status,
+    code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status, payment_label: PAY_STATE_LABEL[payStateOf(o)],
     subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shipping_fee, total: o.total, coupon_code: o.coupon_code,
     customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: JSON.parse(o.shipping_address), customer_note: o.customer_note,
     payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',
@@ -395,13 +396,8 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
   const stmts = [db.prepare('INSERT INTO order_events (id, order_id, from_status, to_status, actor_type, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), order.id, order.status, to, actor.type, actor.id ?? null, reason ?? null, now)];
   if (effect === 'deduct') stmts.push(...(await deductStatements(db, order.id, now)));
   if (effect === 'restock') stmts.push(...(await restockStatements(db, order.id, now)));
-  if (to === 'delivered') { // COD: khách đã trả tiền mặt cho shipper
-    stmts.push(
-      db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ? WHERE order_id = ? AND provider = 'cod' AND status = 'pending'").bind(now, order.id),
-      db.prepare("UPDATE orders SET payment_status = 'paid', delivered_at = ? WHERE id = ? AND payment_method = 'cod'").bind(now, order.id),
-      db.prepare("UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL").bind(now, order.id),
-    );
-  }
+  // Giao xong không có nghĩa là đã nhận tiền (shipper còn giữ tiền thu hộ, đơn công nợ trả sau): nhân viên ghi nhận tiền riêng.
+  if (to === 'delivered') stmts.push(db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL').bind(now, order.id));
   if (to === 'cancelled') {
     stmts.push(
       db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),
@@ -415,6 +411,7 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
     throw e;
   }
   if (effect === 'release') await releaseReservations(db, order.id, now);
+  if (to === 'delivered' || to === 'cancelled' || to === 'returned') await syncCreditOrder(db, order.id, now); // công nợ tổng được chia lại giữa các đơn
   if (to === 'cancelled') await ensureRefundRequest(db, order.id, 'Đơn đã huỷ sau khi nhận tiền', now);
 }
 
@@ -422,7 +419,8 @@ export async function cancelOrderByCustomer(db: D1Database, code: string, phone:
   const o = await findOrder(db, code, phone);
   if (!o) throw notFound('Không tìm thấy đơn hàng');
   if (o.status !== 'pending_payment' && o.status !== 'pending_confirm') throw new ApiError(409, 'cannot_cancel', 'Đơn đã được xử lý, vui lòng gọi hotline để được hỗ trợ huỷ đơn');
-  if (o.payment_status !== 'unpaid') throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');
+  const got = await db.prepare("SELECT 1 AS x FROM payments WHERE order_id = ? AND status = 'succeeded'").bind(o.id).first();
+  if (o.payment_status !== 'unpaid' || got) throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');
   await transitionOrder(db, o, 'cancelled', { type: 'customer' }, 'Khách huỷ đơn');
 }
 

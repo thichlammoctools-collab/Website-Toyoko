@@ -316,3 +316,5 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
   .ftr-sec+div:not(.ftr-sec){border-top:1px solid #2b2f37;padding-top:12px}
   .ftr-bottom{margin-top:12px;padding-top:10px}
 }
+
+.order-states{display:flex;flex-wrap:wrap;gap:8px 20px}

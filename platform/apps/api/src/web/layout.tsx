@@ -148,7 +148,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
           </a>
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
-        <script src="/assets/app.js?v=14" defer></script>
+        <script src="/assets/app.js?v=15" defer></script>
       </body>
     </html>
   );

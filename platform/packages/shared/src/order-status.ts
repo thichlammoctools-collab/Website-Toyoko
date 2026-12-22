@@ -19,7 +19,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
-  pending_payment: 'Chờ thanh toán',
+  pending_payment: 'Mới đặt',
   pending_confirm: 'Chờ xác nhận',
   confirmed: 'Đã xác nhận',
   packing: 'Đang đóng gói',

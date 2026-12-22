@@ -9,11 +9,14 @@ import { safeEqual } from '../lib/payos';
 import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { createAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
+import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail } from '../data/dealer-stats';
-import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit } from '../data/groups';
+import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment } from '../data/groups';
 import { completeRefund } from '../data/payments';
+import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
+import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
@@ -91,8 +94,9 @@ const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   const status = c.req.query('status') || undefined;
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
-  const r = await listOrders(c.env.DB, { status, q, type, page });
-  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} />);
+  const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
+  const r = await listOrders(c.env.DB, { status, q, type, pay, page });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} />);
 };
 admin.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
 admin.get('/don-dai-ly', requireStaff('orders.read'), (c) => ordersList(c, 'dealer'));
@@ -103,10 +107,11 @@ admin.get('/don-hang', requireStaff('orders.read'), (c) => ordersList(c));
 admin.route('/don-hang/tao', orderNew);
 
 const flashOf = (c: Context<AppEnv>): Flash | undefined => (c.req.query('ok') ? { ok: c.req.query('ok')! } : c.req.query('err') ? { err: c.req.query('err')! } : undefined);
-const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
+const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
   {
     const d = await getOrderDetail(c.env.DB, c.req.param('code')!);
-    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} />, status);
+    const credit = d.order.on_credit && can(c.get('staff'), 'debts.read') ? await creditOrderState(c.env.DB, d.order as { code: string; customer_email: string | null }) : null;
+    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} credit={credit} payForm={payForm} />, status);
   };
 
 admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, flashOf(c)));
@@ -125,6 +130,36 @@ const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, st
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
 act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write');
 act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
+const media = (c: Context<AppEnv>) => ({ bucket: c.env.MEDIA, images: c.env.IMAGES });
+// Đơn thường: người xử lý đơn ghi nhận. Đơn công nợ: người thu công nợ ghi nhận, tiền vào sổ công nợ của đại lý.
+admin.post('/don-hang/:code/thanh-toan', requireStaff(['orders.write', 'debts.write']), async (c) => {
+  const code = c.req.param('code'); const st = c.get('staff');
+  const f = await c.req.parseBody({ all: true });
+  const o = await c.env.DB.prepare('SELECT code, on_credit, customer_email FROM orders WHERE code = ?').bind(code).first<{ code: string; on_credit: number; customer_email: string | null }>();
+  if (!o) return c.notFound();
+  if (!can(st, o.on_credit ? 'debts.write' : 'orders.write')) throw new ApiError(403, 'forbidden', 'Bạn không có quyền ghi nhận thanh toán cho đơn này');
+  try {
+    let ok = 'Đã ghi nhận thanh toán';
+    if (o.on_credit) {
+      const credit = await creditOrderState(c.env.DB, o);
+      if (!credit) throw new ApiError(409, 'no_account', 'Không tìm thấy tài khoản đại lý của đơn này');
+      await recordDebtPayment(c.env.DB, st.id, credit.accountId, { ...f, order_code: code }, media(c));
+    } else if (await recordOrderPayment(c.env.DB, code, st.id, await parsePayForm(f, ORDER_METHODS), media(c)) === 'refund_requested') ok = 'Đơn đã huỷ trước đó nên hệ thống đã tạo yêu cầu hoàn tiền';
+    return c.redirect(`/quan-tri/don-hang/${code}?ok=${encodeURIComponent(ok)}`, 303);
+  } catch (e) {
+    if (e instanceof ApiError) return detail(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
+    throw e;
+  }
+});
+act('thanh-toan/:pid/huy', 'Đã huỷ ghi nhận thanh toán', (c, code, id) => voidOrderPayment(c.env.DB, code, c.req.param('pid')!, { id, canApprove: can(c.get('staff'), 'refunds.write') }));
+// Chứng từ có thông tin tài khoản khách nên chỉ mở cho người được xem tiền, không đi qua /media công khai.
+admin.get('/chung-tu/:id', requireStaff(), async (c) => {
+  const r = await findReceipt(c.env.DB, c.req.param('id'));
+  if (!can(c.get('staff'), r.kind === 'debt' ? 'debts.read' : REFUND_VIEW)) throw new ApiError(403, 'forbidden', 'Bạn không có quyền xem chứng từ này');
+  const obj = await c.env.MEDIA.get(r.key);
+  if (!obj) return c.notFound();
+  return c.body(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+});
 act('huy', 'Đã huỷ đơn', async (c, code, id) => staffCancel(c.env.DB, code, id, String((await c.req.parseBody()).reason ?? '')));
 act('ghi-chu', 'Đã thêm ghi chú', async (c, code, id) => addNote(c.env.DB, code, id, String((await c.req.parseBody()).body ?? '')));
 // Nhập được từ trang đơn, trang đại lý và trang công nợ: `ve` cho biết trang cần quay lại.
@@ -378,12 +413,18 @@ groupSave('/nhom-khach/:id', (c) => c.req.param('id')!, 'Đã lưu nhóm');
 
 // ── Công nợ ──
 admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
-const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
-  c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} />, status);
+const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
+  c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} payForm={payForm} />, status);
 admin.get('/cong-no/:id', requireStaff('debts.read'), (c) => debtDetail(c, flashOf(c)));
 admin.post('/cong-no/:id/thanh-toan', requireStaff('debts.write'), async (c) => {
-  try { await recordDebtPayment(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody() as { amount: unknown; method: unknown }); return c.redirect(`/quan-tri/cong-no/${c.req.param('id')}?ok=${encodeURIComponent('Đã ghi nhận thanh toán')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return debtDetail(c, { err: e.message }, 422); throw e; }
+  const f = await c.req.parseBody({ all: true });
+  try { await recordDebtPayment(c.env.DB, c.get('staff').id, c.req.param('id')!, f, media(c)); return c.redirect(`/quan-tri/cong-no/${c.req.param('id')}?ok=${encodeURIComponent('Đã ghi nhận thanh toán')}`, 303); }
+  catch (e) { if (e instanceof ApiError && e.status !== 404) return debtDetail(c, { err: e.message }, e.status === 409 ? 409 : 422, f); throw e; }
+});
+admin.post('/cong-no/:id/thanh-toan/:pid/huy', requireStaff('debts.write'), async (c) => {
+  const id = c.req.param('id');
+  try { await voidDebtPayment(c.env.DB, c.get('staff').id, id, c.req.param('pid')); return c.redirect(`/quan-tri/cong-no/${id}?ok=${encodeURIComponent('Đã huỷ ghi nhận, công nợ được cộng lại')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return debtDetail(c, { err: e.message }, 409); throw e; }
 });
 
 // ── Nhật ký và bảo hành ──

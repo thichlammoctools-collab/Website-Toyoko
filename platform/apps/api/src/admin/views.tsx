@@ -4,6 +4,7 @@ import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
+import { PAY_FILTER_LABEL, PAY_FILTERS, PAY_STATE_LABEL, payStateOf, type PayFilter } from '../data/pay-state';
 import type { AdminOrderRow } from '../data/admin-orders';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
@@ -18,12 +19,16 @@ import type { AuditRow, ClaimRow, DealerOption, SkuOption, WarrantyRow } from '.
 import type { WarrantyRequestRow } from '../data/warranty-requests';
 import { imageKeys } from '../data/admin-extra';
 import { INVOICE_EDIT, PERMISSION_GROUPS, REFUND_VIEW } from './permissions';
+import { METHOD_LABEL, PayDialog, PayList, type PayTarget } from './payment-views';
+import { DEBT_METHODS, ORDER_METHODS } from '../data/receipts';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
 export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const PAY_LABEL: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', vnpay: 'VNPay', momo: 'MoMo' };
 const PAYTX_LABEL: Record<string, string> = { pending: 'đang chờ', succeeded: 'thành công', failed: 'thất bại', cancelled: 'đã huỷ', expired: 'hết hạn' };
-const PAYST_LABEL: Record<string, string> = { unpaid: 'Chưa thanh toán', paid: 'Đã thanh toán', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền' };
+
+const payState = (o: Parameters<typeof payStateOf>[0]) => PAY_STATE_LABEL[payStateOf(o)];
+const PayBadge = ({ o }: { o: Parameters<typeof payStateOf>[0] }) => <span class={`st pay-${payStateOf(o)}`}>{payState(o)}</span>;
 
 export function AdminLayout({ title, staff, nav, children }: { title: string; staff?: Staff; nav?: NavKey; children: Child }) {
   return (
@@ -169,12 +174,12 @@ export const ORDER_LIST = {
   dealer: { nav: 'orders-dealer', path: '/quan-tri/don-dai-ly', title: 'Đơn đại lý', create: '/quan-tri/don-hang/tao?loai=dai-ly' },
 } as const;
 
-export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer' }) {
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter }) {
   const list = p.type && ORDER_LIST[p.type];
   const canCreate = (t: 'retail' | 'dealer') => can(p.staff, 'orders.write') && (t === 'retail' || can(p.staff, 'customers.read')) && (!p.type || p.type === t);
   const href = (o: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
-    for (const [k, v] of Object.entries({ status: p.status, q: p.q, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
+    for (const [k, v] of Object.entries({ status: p.status, q: p.q, pay: p.pay, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
     const s = u.toString();
     return (list ? list.path : '/quan-tri/don-hang') + (s ? '?' + s : '');
   };
@@ -192,8 +197,9 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
           </div>
         )}
       </div>
-      <form class="ad-search" method="get">
+      <form class="ad-search order-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
+        <select name="pay" aria-label="Trạng thái thanh toán"><option value="">Mọi thanh toán</option>{PAY_FILTERS.map((k) => <option value={k} selected={p.pay === k}>{PAY_FILTER_LABEL[k]}</option>)}</select>
         <input name="q" value={p.q ?? ''} placeholder={p.type === 'dealer' ? 'Mã đơn, SĐT, tên đại lý, số hóa đơn' : 'Mã đơn, SĐT, tên khách, số hóa đơn'} aria-label="Tìm đơn" />
         <button class="btn">Tìm</button>
       </form>
@@ -203,7 +209,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
       </div>
       <div class="table-wrap cards order-cards">
         <table>
-          <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Thanh toán</th><th class="num">Tổng tiền</th><th>Trạng thái</th></tr></thead>
+          <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Thanh toán</th><th class="num">Tổng tiền</th><th>Giao hàng</th></tr></thead>
           <tbody>
             {p.rows.length === 0 && <tr><td colspan={6} class="muted">Không có đơn hàng.</td></tr>}
             {p.rows.map((o) => (
@@ -211,7 +217,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
                 <td><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
                 <td>{fmtTime(o.created_at)}</td>
                 <td>{o.company_name || o.customer_name} {!p.type && o.customer_type === 'dealer' && <span class="st st-confirmed">Đại lý</span>}<br /><span class="muted">{o.company_name ? `${o.customer_name} · ` : ''}{o.customer_phone}</span></td>
-                <td>{o.on_credit ? 'Công nợ' : PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><span class="muted">{PAYST_LABEL[o.payment_status]}</span></td>
+                <td>{o.on_credit ? 'Công nợ' : PAY_LABEL[o.payment_method] ?? o.payment_method}<br /><PayBadge o={o} /></td>
                 <td class="num">{formatVnd(o.total)}</td>
                 <td><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status]}</span></td>
               </tr>
@@ -235,7 +241,9 @@ type Detail = Awaited<ReturnType<typeof import('../data/admin-orders').getOrderD
 type Shipment = Awaited<ReturnType<typeof import('../data/shipments').getShipments>>;
 const CARRIER: Record<string, string> = { store: 'Tự giao / thủ công', ghn: 'GHN' };
 
-export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; flash?: { ok?: string; err?: string } }) {
+type CreditState = Awaited<ReturnType<typeof import('../data/groups').creditOrderState>>;
+
+export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit, payForm }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; flash?: { ok?: string; err?: string }; credit?: CreditState; payForm?: Record<string, unknown> }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
   const list = ORDER_LIST[o.customer_type === 'dealer' ? 'dealer' : 'retail'];
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
@@ -244,12 +252,21 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
   const sw = can(staff, 'shipments.write');
   const money = can(staff, REFUND_VIEW);
   const inv = o.invoice_info ? JSON.parse(o.invoice_info) as { companyName: string; taxCode: string; address: string; email?: string } : null;
+  // Đơn thường thu theo bảng payments; đơn công nợ thu theo sổ công nợ của đại lý
+  const received = d.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0);
+  const paid = o.on_credit ? credit?.paid ?? 0 : received;
+  const closed = ['cancelled', 'returning', 'returned'].includes(status);
+  const due = closed ? 0 : o.on_credit ? credit?.remaining ?? 0 : o.payment_status === 'unpaid' ? Math.max(0, o.total - received) : 0;
+  const canPay = due > 0 && (o.on_credit ? can(staff, 'debts.write') && !!credit : w);
+  const showMoney = o.on_credit ? !!credit : money;
+  const ghnCod = shipments.find((s) => s.carrier === 'ghn' && s.status !== 'cancelled' && s.cod_amount > 0 && ['handed_over', 'shipping'].includes(status))?.cod_amount;
   return (
     <AdminLayout title={`Đơn ${o.code}`} staff={staff} nav={list.nav}>
       <p><a href={list.path}>← {list.title}</a></p>
       {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
-      {flash?.err && <p class="err" role="alert">{flash.err}</p>}
-      <h1>Đơn {o.code} <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></h1>
+      {flash?.err && !(payForm && canPay) && <p class="err" role="alert">{flash.err}</p>}
+      <h1>Đơn {o.code}</h1>
+      <p class="two-states"><span>Giao hàng <span class={`st st-${status}`}>{ORDER_STATUS_LABEL[status]}</span></span><span>Thanh toán <PayBadge o={{ on_credit: o.on_credit, payment_status: o.payment_status, paid: d.payments.filter((p) => p.status === 'succeeded').reduce((n, p) => n + p.amount, 0) }} /></span></p>
       <div class="grid2">
         <section class="ad-card">
           <h2>Khách hàng</h2>
@@ -260,8 +277,28 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
         </section>
         <section class="ad-card">
           <h2>Thanh toán</h2>
-          <p>{o.on_credit ? `Công nợ ${o.debt_days} ngày (${o.debt_mode === 'monthly' ? 'chốt tháng' : 'theo đơn'})` : PAY_LABEL[o.payment_method] ?? o.payment_method} · <strong>{PAYST_LABEL[o.payment_status]}</strong>{o.group_name ? ` · Nhóm ${o.group_name}` : ''}{o.group_discount ? ` · Chiết khấu nhóm ${formatVnd(o.group_discount)}` : ''}</p>
-          {money && d.payments.map((p) => <p class="muted">{PAY_LABEL[p.provider] ?? p.provider}: {formatVnd(p.amount)} · {PAYTX_LABEL[p.status] ?? p.status}{p.paid_at ? ` · ${fmtTime(p.paid_at)}` : ''}{p.provider_ref ? ` · mã ${p.provider_ref}` : ''}</p>)}
+          <p>{o.on_credit ? `Công nợ ${o.debt_days} ngày (${o.debt_mode === 'monthly' ? 'chốt tháng' : 'theo đơn'})` : PAY_LABEL[o.payment_method] ?? o.payment_method} · <strong>{payState({ on_credit: o.on_credit, payment_status: o.payment_status, paid: received })}</strong>{o.group_name ? ` · Nhóm ${o.group_name}` : ''}{o.group_discount ? ` · Chiết khấu nhóm ${formatVnd(o.group_discount)}` : ''}</p>
+          {showMoney && (
+            <div class="pay-kpis">
+              <div><span>Tổng đơn</span><strong>{formatVnd(o.total)}</strong></div>
+              <div><span>Đã thu</span><strong>{formatVnd(paid)}</strong></div>
+              <div class={due > 0 ? 'left' : ''}><span>{o.on_credit ? 'Còn nợ' : 'Còn phải thu'}</span><strong>{formatVnd(due)}</strong></div>
+            </div>
+          )}
+          {!o.on_credit && money && <PayList csrf={staff.csrf} rows={d.payments.filter((p) => p.status === 'succeeded' || p.voided_at).map((p) => ({
+            id: p.id, label: p.method ? METHOD_LABEL[p.method] ?? p.method : PAY_LABEL[p.provider] ?? p.provider, amount: p.amount, when: fmtTime(p.paid_at), staff: p.staff_name, reference: p.reference ?? p.provider_ref, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at,
+            voidAction: w && p.provider !== 'payos' && !closed && ['unpaid', 'paid'].includes(o.payment_status) && (can(staff, 'refunds.write') || p.staff_id === staff.id) ? act(`thanh-toan/${p.id}/huy`) : undefined,
+          }))} />}
+          {!!o.on_credit && credit && <PayList csrf={staff.csrf} rows={credit.payments.map((p) => ({ id: p.id, label: METHOD_LABEL[p.method] ?? p.method, amount: p.amount, when: fmtDay(p.paid_at), staff: p.staff_name, reference: p.reference, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at }))} />}
+          {!!o.on_credit && credit && <p class="muted">Đã thu gồm cả phần trừ từ công nợ tổng. <a href={`/quan-tri/cong-no/${credit.accountId}`}>Xem công nợ của đại lý</a></p>}
+          {!o.on_credit && due > 0 && ['delivered', 'completed'].includes(status) && <p class="warn">Đã giao hàng nhưng chưa ghi nhận đủ tiền.</p>}
+          {canPay && <p class="right"><button type="button" class="btn primary" data-dialog="pay">Ghi nhận thanh toán</button></p>}
+          {canPay && (
+            <PayDialog id="pay" action={act('thanh-toan')} csrf={staff.csrf} due={due} prefill={due} methods={o.on_credit ? DEBT_METHODS : ORDER_METHODS} form={payForm} err={flash?.err}>
+              <p class="muted">Đơn {o.code}. Thu một phần cũng được, phần còn lại {o.on_credit ? 'vẫn tính vào công nợ' : 'thu khi giao hàng rồi ghi nhận tiếp'}.</p>
+              {ghnCod && <p class="warn">GHN đang thu hộ {formatVnd(ghnCod)}. Nếu khách đã trả trước, hãy sửa tiền thu hộ trên GHN.</p>}
+            </PayDialog>
+          )}
           {money && d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}</p>)}
         </section>
         <section class="ad-card">
@@ -283,14 +320,13 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash }: { st
           <h2>Xử lý đơn</h2>
           <div class="actions">
             {status === 'pending_confirm' && <form method="post" action={act('xac-nhan')} class="inline">{csrf}<button class="btn primary">Xác nhận đơn</button></form>}
-            {status === 'pending_payment' && o.payment_method === 'bank_transfer' && <form method="post" action={act('da-nhan-tien')} class="inline">{csrf}<button class="btn primary">Đã nhận tiền chuyển khoản</button></form>}
             {['pending_payment', 'pending_confirm', 'confirmed', 'packing'].includes(status) && (
               <form method="post" action={act('huy')} class="inline">{csrf}<input name="reason" placeholder="Lý do huỷ đơn" required minlength={3} /><button class="btn danger">Huỷ đơn</button></form>
             )}
             {['handed_over', 'shipping', 'delivered', 'completed', 'returning', 'returned', 'cancelled'].includes(status) && <span class="muted">Không còn thao tác thủ công ở trạng thái này.</span>}
           </div>
-          {o.payment_status === 'paid' && <p class="muted">Huỷ đơn đã thanh toán sẽ tự tạo yêu cầu hoàn tiền.</p>}
-          {!o.on_credit && ['paid', 'partially_refunded'].includes(o.payment_status) && <p class="right"><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
+          {!o.on_credit && received > 0 && !closed && <p class="muted">Huỷ đơn đã nhận tiền sẽ tự tạo yêu cầu hoàn tiền.</p>}
+          {!o.on_credit && received > 0 && o.payment_status !== 'refunded' && <p class="right"><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
         </section>
       )}
       {(shipments.length > 0 || (sw && ['confirmed', 'packing', 'handed_over', 'shipping', 'delivered', 'returning'].includes(status))) && (
@@ -1253,8 +1289,14 @@ export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Sta
   );
 }
 
-export function DebtDetailPage({ staff, d, flash, prefill }: { staff: Staff; d: { account: { id: string; email: string; name: string | null; company_name: string | null }; ledger: Ledger; payments: { id: string; amount: number; method: string; note: string | null; paid_at: number }[]; committed: number }; flash?: Flash; prefill?: 'all' | 'late' }) {
-  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+export function DebtDetailPage({ staff, d, flash, prefill, payForm }: { staff: Staff; d: Awaited<ReturnType<typeof import('../data/groups').accountLedger>>; flash?: Flash; prefill?: 'all' | 'late'; payForm?: Record<string, unknown> }) {
+  const write = can(staff, 'debts.write');
+  const targets: PayTarget[] = [
+    ...(d.ledger.owed > 0 ? [{ code: '', label: `Công nợ tổng, còn ${formatVnd(d.ledger.owed)}`, due: d.ledger.owed }] : []),
+    ...d.ledger.lines.filter((l) => l.remaining > 0).map((l) => ({ code: l.code, label: `Đơn ${l.code}, còn ${formatVnd(l.remaining)}`, due: l.remaining })),
+    ...d.waiting.filter((l) => l.remaining > 0).map((l) => ({ code: l.code, label: `Đơn ${l.code} (chưa giao), còn ${formatVnd(l.remaining)}`, due: l.remaining })),
+  ];
+  const canPay = write && targets.length > 0;
   const day = fmtDay;
   const { owed, overdue, lines } = d.ledger;
   const open = lines.filter((l) => l.remaining > 0); const settled = lines.filter((l) => l.remaining <= 0);
@@ -1265,13 +1307,14 @@ export function DebtDetailPage({ staff, d, flash, prefill }: { staff: Staff; d: 
       <td data-l="Ngày giao">{day(l.delivered_at)}{l.statement ? ` · kỳ ${l.statement}` : ''}</td>
       <td data-l="Hạn trả">{day(l.due)}</td>
       <td class="num" data-l="Giá trị">{formatVnd(l.total)}</td>
+      <td class="num" data-l="Đã trả">{formatVnd(l.paid)}</td>
       <td class="num" data-l="Còn nợ"><strong>{formatVnd(l.remaining)}</strong></td>
       <td data-l="Hóa đơn"><InvoiceNo staff={staff} o={l} ve={`cong-no/${d.account.id}`} /></td>
     </tr>
   );
   const table = (rows: Ledger['lines']) => (
     <div class="table-wrap cards"><table>
-      <thead><tr><th>Đơn</th><th>Ngày giao</th><th>Hạn trả</th><th class="num">Giá trị</th><th class="num">Còn nợ</th><th>Số hóa đơn</th></tr></thead>
+      <thead><tr><th>Đơn</th><th>Ngày giao</th><th>Hạn trả</th><th class="num">Giá trị</th><th class="num">Đã trả</th><th class="num">Còn nợ</th><th>Số hóa đơn</th></tr></thead>
       <tbody>{rows.map(line)}</tbody>
     </table></div>
   );
@@ -1280,38 +1323,35 @@ export function DebtDetailPage({ staff, d, flash, prefill }: { staff: Staff; d: 
       <p><a href="/quan-tri/cong-no">← Công nợ</a></p>
       <h1>{d.account.company_name || d.account.name || d.account.email}</h1>
       <p class="muted">{d.account.email}</p>
-      <FlashMsg f={flash} />
+      {!(payForm && canPay) && <FlashMsg f={flash} />}
       <div class="kpis two">
         <div class="kpi"><span>Đang nợ</span><strong>{formatVnd(owed)}</strong><small>{d.committed > owed ? `Thêm ${formatVnd(d.committed - owed)} đơn chưa giao` : `${open.length} đơn chưa trả đủ`}</small></div>
         <div class={overdue ? 'kpi bad' : 'kpi'}><span>Quá hạn</span><strong>{formatVnd(overdue)}</strong><small>{overdue ? 'Cần nhắc thanh toán' : d.ledger.nextDue ? `Hạn gần nhất ${day(d.ledger.nextDue)}` : 'Không có khoản trễ'}</small></div>
       </div>
-      {can(staff, 'debts.write') && owed > 0 && (
-        <section class="ad-card" id="thu">
-          <h2>Thu tiền</h2>
-          <p class="muted">Tiền trả được trừ vào đơn có hạn sớm nhất trước.</p>
-          <div class="tabs">
-            <a href={`/quan-tri/cong-no/${d.account.id}?thu=all#thu`} class={prefill === 'all' ? 'on' : ''}>Trả hết {formatVnd(owed)}</a>
-            {overdue > 0 && overdue < owed && <a href={`/quan-tri/cong-no/${d.account.id}?thu=late#thu`} class={prefill === 'late' ? 'on' : ''}>Trả phần trễ {formatVnd(overdue)}</a>}
-          </div>
-          <form method="post" action={`/quan-tri/cong-no/${d.account.id}/thanh-toan`} class="stack">{csrf}
-            <label>Số tiền (đ)<input name="amount" inputmode="numeric" value={amount ? String(amount) : ''} required /></label>
-            <label>Hình thức<select name="method"><option value="bank_transfer">Chuyển khoản</option><option value="cash">Tiền mặt</option></select></label>
-            <label>Ngày thanh toán (để trống = hôm nay)<input type="date" name="paid_on" max={vnDay(Date.now())} /></label>
-            <label>Ghi chú<input name="note" maxlength={300} /></label>
-            <div class="right"><button class="btn primary">Ghi nhận thanh toán</button></div>
-          </form>
-        </section>
+      {d.ledger.credit > 0 && <p>Trả dư <strong>{formatVnd(d.ledger.credit)}</strong>, tự trừ vào đơn sau.</p>}
+      {canPay && (
+        <div class="right">
+          {owed > 0 && <a class="btn" href={`/quan-tri/cong-no/${d.account.id}?thu=all`}>Trả hết {formatVnd(owed)}</a>}
+          {overdue > 0 && overdue < owed && <a class="btn" href={`/quan-tri/cong-no/${d.account.id}?thu=late`}>Trả phần trễ {formatVnd(overdue)}</a>}
+          <button type="button" class="btn primary" data-dialog="pay">Ghi nhận thanh toán</button>
+        </div>
+      )}
+      {canPay && (
+        <PayDialog id="pay" action={`/quan-tri/cong-no/${d.account.id}/thanh-toan`} csrf={staff.csrf} due={targets[0]!.due} methods={DEBT_METHODS} targets={targets} form={payForm} err={flash?.err} prefill={amount || undefined} open={amount > 0}>
+          <p class="muted">Chọn Công nợ tổng thì tiền trừ dần vào đơn đến hạn trước. Chọn một đơn thì chỉ trừ vào đơn đó.</p>
+        </PayDialog>
       )}
       <h2>Đơn còn nợ ({open.length})</h2>
       {open.length === 0 ? <p class="ad-card muted">Không còn đơn nào đang nợ.</p> : table(open)}
       {settled.length > 0 && <details class="ad-card"><summary>Đơn đã trả đủ ({settled.length})</summary>{table(settled)}</details>}
-      <h2>Lịch sử thanh toán</h2>
-      {d.payments.length === 0 ? <p class="ad-card muted">Chưa có thanh toán.</p> : (
-        <div class="table-wrap cards"><table>
-          <thead><tr><th>Ngày</th><th class="num">Số tiền</th><th>Hình thức</th><th>Ghi chú</th></tr></thead>
-          <tbody>{d.payments.map((p) => <tr><td><strong>{day(p.paid_at)}</strong></td><td class="num" data-l="Số tiền">{formatVnd(p.amount)}</td><td data-l="Hình thức">{p.method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}</td>{p.note ? <td data-l="Ghi chú">{p.note}</td> : <td></td>}</tr>)}</tbody>
-        </table></div>
-      )}
+      <section class="ad-card">
+        <h2>Lịch sử thanh toán</h2>
+        {d.payments.length === 0 && <p class="muted">Chưa có thanh toán.</p>}
+        <PayList csrf={staff.csrf} rows={d.payments.map((p) => ({
+          id: p.id, label: METHOD_LABEL[p.method] ?? p.method, target: p.order_code ? `Đơn ${p.order_code}` : 'Công nợ tổng', amount: p.amount, when: day(p.paid_at), staff: p.staff_name, reference: p.reference, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at,
+          voidAction: write ? `/quan-tri/cong-no/${d.account.id}/thanh-toan/${p.id}/huy` : undefined,
+        }))} />
+      </section>
     </AdminLayout>
   );
 }
@@ -1480,7 +1520,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
   type Todo = [string, number, string];
   const items: Todo[] = todo ? [
     ...(can(staff, 'orders.read') ? [
-      ['Chờ xác nhận', todo.pendingConfirm, '/quan-tri/don-hang?status=pending_confirm'], ['Chờ thanh toán', todo.pendingPayment, '/quan-tri/don-hang?status=pending_payment'],
+      ['Chờ xác nhận', todo.pendingConfirm, '/quan-tri/don-hang?status=pending_confirm'], ['Mới đặt', todo.pendingPayment, '/quan-tri/don-hang?status=pending_payment'],
       ['Cần đóng gói', todo.packing, '/quan-tri/don-hang?status=confirmed,packing'], ['Đang giao', todo.inTransit, '/quan-tri/don-hang?status=handed_over,shipping'], ['Đang hoàn hàng', todo.returning, '/quan-tri/don-hang?status=returning'],
     ] satisfies Todo[] : []),
     ...(can(staff, REFUND_VIEW) ? [['Yêu cầu hoàn tiền', todo.refunds, '/quan-tri/hoan-tien'] satisfies Todo] : []),
