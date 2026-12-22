@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
-import { ApiError, errorResponse } from '../lib/errors';
+import { ApiError, errorResponse, isPageFault, logFault } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
 import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
 import { safeEqual } from '../lib/payos';
@@ -595,6 +595,12 @@ admin.post('/dat-truoc/:id', requireStaff('orders.write'), async (c) => {
 // ── Lỗi và đường dẫn lạ: hiện trang có menu thay vì chữ trơn hoặc JSON ──
 admin.all('*', async (c) => c.html(<MessagePage staff={(await loadStaff(c)) ?? undefined} title="Không tìm thấy trang" message="Đường dẫn không đúng hoặc nội dung đã bị xoá." />, 404));
 admin.onError(async (e, c) => {
+  if (isPageFault(e, c)) {
+    const code = logFault(e);
+    const url = new URL(c.req.url);
+    const staff = (await loadStaff(c).catch(() => null)) ?? undefined;
+    return c.html(<MessagePage staff={staff} title="Trang đang gặp sự cố" message="Lỗi từ phía hệ thống, không phải do thao tác của anh chị. Vui lòng thử lại sau giây lát." fault={{ code, retry: url.pathname + url.search }} />, 500);
+  }
   if (!(e instanceof ApiError)) return errorResponse(e, c);
   return c.html(<MessagePage staff={(await loadStaff(c)) ?? undefined} title="Không thực hiện được" message={e.message} />, e.status);
 });

@@ -154,11 +154,12 @@
       if (fresh) history.replaceState(null, '', location.pathname);
       body.innerHTML = (fresh ? '<div class="order-box box-ok" role="status"><strong>Đặt hàng thành công!</strong> ' + (o.status === 'pending_payment' ? 'Anh chị thanh toán theo hướng dẫn dưới đây để giữ hàng.' : 'Cửa hàng sẽ liên hệ xác nhận đơn.') + '</div>' : '') +
         '<div class="sec-head"><h1 class="page-title">Đơn ' + esc(o.code) + '</h1><a class="btn btn-ghost" href="/tai-khoan">← Đơn hàng của tôi</a></div>' +
-        '<div class="order-box">' + Q.states(o) + stepper(o.status) + (o.remaining ? Q.payBlock(o) : '') + (o.can_cancel ? '<p><button type="button" class="btn btn-ghost" data-cancel>Huỷ đơn</button></p>' : '') + '</div>' +
+        (o.closed ? Q.closedBlock(o) : '<div class="order-box">' + Q.states(o) + stepper(o.status) + (o.remaining ? Q.payBlock(o) : '') + (o.can_cancel ? '<p><button type="button" class="btn btn-ghost" data-cancel>Huỷ đơn</button></p>' : '') + '</div>') +
         (o.warranty_skus.length ? '<div class="order-box"><h2>Kích hoạt bảo hành</h2><p>Quét mã trên sản phẩm để bắt đầu tính bảo hành điện tử.</p>' + o.items.filter(function (i) { return o.warranty_skus.indexOf(i.sku) >= 0; }).map(function (i) { return '<div class="co-line acc-act"><span>' + esc(i.name) + '</span><a href="/bao-hanh/kich-hoat?sku=' + encodeURIComponent(i.sku) + '">Kích hoạt</a></div>'; }).join('') + '</div>' : '') +
         '<div class="acc-cols"><div class="order-box">' + Q.itemsBlock(o) + '<h2>Đã thanh toán</h2>' + (o.payments.length ? o.payments.map(function (p) { return payRow(p); }).join('') : '<p class="muted">Chưa ghi nhận khoản nào.</p>') +
         (o.remaining ? '<div class="co-line"><strong>Còn phải trả</strong><strong>' + fmt(o.remaining) + '</strong></div>' : '') + (o.on_credit ? '<p class="muted">Đơn ghi công nợ.</p>' : '') + '</div>' +
         '<div class="order-box">' + Q.shipBlock(o) + Q.addressBlock(o) + Q.stepsBlock(o) + '</div></div>';
+      Q.bindReorder(body, o);
       var cb = $('[data-cancel]', body);
       if (cb) cb.addEventListener('click', function () {
         if (!confirm('Bạn chắc chắn muốn huỷ đơn này?')) return;

@@ -309,6 +309,7 @@ export function CartPage() {
   return (
     <div class="wrap sec page cart-page">
       <PageTop title="Giỏ hàng" />
+      <p class="cart-warn" data-cart-warn role="status" hidden></p>
       <div class="cart-cols">
         <div data-cart-list><p class="muted">Đang tải giỏ hàng...</p></div>
         <aside class="cart-summary" data-cart-summary hidden>
@@ -316,8 +317,9 @@ export function CartPage() {
           <div class="row"><span>Số lượng</span><b data-cart-qty-sum>0 sản phẩm</b></div>
           <div class="row total"><span>Tạm tính</span><strong data-cart-subtotal>0đ</strong></div>
           <p class="muted">Phí vận chuyển và mã giảm giá tính ở bước thanh toán.</p>
-          <a href="/thanh-toan" class="btn btn-primary btn-block">Tiến hành đặt hàng<Icon name="arrow" /></a>
+          <a href="/thanh-toan" class="btn btn-primary btn-block" data-cart-checkout>Tiến hành đặt hàng<Icon name="arrow" /></a>
           <a href="/san-pham" class="btn btn-ghost btn-block">Chọn thêm sản phẩm</a>
+          <p class="muted" data-cart-note hidden>Bỏ hàng ngừng bán khỏi giỏ để đặt tiếp. Hàng ngừng bán không tính vào tạm tính.</p>
         </aside>
       </div>
     </div>

@@ -80,20 +80,58 @@
     }
   });
 
+  /* Mặt hàng đã ngừng bán: mã biến thể → đường dẫn danh mục để tìm hàng tương tự. */
+  var gone = {};
+  function checkCart() {
+    var items = read();
+    if (!document.querySelector('[data-cart-list]') || !items.length) return;
+    var ids = items.slice(0, 50).map(function (i) { return i.variantId; });
+    fetch('/api/v1/cart/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: ids }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        if (!r) return;
+        var found = {};
+        r.data.forEach(function (v) { found[v.variantId] = v; });
+        gone = {};
+        ids.forEach(function (id) {
+          var v = found[id];
+          if (!v || !v.available) gone[id] = v && v.category_slug ? '/danh-muc/' + encodeURIComponent(v.category_slug) : '/san-pham';
+        });
+        renderCart();
+      })
+      .catch(function () {});
+  }
+
+  function cartSummary(items) {
+    var live = items.filter(function (i) { return !gone[i.variantId]; });
+    var dead = items.length - live.length;
+    document.querySelector('[data-cart-qty-sum]').textContent = live.reduce(function (s, i) { return s + i.quantity; }, 0) + ' sản phẩm';
+    document.querySelector('[data-cart-subtotal]').textContent = live.length ? fmt(live.reduce(function (s, i) { return s + i.price * i.quantity; }, 0)) : '0đ';
+    var warn = document.querySelector('[data-cart-warn]');
+    warn.hidden = !dead; warn.textContent = dead ? dead + ' sản phẩm trong giỏ không còn bán, chưa đặt hàng được.' : '';
+    document.querySelector('[data-cart-note]').hidden = !dead;
+    var go = document.querySelector('[data-cart-checkout]');
+    go.classList.toggle('is-disabled', !!dead);
+    if (dead) { go.removeAttribute('href'); go.setAttribute('aria-disabled', 'true'); }
+    else { go.setAttribute('href', '/thanh-toan'); go.removeAttribute('aria-disabled'); }
+  }
+
   function renderCart() {
     var list = document.querySelector('[data-cart-list]'); if (!list) return;
     var items = read(); var summary = document.querySelector('[data-cart-summary]');
-    if (!items.length) { list.innerHTML = '<div class="empty"><p>Giỏ hàng đang trống.</p><a class="btn btn-primary" href="/san-pham">Xem sản phẩm</a></div>'; summary.hidden = true; return; }
+    if (!items.length) { list.innerHTML = '<div class="empty"><p>Giỏ hàng đang trống.</p><a class="btn btn-primary" href="/san-pham">Xem sản phẩm</a></div>'; summary.hidden = true; document.querySelector('[data-cart-warn]').hidden = true; return; }
     list.innerHTML = items.map(function (i) {
       var href = '/san-pham/' + esc(i.slug) + (i.sku ? '?sku=' + encodeURIComponent(i.sku) : '');
+      if (gone[i.variantId]) return '<div class="cart-item is-gone"><img src="' + esc(i.image) + '" alt="">' +
+        '<div class="cart-t"><h3>' + esc(i.name) + '</h3><span class="st st-warn">Ngừng bán</span><p>Sản phẩm này không còn bán. Bỏ khỏi giỏ để đặt hàng tiếp.</p>' +
+        '<div class="acts"><button type="button" class="btn btn-primary" data-cart-remove data-id="' + esc(i.variantId) + '">Bỏ khỏi giỏ</button><a class="btn btn-ghost" href="' + esc(gone[i.variantId]) + '">Xem hàng tương tự</a></div></div></div>';
       return '<div class="cart-item"><a href="' + href + '"><img src="' + esc(i.image) + '" alt=""></a>' +
         '<div class="cart-t"><h3><a href="' + href + '">' + esc(i.name) + '</a></h3><small>' + (i.sku ? 'Mã ' + esc(i.sku) + ' · ' : '') + 'Đơn giá ' + fmt(i.price) + '</small>' +
         '<button class="rm" data-cart-remove data-id="' + esc(i.variantId) + '">Xoá</button></div>' +
         '<div class="qty"><button data-cart-dec data-id="' + esc(i.variantId) + '" aria-label="Giảm">−</button><input type="number" min="1" max="' + cap(i) + '" value="' + i.quantity + '" data-cart-qty data-id="' + esc(i.variantId) + '" aria-label="Số lượng"><button data-cart-inc data-id="' + esc(i.variantId) + '" aria-label="Tăng">+</button></div><strong class="price">' + fmt(i.price * i.quantity) + '</strong></div>';
     }).join('');
     summary.hidden = false;
-    document.querySelector('[data-cart-qty-sum]').textContent = items.reduce(function (s, i) { return s + i.quantity; }, 0) + ' sản phẩm';
-    document.querySelector('[data-cart-subtotal]').textContent = fmt(items.reduce(function (s, i) { return s + i.price * i.quantity; }, 0));
+    cartSummary(items);
   }
 
   /* Gõ số lượng trực tiếp trong giỏ: sai thì báo rõ và giữ số cũ, không đổi ngầm thành 1. */
@@ -115,8 +153,8 @@
   });
 
   window.QPCart = { read: read, write: write };
-  renderCount(); renderCart();
-  window.addEventListener('storage', function (e) { if (e.key === KEY) { renderCount(); renderCart(); } });
+  renderCount(); renderCart(); checkCart();
+  window.addEventListener('storage', function (e) { if (e.key === KEY) { renderCount(); renderCart(); checkCart(); } });
 })();
 
 /* Thanh toán, kết quả đơn hàng và tra cứu đơn */
@@ -170,7 +208,10 @@
     var idemKey = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, '');
     var coupon = '';
     var couponInvalid = false;
-    var showErr = function (m) { errBox.textContent = m; errBox.hidden = !m; };
+    var showErr = function (m) {
+      errBox.textContent = m; errBox.hidden = !m;
+      if (m && m.indexOf('không còn bán') >= 0) { var a = document.createElement('a'); a.href = '/gio-hang'; a.textContent = ' Mở giỏ hàng'; errBox.appendChild(a); }
+    };
     var couponMsg = $('[data-coupon-msg]');
     var showCoupon = function (m, ok) {
       if (!couponMsg) return;
@@ -301,7 +342,52 @@
     return '<h2>Giao đến</h2><p>' + esc(o.customer_name) + ' – ' + esc(o.customer_phone) + '<br>' + esc([a.street, a.ward, a.provinceName || a.provinceCode].filter(Boolean).join(', ')) + '</p>';
   };
   var stepsBlock = function (o) { return '<h2>Tiến trình</h2><ol>' + o.events.map(function (e) { return '<li>' + esc(e.label) + ' – ' + when(e.created_at) + '</li>'; }).join('') + '</ol>'; };
-  window.QP = { TONE: TONE, shortage: shortage, onShortage: onShortage, api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
+  /* Đơn đã huỷ / đang hoàn / đã hoàn: báo tình trạng, tiền đã trả và việc cần làm tiếp. */
+  var day = function (t) { return new Date(t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  var closedBlock = function (o) {
+    var c = o.closed, back = o.status === 'returning', cancelled = o.status === 'cancelled';
+    var phone = o.store_phone, tel = 'tel:' + String(phone).replace(/[^0-9+]/g, '');
+    var head = cancelled ? 'Đơn đã huỷ' + (c.at ? ' ngày ' + day(c.at) : '') : back ? 'Đơn đang được hoàn về cửa hàng' : 'Đơn đã hoàn về cửa hàng';
+    var sub = cancelled ? (c.reason ? 'Lý do: ' + c.reason : '') : c.at ? 'Giao hàng ngày ' + day(c.at) + ' không thành công.' : '';
+    var html = '<div class="order-note ' + (cancelled ? 'is-red' : 'is-yellow') + '"><strong>' + head + '</strong>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>';
+    if (c.received > 0) {
+      var refund = c.pending || c.refunded;
+      var pill = c.pending ? ['on', 'Đang chờ hoàn'] : c.refunded ? ['ok', 'Đã hoàn'] : ['on', 'Chưa hoàn'];
+      var masked = String(o.customer_phone).replace(/^(\d\d)\d+(\d\d)$/, '$1•• ••• •$2');
+      var note = c.pending ? 'Cửa hàng sẽ gọi số ' + masked + ' để xác nhận tài khoản nhận tiền.' : c.refunded ? '' : back ? 'Tiền được hoàn sau khi cửa hàng nhận lại hàng.' : 'Cửa hàng sẽ liên hệ về việc hoàn tiền.';
+      html += '<div class="order-box"><h2>Tiền đã thanh toán</h2><div class="co-line"><span>Đã nhận</span><strong>' + fmt(c.received) + '</strong></div>' +
+        (c.pending && c.refunded ? '<div class="co-line"><span>Đã hoàn</span><strong>' + fmt(c.refunded) + '</strong></div>' : '') +
+        (refund ? '<div class="co-line co-total"><span>Số tiền hoàn</span><strong>' + fmt(refund) + '</strong></div>' : '') +
+        '<div class="co-line"><span>Trạng thái hoàn tiền</span><span class="st st-' + pill[0] + '">' + pill[1] + '</span></div>' + (note ? '<p class="muted">' + esc(note) + '</p>' : '') + '</div>';
+    }
+    var call = '<a class="btn btn-ghost" href="' + esc(tel) + '">Gọi cửa hàng</a>';
+    html += '<div class="order-box"><h2>Bước tiếp theo</h2><p>' + (back ? 'Muốn giao lại, anh chị gọi ' + esc(phone) + ' trước khi hàng về tới cửa hàng.' : 'Cần mua lại, anh chị thêm lại sản phẩm vào giỏ.' + (c.received > 0 ? ' Cần hỏi về tiền hoàn, gọi ' + esc(phone) + '.' : '')) + '</p>' +
+      '<div class="acts">' + (back ? '<a class="btn btn-primary" href="' + esc(tel) + '">Gọi cửa hàng</a><a class="btn btn-ghost" href="/san-pham">Xem tiếp sản phẩm</a>' : '<button type="button" class="btn btn-primary" data-reorder>Đặt lại đơn này</button>' + call) + '</div></div>';
+    return html;
+  };
+  /* Đặt lại: đưa hàng của đơn cũ vào giỏ theo giá hiện tại; hàng ngừng bán vẫn vào giỏ để khách thấy và bỏ ra. */
+  var bindReorder = function (root, o) {
+    var b = $('[data-reorder]', root); if (!b) return;
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      postJson('/cart/check', { skus: o.items.map(function (i) { return i.sku; }).slice(0, 50) }).then(function (r) {
+        var list = window.QPCart.read(), added = 0;
+        o.items.forEach(function (i) {
+          var v = r.find(function (x) { return x.sku === i.sku; });
+          if (!v) return;
+          var dealer = i.quantity > 99;
+          var qty = dealer ? i.quantity : Math.min(i.quantity, v.maxQty);
+          var it = list.find(function (x) { return x.variantId === v.variantId; });
+          if (it) it.quantity = Math.max(it.quantity, qty);
+          else list.push({ variantId: v.variantId, slug: v.slug, name: v.name, sku: v.sku, price: v.price, image: v.image, maxQty: dealer ? 999 : v.maxQty, dealer: dealer || undefined, quantity: qty });
+          added++;
+        });
+        if (!added) { b.disabled = false; window.alert('Các sản phẩm của đơn này không còn trong cửa hàng. Anh chị gọi ' + o.store_phone + ' để được tư vấn.'); return; }
+        window.QPCart.write(list); location.assign('/gio-hang');
+      }).catch(function (e) { b.disabled = false; window.alert(e.message); });
+    });
+  };
+  window.QP = { closedBlock: closedBlock, bindReorder: bindReorder, TONE: TONE, shortage: shortage, onShortage: onShortage, api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
   /* ---- Tra cứu đơn ---- */
   var tf = $('[data-track-form]');
   if (tf) {
@@ -314,12 +400,18 @@
     var render = function (o, phone, isNew) {
       var html = '';
       if (isNew) html += '<div class="order-box box-ok" role="status"><h2>Đặt hàng thành công!</h2><p>Mã đơn của bạn: <strong>' + esc(o.code) + '</strong>. Hãy lưu lại mã này cùng số điện thoại để tra cứu.</p>' + (token() ? '' : '<p>Muốn xem mọi đơn, thanh toán và bảo hành ở một chỗ? <a href="/tai-khoan">Tạo tài khoản bằng email</a>.</p>') + '</div>';
-      html += '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o);
-      html += payBlock(o);
-      html += itemsBlock(o) + shipBlock(o) + addressBlock(o) + stepsBlock(o);
-      if (o.can_cancel) html += '<button class="btn btn-ghost" data-cancel-order>Huỷ đơn</button>';
-      html += '</div>';
+      if (o.closed) {
+        html += '<h2 class="ord-title">Đơn ' + esc(o.code) + '</h2>' + closedBlock(o) + '<div class="order-box">' + itemsBlock(o) +
+          '<details class="ord-more"><summary>Xem vận đơn, địa chỉ và tiến trình</summary>' + shipBlock(o) + addressBlock(o) + stepsBlock(o) + '</details></div>';
+      } else {
+        html += '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o);
+        html += payBlock(o);
+        html += itemsBlock(o) + shipBlock(o) + addressBlock(o) + stepsBlock(o);
+        if (o.can_cancel) html += '<button class="btn btn-ghost" data-cancel-order>Huỷ đơn</button>';
+        html += '</div>';
+      }
       out.innerHTML = html;
+      bindReorder(out, o);
       var cb = $('[data-cancel-order]', out);
       if (cb) cb.addEventListener('click', function () {
         if (!confirm('Bạn chắc chắn muốn huỷ đơn này?')) return;

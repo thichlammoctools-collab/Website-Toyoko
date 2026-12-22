@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { checkoutSchema, PROVINCES, quoteSchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
-import { cancelOrderByCustomer, createOrder, getOrderView, quoteCart, type Buyer } from '../data/orders';
+import { cancelOrderByCustomer, checkCartItems, createOrder, getOrderView, quoteCart, type Buyer } from '../data/orders';
 import { notFound } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { payosConfig } from '../lib/payos';
@@ -23,6 +23,14 @@ export const orders = new Hono<AppEnv>()
   .get('/shipping/provinces', (c) => {
     c.header('Cache-Control', 'public, max-age=86400');
     return c.json({ data: PROVINCES });
+  })
+
+  .post('/cart/check', async (c) => {
+    await rateLimit(c.env.DB, 'cart-check', clientIp(c.req.raw), 240, 600);
+    const list = z.array(z.string().min(1).max(80)).max(50).optional();
+    const body = z.object({ ids: list, skus: list }).parse(await c.req.json().catch(() => ({})));
+    c.header('Cache-Control', NO_STORE);
+    return c.json({ data: await checkCartItems(c.env.DB, body) });
   })
 
   .post('/cart/quote', async (c) => {

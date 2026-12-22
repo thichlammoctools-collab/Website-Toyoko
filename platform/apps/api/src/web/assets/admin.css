@@ -294,3 +294,10 @@ td .st[class*=pay-]{margin-top:4px}
 .checks label.bad input{outline:2px solid #c9131c;outline-offset:1px}.checks label.bad strong{color:#a9141d}p.err[data-pack-err]:empty{display:none}.st.st-part{background:#fff2d3;color:#7f4a00}
 .note-bad{margin:0 0 14px;padding:10px 14px;border:1px solid #f0cdd0;border-radius:9px;background:#fff1f2;color:#a9141d;font-weight:600;overflow-wrap:anywhere}
 .cancel-form label input{display:block;width:100%;box-sizing:border-box;margin-top:5px}.cancel-form .dlg-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+
+/* Trang lỗi hệ thống */
+.ad-card.fault{text-align:center}
+.fault-mark{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#fff1f2;color:#c9131c;font-size:1.75rem;font-weight:800}
+.ad-card.fault .btn{margin:4px}
+.fault-code{color:#566276;font-size:.875rem}
+
