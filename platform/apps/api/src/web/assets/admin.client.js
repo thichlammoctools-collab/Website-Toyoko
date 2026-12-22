@@ -60,6 +60,30 @@ document.addEventListener('change', function (e) {
       img.src = url;
     });
   }
+  // Ảnh chọn lúc thêm nhân viên: xem trước, chưa chọn thì hiện chữ cái đầu của tên. Lưu cùng nút Tạo tài khoản.
+  document.addEventListener('DOMContentLoaded', function () {
+    var form = document.querySelector('form[data-new-staff]');
+    if (!form) return;
+    var input = form.querySelector('input[type=file]'), name = form.querySelector('input[name=name]');
+    var box = form.querySelector('[data-photo-preview]'), label = form.querySelector('[data-photo-label]');
+    var clear = form.querySelector('[data-photo-clear]'), url = null;
+    function show() {
+      if (url) URL.revokeObjectURL(url);
+      url = input.files[0] ? URL.createObjectURL(input.files[0]) : null;
+      if (url) { var img = new Image(); img.alt = ''; img.src = url; box.textContent = ''; box.appendChild(img); }
+      else box.textContent = name.value.trim().charAt(0).toUpperCase() || '?';
+      clear.hidden = !url;
+      label.textContent = url ? 'Đổi ảnh' : 'Chọn ảnh đại diện';
+    }
+    input.addEventListener('change', function () {
+      if (!input.files[0] || !window.DataTransfer) return show();
+      square(input.files[0]).then(function (f) {
+        var dt = new DataTransfer(); dt.items.add(f); input.files = dt.files; show();
+      });
+    });
+    clear.addEventListener('click', function () { input.value = ''; show(); });
+    name.addEventListener('input', function () { if (!url) show(); });
+  });
   document.addEventListener('DOMContentLoaded', function () {
     var form = document.querySelector('form[data-avatar]');
     if (!form || !window.DataTransfer) return;

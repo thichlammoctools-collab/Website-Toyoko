@@ -70,7 +70,7 @@ export function RolesPage({ staff, roles, people, flash, open }: { staff: Staff;
   };
   return (
     <AdminLayout title="Phân quyền" staff={staff} nav="roles">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=4" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=5" />
       <PageHead title="Vai trò và phân quyền" count={`${roles.length} vai trò`} sub="Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay.">
         <button type="button" class="btn primary" data-dialog="role-new">+ Tạo vai trò</button>
       </PageHead>
@@ -169,14 +169,24 @@ export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; r
   };
   return (
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=4" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=5" />
       <PageHead title="Nhân viên" count={`${rows.length} người`} sub="Tài khoản đăng nhập trang quản trị, xếp theo cấp bậc.">
         <button type="button" class="btn primary" data-dialog="staff-new">+ Thêm nhân viên</button>
       </PageHead>
       <PeopleTabs on="staff" />
       {!inDialog && <FlashMsg f={flash} />}
       <Dialog id="staff-new" title="Thêm nhân viên" open={open?.id === 'new'} flash={flash}>
-        <form method="post" action="/quan-tri/nhan-vien" class="sf-form" data-levels>{csrf}
+        <form method="post" action="/quan-tri/nhan-vien" enctype="multipart/form-data" class="sf-form" data-levels data-new-staff>{csrf}
+          <div class="span sf-photo">
+            <span class="ad-ava" data-photo-preview aria-hidden="true">{val('name').trim().slice(0, 1).toUpperCase() || '?'}</span>
+            <div>
+              <span class="sf-photo-btns">
+                <label class="btn sm sf-pick"><span data-photo-label>Chọn ảnh đại diện</span><input type="file" name="image" accept="image/png,image/jpeg,image/webp" /></label>
+                <button type="button" class="btn sm danger" data-photo-clear hidden>Bỏ ảnh</button>
+              </span>
+              <span class="hint">Không bắt buộc. PNG, JPG hoặc WebP, tối đa 5 MB, cắt vuông ở giữa.</span>
+            </div>
+          </div>
           <label class="span">Họ tên<input name="name" value={val('name')} required /></label>
           <label class="span">Email đăng nhập<input name="email" type="email" value={val('email')} required /></label>
           <label class="span">Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>

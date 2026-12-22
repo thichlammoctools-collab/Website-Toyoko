@@ -21,13 +21,25 @@ async function replace(db: D1Database, bucket: R2Bucket, actor: string, s: Avata
   if (s.avatar) await bucket.delete(s.avatar);
 }
 
-export async function setStaffAvatar(db: D1Database, bucket: R2Bucket, actor: string, staffId: string, file: unknown, images?: ImagesBinding, now = Date.now()): Promise<void> {
+async function readImage(file: unknown) {
   if (!(file instanceof File) || file.size === 0) throw new ApiError(422, 'no_file', 'Chưa chọn ảnh');
   if (file.size > MAX_IMAGE_BYTES) throw new ApiError(422, 'too_big', 'Ảnh tối đa 5 MB');
-  const s = await getAvatarStaff(db, staffId);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = sniffImage(bytes);
   if (!kind) throw new ApiError(422, 'bad_type', 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
+  return { bytes, kind };
+}
+
+/** Kiểm tra ảnh chọn lúc tạo nhân viên trước khi tạo tài khoản, để ảnh sai không để lại tài khoản dở dang. */
+export async function checkAvatarFile(file: unknown): Promise<boolean> {
+  if (!(file instanceof File) || file.size === 0) return false;
+  await readImage(file);
+  return true;
+}
+
+export async function setStaffAvatar(db: D1Database, bucket: R2Bucket, actor: string, staffId: string, file: unknown, images?: ImagesBinding, now = Date.now()): Promise<void> {
+  const { bytes, kind } = await readImage(file);
+  const s = await getAvatarStaff(db, staffId);
   const out = await toWebp(images, bytes, kind, { width: 320, height: 320, fit: 'cover' });
   const key = `${PREFIX}${crypto.randomUUID()}.${out.ext}`;
   await bucket.put(key, out.bytes, { httpMetadata: { contentType: out.type } });

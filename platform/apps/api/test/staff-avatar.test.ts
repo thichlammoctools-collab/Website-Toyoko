@@ -61,3 +61,29 @@ describe('ảnh đại diện nhân viên', () => {
     expect((await row('ban')).avatar_key).toBe(key);
   });
 });
+
+describe('ảnh lúc thêm nhân viên', () => {
+  const create = async (email: string, file?: File) => {
+    const page = await (await call('/quan-tri/nhan-vien', { headers: { cookie: owner } })).text();
+    const f = new FormData(); f.set('_csrf', /name="_csrf" value="([^"]+)"/.exec(page)![1]!);
+    f.set('name', 'Bình'); f.set('email', email); f.set('password', PW); f.set('roleId', 'role_sales');
+    if (file) f.set('image', file);
+    return call('/quan-tri/nhan-vien', { method: 'POST', headers: { cookie: owner }, body: f });
+  };
+  const find = async (email: string) => (await listStaff(env.DB)).find((s) => s.email === email);
+
+  it('có ảnh thì lưu cùng tài khoản, không chọn thì vẫn tạo được', async () => {
+    expect((await create('co@av.vn', new File([png()], 'a.png'))).status).toBe(303);
+    const key = (await find('co@av.vn'))!.avatar_key!;
+    expect(await env.MEDIA.head(key)).not.toBeNull();
+    expect((await create('khong@av.vn')).status).toBe(303);
+    expect((await find('khong@av.vn'))!.avatar_key).toBeNull();
+  });
+
+  it('tệp không phải ảnh thì báo lỗi và không tạo tài khoản', async () => {
+    const res = await create('sai@av.vn', new File(['xin chào'], 'a.txt'));
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain('Chỉ nhận ảnh');
+    expect(await find('sai@av.vn')).toBeUndefined();
+  });
+});

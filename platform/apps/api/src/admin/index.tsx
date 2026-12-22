@@ -28,7 +28,7 @@ import { AuditPage } from './audit-views';
 import { listAudit } from '../data/audit-log';
 import { setStaffLevel } from '../data/staff-level';
 import { AvatarPage } from './avatar-views';
-import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
+import { deleteStaffAvatar, getAvatarStaff, readAvatar, checkAvatarFile, setStaffAvatar } from '../data/staff-avatar';
 import { listCouriers, parseCourier, setCourier } from '../data/courier';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
@@ -297,7 +297,13 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : v ? [str(v)] : []);
 
 admin.get('/nhan-vien', requireStaff(OWNER), (c) => staffPage(c, flashOf(c)));
-run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId), level: f.level, managerId: str(f.managerId) }));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', async (c, f) => {
+  const me = c.get('staff').id; const hasImage = await checkAvatarFile(f.image);
+  const id = await createStaff(c.env.DB, me, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId), level: f.level, managerId: str(f.managerId) });
+  if (!hasImage) return;
+  try { await setStaffAvatar(c.env.DB, c.env.MEDIA, me, id, f.image, c.env.IMAGES); }
+  catch (e) { console.error(e); throw new ApiError(422, 'avatar_failed', 'Đã tạo tài khoản nhưng chưa lưu được ảnh. Bấm Sửa ở nhân viên đó để thêm ảnh.'); }
+});
 // Pop up sửa lưu vai trò, cấp bậc và người quản lý một lần. Cấp bậc làm trước vì dễ bị từ chối hơn.
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id', 'Đã lưu thay đổi', async (c, f) => {
   const me = c.get('staff').id; const id = c.req.param('id')!;

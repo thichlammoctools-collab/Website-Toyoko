@@ -53,7 +53,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=26" defer></script>
+        <script src="/assets/admin.js?v=27" defer></script>
       </head>
       <body>
         {staff ? (
