@@ -459,13 +459,12 @@ export async function setStock(db: D1Database, staffId: string, variantId: strin
   await mv(db, variantId, wh.id, delta, 'stocktake', staffId, now).run();
 }
 
-export interface StockMove { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null; order_code: string | null }
-export async function stockHistory(db: D1Database, variantId: string) {
+/** Một mã hàng ở kho mặc định, cho trang chi tiết tồn kho. */
+export async function stockItem(db: D1Database, variantId: string): Promise<StockRow> {
   const wh = await defaultWarehouse(db);
   const stock = await db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE v.id = ?2`).bind(wh?.id ?? '', variantId).first<Omit<StockRow, 'in_transit'>>();
   if (!stock) throw notFound('Không tìm thấy sản phẩm');
-  const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name, o.code AS order_code FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id LEFT JOIN orders o ON m.ref_type = 'order' AND o.id = m.ref_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<StockMove>();
-  return { stock: (await inTransit(db, wh?.id))(stock), rows: results };
+  return (await inTransit(db, wh?.id))(stock);
 }
 
 // ───────────── Mã giảm giá ─────────────
