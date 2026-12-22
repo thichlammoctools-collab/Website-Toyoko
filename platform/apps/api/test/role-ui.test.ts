@@ -80,6 +80,8 @@ describe('giao diện theo vai trò', () => {
   it('chỉ người được xem công nợ mới thấy số nợ của đại lý', async () => {
     expect(await page('/quan-tri/dai-ly/ra', ck.sales!)).not.toContain('Đang nợ');
     expect(await page('/quan-tri/dai-ly/ra', ck.chu!)).toContain('Đang nợ');
+    expect(await page('/quan-tri/dai-ly', ck.sales!)).not.toMatch(/Còn nợ|Không nợ|cong-no/);
+    expect(await page('/quan-tri/dai-ly', ck.chu!)).toContain('Còn nợ');
   });
 
   it('nhập số hóa đơn từ trang đại lý, hiện ở đơn, công nợ và ô tìm đơn', async () => {

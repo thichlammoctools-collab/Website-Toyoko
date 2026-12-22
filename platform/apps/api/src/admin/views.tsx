@@ -15,7 +15,7 @@ import type { AdminCategory, AdminProduct } from '../data/admin-catalog';
 import type { AccountFilter, AccountRow } from '../data/dealers';
 import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
-import type { DealerFilter, DealerRow, RankResult } from '../data/dealer-stats';
+import { DEALER_TABS, inTab, termOver, termSoon, type DealerFilter, type DealerRow, type DealerTab, type RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
 import type { ClaimRow, DealerOption, SkuOption, WarrantyRow } from '../data/admin-extra';
 import type { WarrantyRequestRow } from '../data/warranty-requests';
@@ -49,7 +49,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=39" />
+        <link rel="stylesheet" href="/assets/admin.css?v=40" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=5" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -1163,20 +1163,33 @@ const DealerGroupFields = ({ v, groups }: { v: (k: string) => string; groups: Gr
 );
 
 /** `form` là dữ liệu vừa gửi bị lỗi: mở lại đúng pop up (thêm mới, hoặc sửa hồ sơ của `editId`) và giữ nguyên chữ đã nhập. */
-export function DealersPage({ staff, rows, shown, groups, q, filter, page, flash, form, editId }: { page: number; staff: Staff; rows: DealerRow[]; shown: DealerRow[]; groups: GroupRow[]; q?: string; filter: DealerFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
+const DEALER_TAB_LABEL: Record<DealerTab, string> = { 'len-hang': 'Đủ lên hạng', 'sap-het-han': 'Sắp hết hạn nhóm', 'het-han': 'Đã hết hạn nhóm', 'chua-nhom': 'Chưa có nhóm', 'chua-don': 'Chưa có đơn' };
+const titleOf = (r: DealerRow) => r.company_name || r.name || r.email;
+/** Tên nhóm đặt giữa câu: "Hạng Vàng" thành "hạng Vàng", tên khác giữ nguyên. */
+const tierName = (name: string) => name.replace(/^Hạng\s/, 'hạng ');
+
+export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, filter, page, flash, form, editId }: { page: number; staff: Staff; rows: DealerRow[]; matched: DealerRow[]; debts?: DebtRow[]; waiting: number; groups: GroupRow[]; q?: string; filter: DealerFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   const typed = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
   const newOpen = !!form && !editId;
   const inDialog = newOpen || (!!form && rows.some((r) => r.id === editId));
   const total = rows.reduce((s, r) => s + r.sales, 0);
+  const done = rows.reduce((s, r) => s + r.orders, 0);
+  const never = rows.filter((r) => r.all_orders === 0).length;
   const buying = rows.filter((r) => r.orders > 0).length;
   const active = activeParams({ don: filter.orders, 'tham-gia': filter.joined, nhom: filter.group, han: filter.term });
+  // Mục lọc nhanh đếm theo từ khoá và ô chọn đang dùng, nên bấm vào luôn ra đúng số đã ghi.
+  const shown = filter.tab ? matched.filter((r) => inTab(r, filter.tab!)) : matched;
+  const tabs = DEALER_TABS.map((k) => ({ k, n: matched.filter((r) => inTab(r, k)).length })).filter((t) => t.k !== 'het-han' || t.n > 0 || filter.tab === 'het-han');
+  const href = (tab?: string) => { const u = new URLSearchParams({ ...(tab ? { loc: tab } : {}), ...(q ? { q } : {}), ...active }).toString(); return `/quan-tri/dai-ly${u ? '?' + u : ''}`; };
+  const owes = new Map(debts?.map((d) => [d.id, d]));
+  const owed = debts?.reduce((s, d) => s + d.owed, 0) ?? 0; const late = debts?.reduce((s, d) => s + d.overdue, 0) ?? 0;
   const at = form && editId ? shown.findIndex((r) => r.id === editId) : -1;
   const pg = paginate(shown, at >= 0 ? Math.floor(at / PER_PAGE) + 1 : page);
   return (
     <AdminLayout title="Đại lý" staff={staff} nav="dealers">
-      <PageHead title="Đại lý" count={`${rows.length} đại lý`} sub="Hồ sơ, nhóm giá, hạng và doanh số 12 tháng của từng đại lý.">{canEdit && <button type="button" class="btn primary" data-dialog="dealer-new">+ Thêm đại lý</button>}</PageHead>
+      <PageHead title="Đại lý" count={`${rows.length} đại lý`} sub={debts ? 'Nhóm giá, doanh số 12 tháng và công nợ của từng đại lý.' : 'Nhóm giá và doanh số 12 tháng của từng đại lý.'}>{canEdit && <button type="button" class="btn primary" data-dialog="dealer-new">+ Thêm đại lý</button>}</PageHead>
       {!inDialog && <FlashMsg f={flash} />}
       {canEdit && (
         <dialog id="dealer-new" class="ad-dialog" aria-labelledby="dealer-new-title" open={newOpen}>
@@ -1196,76 +1209,85 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, page, flash
           </form>
         </dialog>
       )}
-      <div class="kpis two">
-        <div class="kpi"><span>Đại lý</span><strong>{rows.length}</strong><small>{buying} có đơn trong 12 tháng</small></div>
-        <div class="kpi"><span>Doanh số 12 tháng</span><strong>{formatVnd(total)}</strong><small>Đơn đã giao, chưa gồm phí ship</small></div>
+      <div class={debts ? 'kpis dlr-kpis' : 'kpis dlr-kpis no-debt'}>
+        <div class="kpi"><span>Doanh số 12 tháng</span><strong>{formatVnd(total)}</strong><small>{done} đơn đã giao, chưa gồm phí ship</small></div>
+        <div class={debts ? 'kpi wide-only' : 'kpi'}><span>Đang mua hàng</span><strong>{buying} / {rows.length}</strong><small>{never ? `${never} đại lý chưa có đơn` : 'Đại lý có đơn trong 12 tháng'}</small></div>
+        {debts && <a class={late ? 'kpi late' : 'kpi'} href="/quan-tri/cong-no"><span>Còn nợ</span><strong>{formatVnd(owed)}</strong><small class={late ? 'err' : undefined}>{late ? `Quá hạn ${formatVnd(late)}` : 'Không có khoản quá hạn'}</small></a>}
+        <a class="kpi wide-only" href="/quan-tri/dang-ky-dai-ly"><span>Đăng ký chờ duyệt</span><strong>{waiting}</strong><small>Xem đơn đăng ký ›</small></a>
       </div>
+      {waiting > 0 && <a class="dlr-wait" href="/quan-tri/dang-ky-dai-ly"><span>{waiting} đăng ký đại lý chờ duyệt</span><span>Xem ›</span></a>}
       {rows.length > 0 && (
-        <form method="get" action="/quan-tri/dai-ly" class="ad-card toolbar customer-filter" data-autosubmit>
-          <div class="ad-search"><FindBox q={q} placeholder="Tìm tên, công ty, SĐT, email" /></div>
-          <div class="filters">
-            <FilterSelect name="don" label="Đơn hàng" value={filter.orders} options={ORDER_FILTER} />
-            <FilterSelect name="tham-gia" label="Tham gia" value={filter.joined} options={JOINED_FILTER} />
-            <FilterSelect name="nhom" label="Nhóm" value={filter.group} options={[['none', 'Chưa có nhóm'], ...groups.map((g): [string, string] => [g.id, g.name])]} />
-            <FilterSelect name="han" label="Hạn nhóm" value={filter.term} options={[['con', 'Còn hạn'], ['sap', 'Hết hạn trong 30 ngày'], ['het', 'Đã hết hạn']]} />
-            {Object.keys(active).length > 0 && <a href={q ? `/quan-tri/dai-ly?q=${encodeURIComponent(q)}` : '/quan-tri/dai-ly'}>Xoá bộ lọc</a>}
+        <section class="ad-card toolbar dlr-bar">
+          <form method="get" action="/quan-tri/dai-ly" data-autosubmit>
+            {filter.tab && <input type="hidden" name="loc" value={filter.tab} />}
+            <div class="ad-search"><FindBox q={q} placeholder="Tìm tên, SĐT, email, MST" /></div>
+            <input type="checkbox" id="dlr-more" class="dlr-more" checked={Object.keys(active).length > 0} />
+            <label for="dlr-more" class="btn">Bộ lọc</label>
+            <div class="filters">
+              <FilterSelect name="nhom" label="Nhóm" value={filter.group} options={[['none', 'Chưa có nhóm'], ...groups.map((g): [string, string] => [g.id, g.name])]} />
+              <FilterSelect name="tham-gia" label="Tham gia" value={filter.joined} options={JOINED_FILTER} />
+              {Object.keys(active).length > 0 && <a href={`/quan-tri/dai-ly${q ? `?q=${encodeURIComponent(q)}` : ''}`}>Xoá bộ lọc</a>}
+            </div>
+          </form>
+          <div class="tabs">
+            <a href={href()} class={filter.tab ? '' : 'on'}>Tất cả <b>{matched.length}</b></a>
+            {tabs.map(({ k, n }) => <a href={href(k)} class={filter.tab === k ? 'on' : ''}>{DEALER_TAB_LABEL[k]} <b>{n}</b></a>)}
           </div>
-        </form>
+        </section>
       )}
       {shown.length === 0 && (rows.length
         ? <EmptyList title="Không tìm thấy đại lý phù hợp" text="Thử tên, số điện thoại hoặc bộ lọc khác."><a class="btn" href="/quan-tri/dai-ly">Xoá tìm và lọc</a></EmptyList>
         : <EmptyList title="Chưa có đại lý" text={canEdit ? 'Bấm "+ Thêm đại lý" để tạo đại lý đầu tiên.' : undefined} />)}
-      <div class="dealer-list">
-        {pg.rows.map((r) => {
-          const title = r.company_name || r.name || r.email;
-          const editing = !!form && r.id === editId;
-          const person = r.contact_name || (title !== r.name ? r.name : null);
-          const saved: Record<string, string> = { company_name: r.company_name ?? '', contact_name: r.contact_name ?? '', contact_phone: r.contact_phone ?? '', address: r.address ?? '', tax_code: r.tax_code ?? '', group_id: r.group_id ?? '', starts_on: r.group_starts_at ? vnDay(r.group_starts_at) : '', ends_on: r.group_ends_at ? vnDay(r.group_ends_at) : '' };
-          const { current, next, missing } = r.rank;
-          return (
-            <article class="dealer">
-              <div class="who-name"><strong>{title}</strong>{title !== r.email && <span class="muted">{r.email}</span>}</div>
-              <div class="money"><strong>{formatVnd(r.sales)}</strong><span class="muted">{r.orders} đơn</span></div>
-              <div class="note"><span class={r.group_name ? 'st st-confirmed' : 'st'}>{r.group_name ?? 'Chưa có nhóm'}</span>{r.group_name && r.group_ends_at && <span class="muted"> đến {fmtDay(r.group_ends_at)}</span>}</div>
-              {(person || r.contact_phone || r.address || r.tax_code) && (
-                <div class="note contact">
-                  {(person || r.contact_phone) && <p class="c-person">{person && <span>{person}</span>}{r.contact_phone && <a class="c-call" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}: ${r.contact_phone}`}>📞 {r.contact_phone}</a>}</p>}
-                  {r.address && <p class="muted">{r.address}</p>}
-                  {r.tax_code && <p class="muted">MST {r.tax_code}</p>}
+      {shown.length > 0 && (
+        <div class={debts ? 'dlr-list' : 'dlr-list no-debt'}>
+          <div class="dlr dlr-head" aria-hidden="true"><span>Đại lý</span><span>Liên hệ</span><span>Nhóm giá</span><span>Doanh số 12 tháng</span>{debts && <span class="num">Còn nợ</span>}<span /></div>
+          {pg.rows.map((r) => {
+            const title = titleOf(r);
+            const person = r.contact_name || (title !== r.name ? r.name : null);
+            const { current, next, missing } = r.rank;
+            const debt = owes.get(r.id);
+            return (
+              <article class="dlr">
+                <div class="who-ava"><Initial name={title} /><span><a class="d-name" href={`/quan-tri/dai-ly/${r.id}`}>{title}</a>{title !== r.email && <span class="muted c-mail">{r.email}</span>}</span></div>
+                <div class="d-contact">{person && <span>{person}</span>}{r.contact_phone && <a class="c-call" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}: ${r.contact_phone}`}>{r.contact_phone}</a>}{!person && !r.contact_phone && <span class="muted">Chưa có liên hệ</span>}</div>
+                <div class="d-group"><span class={r.group_name ? 'st st-confirmed' : 'st st-pending_payment'}>{r.group_name ?? 'Chưa có nhóm'}</span>
+                  {r.group_name && (r.group_ends_at ? <small class={termOver(r) ? 'err' : termSoon(r) ? 'warn' : 'muted'}>{termOver(r) ? 'đã hết hạn' : termSoon(r) ? 'hết hạn' : 'đến'} {fmtDay(r.group_ends_at)}</small> : <small class="muted">không thời hạn</small>)}</div>
+                <div class="d-sales"><span><strong class={r.sales ? undefined : 'muted'}>{formatVnd(r.sales)}</strong> <small class="muted">{r.all_orders === 0 ? 'Chưa có đơn' : `${r.orders} đơn`}</small></span>
+                  {r.promote ? <><span class="meter" aria-hidden="true"><i style="width:100%" /></span><small class="up">Đã đủ mức {tierName(r.suggest!.name)}</small></>
+                    : next ? <><span class="meter" aria-hidden="true"><i style={`width:${Math.floor((r.sales / (r.sales + missing)) * 100)}%`} /></span><small class="muted">Còn {formatVnd(missing)} lên {next.name}</small></>
+                    : current && <small class="muted">Đang ở hạng cao nhất</small>}</div>
+                {debts && <div class="d-debt">{debt ? <a href={`/quan-tri/cong-no/${r.id}`} aria-label={`Công nợ của ${title}: ${formatVnd(debt.owed)}`}><span class="narrow-only">Nợ </span>{formatVnd(debt.owed)}</a> : <span class="muted">Không nợ</span>}{debt && debt.overdue > 0 && <small class="err">Quá hạn {formatVnd(debt.overdue)}</small>}</div>}
+                <div class="d-act">
+                  {r.contact_phone && <a class="btn narrow-only" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}`}>Gọi</a>}
+                  {canEdit && r.suggest && <form method="post" action={`/quan-tri/dai-ly/${r.id}/ap-dung-hang`} data-confirm={`${r.promote ? 'Đưa' : 'Chuyển'} ${title} ${r.promote ? 'lên' : 'sang'} ${tierName(r.suggest.name)}? Giá đại lý sẽ đổi theo nhóm này từ hôm nay.`}>{csrf}<input type="hidden" name="group_id" value={r.suggest.id} /><button class={r.promote ? 'btn primary' : 'btn'}>{r.promote ? `Lên ${tierName(r.suggest.name)}` : `Đổi sang ${tierName(r.suggest.name)}`}</button></form>}
+                  {canEdit ? <button type="button" class="btn" data-dialog={`dealer-${r.id}`}>{r.group_id || r.suggest ? 'Sửa hồ sơ' : 'Chọn nhóm'}</button> : <a class="btn" href={`/quan-tri/dai-ly/${r.id}`}>Chi tiết</a>}
                 </div>
-              )}
-              {(current || next) && (
-                <div class="note">
-                  Hạng đạt được: <strong>{current?.name ?? 'chưa có'}</strong>
-                  {next ? <><progress max={r.sales + missing} value={r.sales} aria-label={`Tiến độ lên ${next.name}`} /><span class="muted">Còn {formatVnd(missing)} để lên {next.name}</span></> : <span class="muted"> (cao nhất)</span>}
-                </div>
-              )}
-              <div class="acts">
-                {canEdit && r.suggest && <form method="post" action={`/quan-tri/dai-ly/${r.id}/ap-dung-hang`}>{csrf}<input type="hidden" name="group_id" value={r.suggest.id} /><button class="btn primary">Áp dụng hạng {r.suggest.name}</button></form>}
-                {canEdit && <button type="button" class="btn" data-dialog={`dealer-${r.id}`}>Sửa hồ sơ</button>}
-                {can(staff, 'debts.read') && <a class="btn" href={`/quan-tri/cong-no/${r.id}`}>Công nợ</a>}
-                <a class="btn" href={`/quan-tri/dai-ly/${r.id}`}>Chi tiết</a>
-              </div>
-              {canEdit && (
-                <dialog id={`dealer-${r.id}`} class="ad-dialog" aria-label={`Sửa hồ sơ ${title}`} open={editing}>
-                  <div class="ad-dialog-head"><h2>{title}</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
-                  {editing && <FlashMsg f={flash} />}
-                  <form method="post" action={`/quan-tri/dai-ly/${r.id}`} class="stack customer-form">{csrf}
-                    <label>Tên công ty / cửa hàng<input name="company_name" value={editing ? typed('company_name') : saved.company_name} maxlength={200} autocomplete="off" /></label>
-                    <DealerContactFields v={(k) => (editing ? typed(k) : saved[k] ?? '')} />
-                    <AddressField v={(k) => (editing ? typed(k) : saved[k] ?? '')} />
-                    <label>Mã số thuế (không bắt buộc)<input name="tax_code" value={editing ? typed('tax_code') : saved.tax_code} inputmode="numeric" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
-                    <DealerGroupFields v={(k) => (editing ? typed(k) : saved[k] ?? '')} groups={groups} />
-                    <div class="ad-dialog-foot"><button class="btn primary">Lưu</button></div>
-                  </form>
-                  <form method="post" action={`/quan-tri/dai-ly/${r.id}/thanh-khach-le`} class="switch-type" data-confirm={`Chuyển ${title} về khách lẻ? Đại lý sẽ mất nhóm và giá đại lý.`}>{csrf}<button class="btn">Chuyển về khách lẻ</button></form>
-                </dialog>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      <Pager base="/quan-tri/dai-ly" q={q} extra={active} page={pg.page} pages={pg.pages} total={pg.total} />
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {canEdit && pg.rows.map((r) => {
+        const title = titleOf(r);
+        const editing = !!form && r.id === editId;
+        const saved: Record<string, string> = { company_name: r.company_name ?? '', contact_name: r.contact_name ?? '', contact_phone: r.contact_phone ?? '', address: r.address ?? '', tax_code: r.tax_code ?? '', group_id: r.group_id ?? '', starts_on: r.group_starts_at ? vnDay(r.group_starts_at) : '', ends_on: r.group_ends_at ? vnDay(r.group_ends_at) : '' };
+        return (
+        <dialog id={`dealer-${r.id}`} class="ad-dialog" aria-label={`Sửa hồ sơ ${title}`} open={editing}>
+          <div class="ad-dialog-head"><h2>{title}</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+          {editing && <FlashMsg f={flash} />}
+          <form method="post" action={`/quan-tri/dai-ly/${r.id}`} class="stack customer-form">{csrf}
+            <label>Tên công ty / cửa hàng<input name="company_name" value={editing ? typed('company_name') : saved.company_name} maxlength={200} autocomplete="off" /></label>
+            <DealerContactFields v={(k) => (editing ? typed(k) : saved[k] ?? '')} />
+            <AddressField v={(k) => (editing ? typed(k) : saved[k] ?? '')} />
+            <label>Mã số thuế (không bắt buộc)<input name="tax_code" value={editing ? typed('tax_code') : saved.tax_code} inputmode="numeric" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
+            <DealerGroupFields v={(k) => (editing ? typed(k) : saved[k] ?? '')} groups={groups} />
+            <div class="ad-dialog-foot"><button class="btn primary">Lưu</button></div>
+          </form>
+          <form method="post" action={`/quan-tri/dai-ly/${r.id}/thanh-khach-le`} class="switch-type" data-confirm={`Chuyển ${title} về khách lẻ? Đại lý sẽ mất nhóm và giá đại lý.`}>{csrf}<button class="btn">Chuyển về khách lẻ</button></form>
+        </dialog>
+        );
+      })}
+      <Pager base="/quan-tri/dai-ly" q={q} extra={{ ...(filter.tab ? { loc: filter.tab } : {}), ...active }} page={pg.page} pages={pg.pages} total={pg.total} />
     </AdminLayout>
   );
 }
