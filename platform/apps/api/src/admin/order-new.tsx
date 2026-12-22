@@ -25,7 +25,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
   const kind = dealer ? 'đơn đại lý' : 'đơn khách lẻ';
   return (
     <AdminLayout title="Tạo đơn" staff={staff} nav={list.nav} parent={list}>
-      <link rel="stylesheet" href="/assets/order-new.css?v=3" />
+      <link rel="stylesheet" href="/assets/order-new.css?v=4" />
       <link rel="stylesheet" href="/assets/scan.css?v=2" />
       <div class="ad-head">
         <h1>Tạo {kind}</h1>
@@ -65,7 +65,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
               <div id="on-results" class="on-results" hidden></div>
               <div class="on-cols" id="on-cols" hidden aria-hidden="true"><span>Sản phẩm</span><span>Số lượng</span><span>Đơn giá</span><span>Thành tiền</span><span></span></div>
               <div id="on-lines"></div>
-              <p id="on-empty" class="empty-row">Chưa chọn sản phẩm nào.</p>
+              <p id="on-empty" class="empty-row">Chưa có sản phẩm nào. Tìm theo tên, mã hoặc quét mã vạch ở ô phía trên.</p>
             </Step>
             <Step n={3} title="Giao hàng" sub={dealer ? 'Mặc định giao tới địa chỉ đã đăng ký của đại lý.' : 'Chọn cách nhận hàng và nhập địa chỉ giao.'}>
               <div class="on-pick">
@@ -119,7 +119,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=5" defer></script>
+      <script src="/assets/order-new.js?v=6" defer></script>
     </AdminLayout>
   );
 }
@@ -166,6 +166,7 @@ orderNew.post('/tinh-gia', requireStaff(CREATE), json(async (c, f) => {
   const q = await quoteCart(c.env.DB, {
     items: parseItems(f), provinceCode: str(f.provinceCode) || undefined, couponCode: str(f.couponCode).toUpperCase() || undefined, phone: str(f.phone) || undefined,
     dealer: !!buyer, terms: buyer?.terms, shippingFee: parseShippingFee(f), adjust: parseAdjust(f),
+    reportStock: true, // thiếu hàng thì vẫn báo giá, trang tạo đơn tự cảnh báo và khoá nút tạo
   });
   return { ...q.quote, groupDiscount: q.groupDiscount, coupon: q.coupon, lines: q.lines.map((l) => ({ id: l.variantId, unitPrice: l.unitPrice, unitDiscount: l.unitDiscount })) };
 }));
@@ -177,8 +178,8 @@ orderNew.post('/', requireStaff(CREATE), json(async (c, f) => {
   try {
     const o = await createOrder(c.env.DB, input, 'admin', Date.now(), undefined, buyer, { staffId: staff.id, shippingFee: parseShippingFee(f), adjust: parseAdjust(f) });
     const ok = o.status === 'pending_payment'
-      ? 'Đã tạo đơn, giữ hàng 24 giờ chờ chuyển khoản. Khách xem mã QR ở trang Tra cứu đơn bằng mã đơn và số điện thoại.'
-      : 'Đã tạo đơn';
+      ? `Đã tạo đơn ${o.code}, giữ hàng 24 giờ chờ chuyển khoản. Khách xem mã QR ở trang Tra cứu đơn bằng mã đơn và số điện thoại.`
+      : `Đã tạo đơn ${o.code}. In phiếu hoặc quay về danh sách ${buyer ? 'đơn đại lý' : 'đơn lẻ'}.`;
     return { code: o.code, url: `/quan-tri/don-hang/${o.code}?ok=${encodeURIComponent(ok)}` };
   } catch (e) {
     if (e instanceof ApiError && e.code === 'credit_limit' && !can(staff, 'debts.read')) throw new ApiError(422, 'credit_limit', 'Đơn này vượt hạn mức công nợ của đại lý');

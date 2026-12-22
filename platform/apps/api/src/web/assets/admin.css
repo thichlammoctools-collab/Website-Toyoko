@@ -287,3 +287,10 @@ td .st[class*=pay-]{margin-top:4px}
 @media(min-width:700px){.row-form{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end}.row-form .btn{margin-bottom:7px}}
 @media(min-width:900px){.savebar{margin:14px -26px -48px;padding-inline:26px}}
 @media(max-width:699.98px){.kpi strong{font-size:18px;line-height:24px}.bars{gap:2px;overflow:hidden}.bars .bar{flex:1 1 0;min-width:0}.bar span{overflow:visible;font-size:10px;white-space:nowrap}.product-cards .c-name{margin-bottom:4px}}
+
+/* Trạng thái: danh sách trống, nút khoá, mục kiểm tra còn thiếu, đơn đã huỷ, hộp xác nhận huỷ. */
+.empty-state{padding:44px 18px;text-align:center}.empty-state h2{margin:0 0 6px}.empty-state p{margin:0;color:#566276;overflow-wrap:anywhere}.empty-state .acts{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}.empty-state .acts:empty{display:none}
+.btn:disabled,.btn:disabled:hover{border-color:#e7ebf1;background:#e7ebf1;color:#8a93a5;cursor:default}
+.checks label.bad input{outline:2px solid #c9131c;outline-offset:1px}.checks label.bad strong{color:#a9141d}p.err[data-pack-err]:empty{display:none}.st.st-part{background:#fff2d3;color:#7f4a00}
+.note-bad{margin:0 0 14px;padding:10px 14px;border:1px solid #f0cdd0;border-radius:9px;background:#fff1f2;color:#a9141d;font-weight:600;overflow-wrap:anywhere}
+.cancel-form label input{display:block;width:100%;box-sizing:border-box;margin-top:5px}.cancel-form .dlg-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
