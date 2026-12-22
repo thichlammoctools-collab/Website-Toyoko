@@ -35,3 +35,12 @@
 .sk-line{display:flex;gap:8px}.sk-line input{flex:1;min-width:0;font-size:16px;height:var(--btn-h);padding:0 11px}
 .sk-moves li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #e9edf3}.sk-moves small{display:block;color:#566276}.sk-moves .up{color:#246047}.sk-moves .down{color:#a9141d}
 form.ad-card{scroll-margin-top:64px}
+/* Dạng bảng: tên cột ở đầu, nút thao tác viền nhẹ để cả trang bớt đỏ */
+.sk-table .sk-list{border:0;border-radius:0}.sk-table{background:#fff;border:1px solid #dfe4ec;border-radius:12px;overflow:hidden}
+.sk-header{display:none}.sk-spec{margin:2px 0 0;font-size:12px;color:#66708a;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}.sk-name{font-weight:600}
+.btn.sk-in{color:#b3111a;border-color:#e8a7aa}.sk-act .btn{white-space:nowrap}
+@media(min-width:760px){
+  .sk-header{display:grid;padding-block:10px;background:#f4f6fa;font-size:12px;font-weight:600;color:#566276}.sk-header .sk-img{height:auto;border:0;background:none;align-self:center}
+  .sk-row .sk-qty dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.sk-row .sk-qty>*{text-align:right}
+}
+@media(max-width:759px){.sk-row.none{grid-template-areas:"img info info" "qty qty act"}.sk-row.none .sk-qty{grid-template-columns:repeat(2,max-content)}.sk-row.none .untracked{display:none}}

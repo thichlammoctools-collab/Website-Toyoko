@@ -2,12 +2,13 @@ import { formatVnd } from '@toyoko/shared';
 import type { PreorderRow, PreorderStatus } from '../data/preorders';
 import type { Staff } from './auth';
 import { can } from './auth';
+import { Pager, paginate } from './pager';
 import { AdminLayout, EmptyList, FlashMsg, fmtTime, PageHead, type Flash } from './views';
 
 const LABEL: Record<PreorderStatus, string> = { new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã lên đơn', closed: 'Đã đóng' };
 
 /** Yêu cầu đặt trước khách gửi từ trang sản phẩm. Chưa phải đơn hàng: gọi khách, chốt rồi mới tạo đơn. */
-export function PreordersPage({ staff, rows, flash }: { staff: Staff; rows: PreorderRow[]; flash?: Flash }) {
+export function PreordersPage({ staff, rows, page, flash }: { page: number; staff: Staff; rows: PreorderRow[]; flash?: Flash }) {
   const write = can(staff, 'orders.write');
   const open = rows.filter((r) => r.status === 'new' || r.status === 'contacted');
   const done = rows.filter((r) => r.status === 'ordered' || r.status === 'closed');
@@ -34,12 +35,18 @@ export function PreordersPage({ staff, rows, flash }: { staff: Staff; rows: Preo
       )}
     </section>
   );
+  // Đang chờ đứng trước, đã xử lý đứng sau; chia trang trên cùng một thứ tự đó.
+  const pg = paginate([...open, ...done], page);
+  const waiting = pg.rows.filter((r) => open.includes(r));
+  const handled = pg.rows.filter((r) => done.includes(r));
   return (
     <AdminLayout title="Đặt trước" staff={staff} nav="preorders">
       <PageHead title="Yêu cầu đặt trước" count={`${open.length} đang chờ`} sub="Khách để lại số điện thoại ở sản phẩm đang hết hàng. Yêu cầu chưa giữ hàng và chưa phải đơn hàng.">{write && <a class="btn primary" href="/quan-tri/don-hang/tao?loai=le">+ Tạo đơn lẻ</a>}</PageHead>
       <FlashMsg f={flash} />
-      {open.length ? <div class="card-grid">{open.map(card)}</div> : <EmptyList title="Không có yêu cầu đặt trước nào đang chờ" text="Khách để lại số điện thoại ở sản phẩm hết hàng thì sẽ hiện ở đây." />}
-      {done.length > 0 && <><h2 class="sec">Đã xử lý</h2><div class="card-grid">{done.map(card)}</div></>}
+      {waiting.length > 0 && <div class="card-grid">{waiting.map(card)}</div>}
+      {open.length === 0 && <EmptyList title="Không có yêu cầu đặt trước nào đang chờ" text="Khách để lại số điện thoại ở sản phẩm hết hàng thì sẽ hiện ở đây." />}
+      {handled.length > 0 && <><h2 class="sec">Đã xử lý</h2><div class="card-grid">{handled.map(card)}</div></>}
+      <Pager base="/quan-tri/dat-truoc" page={pg.page} pages={pg.pages} total={pg.total} />
     </AdminLayout>
   );
 }

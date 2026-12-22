@@ -13,7 +13,7 @@ import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail, filterDealers, parseDealerFilter } from '../data/dealer-stats';
-import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment } from '../data/groups';
+import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment, vnDayStart } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
 import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
@@ -35,15 +35,16 @@ import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
 import { orderCodeFromQr, orderPath, safeReturnPath } from '../data/order-link';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, STOCK_FILTERS, stockHistory, type StockFilter, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
-import { activateWarranty, getWarrantyImage, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
+import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, STOCK_FILTERS, stockHistory, type StockFilter, updateCategory, updateProduct, updateProductImageAlt, PRODUCT_SORTS, PRODUCT_TABS, type ProductSort } from '../data/admin-catalog';
+import { activateWarranty, getWarrantyImage, countOpenClaims, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
 import { approveWarrantyRequest, countWarrantyRequests, getRequestImage, listWarrantyRequests, rejectWarrantyRequest, resolveScan } from '../data/warranty-requests';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
 import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, RefundsPage, SetupPage } from './views';
+import { ProductsPage } from './product-list-view';
 import { NotifyPage, NotifyPanel, type NotifyTab } from './notify-views';
 import { markFeedRead, staffFeed } from '../data/staff-feed';
 import { APP_TABS, DealerApplicationsPage, type FailedForm } from './dealer-app-views';
@@ -122,8 +123,9 @@ const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
   const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
   const oldest = c.req.query('sap') === 'cu';
-  const r = await listOrders(c.env.DB, { status, q, type, pay, page, oldest, refunds: can(c.get('staff'), REFUND_VIEW) });
-  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} oldest={oldest} />);
+  const today = c.req.query('ngay') === 'hom-nay';
+  const r = await listOrders(c.env.DB, { status, q, type, pay, page, oldest, since: today ? vnDayStart(Date.now()) : undefined, refunds: can(c.get('staff'), REFUND_VIEW) });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} oldest={oldest} today={today} />);
 };
 admin.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
 admin.get('/don-dai-ly', requireStaff('orders.read'), (c) => ordersList(c, 'dealer'));
@@ -355,8 +357,16 @@ catAct('/danh-muc/:id', 'Đã lưu danh mục', (c, f) => updateCategory(c.env.D
 catAct('/danh-muc/:id/xoa', 'Đã xoá danh mục', (c) => deleteCategory(c.env.DB, c.get('staff').id, c.req.param('id')!));
 
 admin.get('/san-pham', requireStaff('products.read'), async (c) => {
-  const q = qOf(c); const page = pageNo(c);
-  return c.html(<ProductsPage staff={c.get('staff')} {...(await listProducts(c.env.DB, { q, page }))} page={page} q={q} flash={flashOf(c)} />);
+  const loc = c.req.query('loc'); const sap = c.req.query('sap') ?? '';
+  const filter = {
+    q: qOf(c),
+    // Lọc "hết hàng" là số tồn kho nên chỉ dành cho người được xem kho.
+    tab: PRODUCT_TABS.find((k) => k === loc && (k !== 'het-hang' || can(c.get('staff'), 'inventory.read'))),
+    category: c.req.query('dm') || undefined,
+    sort: Object.keys(PRODUCT_SORTS).includes(sap) ? (sap as ProductSort) : undefined,
+  };
+  const [list, categories] = await Promise.all([listProducts(c.env.DB, { ...filter, page: pageNo(c) }), listCategoriesAdmin(c.env.DB)]);
+  return c.html(<ProductsPage staff={c.get('staff')} {...list} filter={filter} categories={categories} flash={flashOf(c)} />);
 });
 const productNewPage = async (c: Context<AppEnv>, values?: Record<string, unknown>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
   c.html(<ProductNewPage staff={c.get('staff')} categories={await listCategoriesAdmin(c.env.DB)} values={values} flash={flash} />, status);
@@ -475,7 +485,7 @@ admin.post('/khach-hang/:id/thanh-dai-ly', requireStaff('customers.write'), asyn
 const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {
   const q = qOf(c); const filter = parseDealerFilter((k) => c.req.query(k));
   const all = await dealerBoard(c.env.DB);
-  return c.html(<DealersPage staff={c.get('staff')} rows={all} shown={filterDealers(all, { q, ...filter })} groups={await listGroups(c.env.DB)} q={q} filter={filter} flash={flash} form={form} editId={editId} />, status);
+  return c.html(<DealersPage page={pageNo(c)} staff={c.get('staff')} rows={all} shown={filterDealers(all, { q, ...filter })} groups={await listGroups(c.env.DB)} q={q} filter={filter} flash={flash} form={form} editId={editId} />, status);
 };
 admin.get('/dai-ly', requireStaff('customers.read'), (c) => dealersPage(c, flashOf(c)));
 admin.post('/dai-ly', requireStaff('customers.write'), async (c) => {
@@ -511,7 +521,7 @@ admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c
 // ── Đăng ký đại lý ──
 const applicationsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 404 | 409 | 422 = 200, failed?: FailedForm) => {
   const loc = c.req.query('loc');
-  return c.html(<DealerApplicationsPage staff={c.get('staff')} rows={await listApplications(c.env.DB)} groups={await listGroups(c.env.DB)} tab={loc && loc in APP_TABS ? (loc as keyof typeof APP_TABS) : undefined} q={qOf(c)} flash={flash} failed={failed} />, status);
+  return c.html(<DealerApplicationsPage page={pageNo(c)} staff={c.get('staff')} rows={await listApplications(c.env.DB)} groups={await listGroups(c.env.DB)} tab={loc && loc in APP_TABS ? (loc as keyof typeof APP_TABS) : undefined} q={qOf(c)} flash={flash} failed={failed} />, status);
 };
 admin.get('/dang-ky-dai-ly', requireStaff('customers.read'), (c) => applicationsPage(c, flashOf(c)));
 const applicationAction = (action: 'duyet' | 'tu-choi' | 'da-lien-he', ok: string) =>
@@ -548,7 +558,7 @@ groupSave('/nhom-khach', () => null, 'Đã tạo nhóm');
 groupSave('/nhom-khach/:id', (c) => c.req.param('id')!, 'Đã lưu nhóm');
 
 // ── Công nợ ──
-admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
+admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage page={pageNo(c)} staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
 const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
   c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} payForm={payForm} />, status);
 admin.get('/cong-no/:id', requireStaff('debts.read'), (c) => debtDetail(c, flashOf(c)));
@@ -572,7 +582,7 @@ admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
 const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>) => {
   const q = qOf(c); const page = pageNo(c);
   const [dealers, skus] = can(c.get('staff'), 'warranty.write') ? await Promise.all([listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]) : [[], []];
-  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} waiting={await countWarrantyRequests(c.env.DB)} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
+  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} waiting={await countWarrantyRequests(c.env.DB)} claims={await countOpenClaims(c.env.DB)} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
 };
 admin.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
 admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
@@ -585,7 +595,7 @@ admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
 admin.get('/bao-hanh/doc-ma', requireStaff('warranty.write'), async (c) => c.json({ data: await resolveScan(c.env.DB, c.req.query('code')) }));
 const requestsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
   const [rows, dealers, skus] = await Promise.all([listWarrantyRequests(c.env.DB), listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]);
-  return c.html(<WarrantyRequestsPage staff={c.get('staff')} rows={rows} dealers={dealers} skus={skus} flash={flash} />, status);
+  return c.html(<WarrantyRequestsPage page={pageNo(c)} staff={c.get('staff')} rows={rows} dealers={dealers} skus={skus} flash={flash} />, status);
 };
 admin.get('/bao-hanh/cho-duyet', requireStaff('warranty.read'), (c) => requestsPage(c, flashOf(c)));
 admin.post('/bao-hanh/cho-duyet/:id', requireStaff('warranty.write'), async (c) => {
@@ -633,7 +643,7 @@ admin.get('/xuat-misa/tai', requireStaff('exports.write'), async (c) => {
 admin.get('/bao-cao', requireStaff('reports.read'), async (c) => c.html(<ReportPage staff={c.get('staff')} r={await buildReport(c.env.DB, c.req.query('from'), c.req.query('to'))} />));
 
 const claimsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<ClaimsPage staff={c.get('staff')} rows={await listClaims(c.env.DB)} flash={flash} />, status);
+  c.html(<ClaimsPage page={pageNo(c)} staff={c.get('staff')} rows={await listClaims(c.env.DB)} flash={flash} />, status);
 admin.get('/bao-hanh/yeu-cau', requireStaff('warranty.read'), (c) => claimsPage(c, flashOf(c)));
 admin.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) => {
   const f = await c.req.parseBody();
@@ -642,7 +652,7 @@ admin.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) =>
 });
 
 const preordersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<PreordersPage staff={c.get('staff')} rows={await listPreorders(c.env.DB)} flash={flash} />, status);
+  c.html(<PreordersPage page={pageNo(c)} staff={c.get('staff')} rows={await listPreorders(c.env.DB)} flash={flash} />, status);
 admin.get('/dat-truoc', requireStaff('orders.read'), (c) => preordersPage(c, flashOf(c)));
 admin.post('/dat-truoc/:id', requireStaff('orders.write'), async (c) => {
   const f = await c.req.parseBody();

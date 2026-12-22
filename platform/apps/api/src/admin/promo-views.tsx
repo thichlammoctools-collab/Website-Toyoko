@@ -1,3 +1,4 @@
+import { Pager, paginate } from './pager';
 import type { Child } from 'hono/jsx';
 import { formatVnd } from '@toyoko/shared';
 import type { AdminCategory, CouponRow } from '../data/admin-catalog';
@@ -68,14 +69,15 @@ function Item({ staff, base, id, state, title, copy, value, lines, active, canDe
 const couponValue = (c: CouponRow) =>
   c.kind === 'percent' ? `Giảm ${c.value}%${c.max_discount ? `, tối đa ${formatVnd(c.max_discount)}` : ''}` : c.kind === 'amount' ? `Giảm ${formatVnd(c.value)}` : 'Miễn phí vận chuyển';
 
-export function CouponsPage({ staff, rows, now, flash }: { staff: Staff; rows: CouponRow[]; now: number; flash?: Flash }) {
+export function CouponsPage({ staff, rows, now, page, flash }: { page: number; staff: Staff; rows: CouponRow[]; now: number; flash?: Flash }) {
+  const pg = paginate(withState(rows, now), page);
   return (
     <Page title="Mã giảm giá" staff={staff}>
       <Head tab="coupon" action="/quan-tri/ma-giam-gia/moi" label="Tạo mã" />
       <FlashMsg f={flash} />
       {rows.length === 0 && <EmptyList title="Chưa có mã giảm giá nào" text="Tạo mã để khách nhập ở trang thanh toán."><a class="btn" href="/quan-tri/ma-giam-gia/moi">Tạo mã đầu tiên</a></EmptyList>}
       <ul class="pm-list">
-        {withState(rows, now).map(({ r: c, s }) => (
+        {pg.rows.map(({ r: c, s }) => (
           <Item staff={staff} base="/quan-tri/ma-giam-gia" id={c.id} state={s} title={c.code} copy value={couponValue(c)} active={!!c.is_active} canDelete={c.used_count === 0} name={`mã ${c.code}`} lines={[
             ['Đơn tối thiểu', c.min_subtotal ? formatVnd(c.min_subtotal) : 'Không'],
             ['Dành cho', `${whoOf(c.customer_type)}${c.per_customer_limit ? `, ${c.per_customer_limit} lần mỗi khách` : ''}`],
@@ -84,19 +86,21 @@ export function CouponsPage({ staff, rows, now, flash }: { staff: Staff; rows: C
           ]} />
         ))}
       </ul>
+      <Pager base="/quan-tri/ma-giam-gia" page={pg.page} pages={pg.pages} total={pg.total} />
     </Page>
   );
 }
 
-export function PromotionsPage({ staff, rows, now, flash }: { staff: Staff; rows: PromotionListRow[]; now: number; flash?: Flash }) {
+export function PromotionsPage({ staff, rows, now, page, flash }: { page: number; staff: Staff; rows: PromotionListRow[]; now: number; flash?: Flash }) {
   const scope = (p: PromotionListRow) => p.scope === 'all' ? 'Toàn bộ sản phẩm' : p.targets === 1 && p.target_name ? p.target_name : `${p.targets} ${p.scope === 'category' ? 'danh mục' : 'sản phẩm'}`;
+  const pg = paginate(withState(rows, now), page);
   return (
     <Page title="Chương trình khuyến mãi" staff={staff}>
       <Head tab="promo" action="/quan-tri/khuyen-mai/moi" label="Tạo chương trình" />
       <FlashMsg f={flash} />
       {rows.length === 0 && <EmptyList title="Chưa có chương trình nào" text="Chương trình tự giảm giá trên website trong thời gian bạn đặt, khách không cần nhập mã."><a class="btn" href="/quan-tri/khuyen-mai/moi">Tạo chương trình đầu tiên</a></EmptyList>}
       <ul class="pm-list">
-        {withState(rows, now).map(({ r: p, s }) => (
+        {pg.rows.map(({ r: p, s }) => (
           <Item staff={staff} base="/quan-tri/khuyen-mai" id={p.id} state={s} title={p.name} value={p.kind === 'percent' ? `Giảm ${p.value}%` : `Giảm ${formatVnd(p.value)} mỗi sản phẩm`} active={!!p.is_active} canDelete={p.sold === 0} name={`chương trình ${p.name}`} lines={[
             ['Áp dụng', scope(p)],
             ['Dành cho', whoOf(p.customer_type)!],
@@ -105,6 +109,7 @@ export function PromotionsPage({ staff, rows, now, flash }: { staff: Staff; rows
           ]} />
         ))}
       </ul>
+      <Pager base="/quan-tri/khuyen-mai" page={pg.page} pages={pg.pages} total={pg.total} />
     </Page>
   );
 }

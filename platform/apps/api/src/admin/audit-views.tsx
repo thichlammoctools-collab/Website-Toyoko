@@ -53,7 +53,7 @@ export function AuditPage({ staff, rows, total, pages, people, names, f }: { sta
           ))}
         </section>
       )}
-      <Pager base="/quan-tri/nhat-ky" page={f.page} pages={pages} q={f.q} extra={extra} />
+      <Pager base="/quan-tri/nhat-ky" page={f.page} pages={pages} total={total} q={f.q} extra={extra} />
     </AdminLayout>
   );
 }

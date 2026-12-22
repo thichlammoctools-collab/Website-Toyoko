@@ -1,3 +1,4 @@
+import { pageParam } from './pager';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { createCoupon, deleteCoupon, getCoupon, listCategoriesAdmin, listCoupons, setCouponActive, updateCoupon } from '../data/admin-catalog';
@@ -24,7 +25,7 @@ async function attempt(c: Ctx, base: string, ok: string, fn: () => Promise<unkno
 
 // ── Mã giảm giá ──
 const COUPONS = '/quan-tri/ma-giam-gia';
-const couponsPage = async (c: Ctx, flash?: Flash, status: Status = 200) => c.html(<CouponsPage staff={c.get('staff')} rows={await listCoupons(c.env.DB)} now={Date.now()} flash={flash} />, status);
+const couponsPage = async (c: Ctx, flash?: Flash, status: Status = 200) => c.html(<CouponsPage page={pageParam(c.req.query('page'))} staff={c.get('staff')} rows={await listCoupons(c.env.DB)} now={Date.now()} flash={flash} />, status);
 promo.get('/ma-giam-gia', guard, (c) => couponsPage(c, okOf(c)));
 promo.get('/ma-giam-gia/moi', guard, (c) => c.html(<CouponFormPage staff={c.get('staff')} v={{ kind: 'percent' }} />));
 promo.post('/ma-giam-gia', guard, async (c) => {
@@ -47,7 +48,7 @@ promo.post('/ma-giam-gia/:id/xoa', guard, (c) => attempt(c, COUPONS, 'Đã xoá 
 
 // ── Chương trình khuyến mãi ──
 const PROMOS = '/quan-tri/khuyen-mai';
-const promosPage = async (c: Ctx, flash?: Flash, status: Status = 200) => c.html(<PromotionsPage staff={c.get('staff')} rows={await listPromotions(c.env.DB)} now={Date.now()} flash={flash} />, status);
+const promosPage = async (c: Ctx, flash?: Flash, status: Status = 200) => c.html(<PromotionsPage page={pageParam(c.req.query('page'))} staff={c.get('staff')} rows={await listPromotions(c.env.DB)} now={Date.now()} flash={flash} />, status);
 const promoForm = async (c: Ctx, v: FormValues, id?: string, flash?: Flash, status: Status = 200) => {
   const [categories, products] = await Promise.all([listCategoriesAdmin(c.env.DB), promotionProducts(c.env.DB)]);
   return c.html(<PromotionFormPage staff={c.get('staff')} v={v} id={id} categories={categories} products={products} flash={flash} />, status);

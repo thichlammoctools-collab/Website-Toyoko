@@ -1,3 +1,4 @@
+import { Pager } from './pager';
 import type { CourierOption } from '../data/courier';
 import type { Child } from 'hono/jsx';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
@@ -68,7 +69,7 @@ const Peek = ({ o, hidden }: { o: AdminOrderRow; hidden: boolean }) => (
   </div>
 );
 
-export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; values: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; oldest?: boolean; waiting?: { code: string; customer_name: string } | null }) {
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; values: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; oldest?: boolean; today?: boolean; waiting?: { code: string; customer_name: string } | null }) {
   const list = p.type && ORDER_LIST[p.type];
   const retail = p.type === 'retail';
   const base = list ? list.path : '/quan-tri/don-hang';
@@ -76,7 +77,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
   const canCreate = (t: 'retail' | 'dealer') => can(p.staff, 'orders.write') && (t === 'retail' || can(p.staff, 'customers.read')) && (!p.type || p.type === t);
   const href = (o: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
-    for (const [k, v] of Object.entries({ status: p.status, q: p.q, pay: p.pay, sap: p.oldest ? 'cu' : undefined, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
+    for (const [k, v] of Object.entries({ status: p.status, q: p.q, pay: p.pay, sap: p.oldest ? 'cu' : undefined, ngay: p.today ? 'hom-nay' : undefined, ...o })) if (v !== undefined && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
     const s = u.toString();
     return base + (s ? '?' + s : '');
   };
@@ -84,12 +85,12 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
   const allCount = Object.values(p.counts).reduce((a, b) => a + b, 0);
   const waiting = p.counts.pending_confirm ?? 0;
   const onlyWaiting = p.status === 'pending_confirm';
-  const filters = [picked.length ? picked.map((s) => ORDER_STATUS_LABEL[s as OrderStatus] ?? s).join(', ') : 'Tất cả trạng thái', p.pay && PAY_FILTER_LABEL[p.pay], p.q && `từ khoá “${p.q}”`].filter(Boolean).join(' · ');
+  const filters = [picked.length ? picked.map((s) => ORDER_STATUS_LABEL[s as OrderStatus] ?? s).join(', ') : 'Tất cả trạng thái', p.pay && PAY_FILTER_LABEL[p.pay], p.q && `từ khoá “${p.q}”`, p.today && 'đặt hôm nay'].filter(Boolean).join(' · ');
   const from = (p.page - 1) * 25;
   // Danh sách trống: chưa có đơn nào, đã đóng gói hết, hoặc bộ lọc không khớp
-  const filtered = !!(p.status || p.q || p.pay);
+  const filtered = !!(p.status || p.q || p.pay || p.today);
   const empty = p.rows.length > 0 ? null
-    : allCount === 0 && !p.q && !p.pay ? {
+    : allCount === 0 && !p.q && !p.pay && !p.today ? {
       title: `Chưa có ${p.type ? lower(title) : 'đơn hàng'} nào`,
       text: retail ? 'Đơn khách đặt trên web và đơn nhân viên tạo sẽ hiện ở đây.' : 'Đơn đại lý tự đặt và đơn nhân viên tạo sẽ hiện ở đây.',
       acts: (['retail', 'dealer'] as const).filter(canCreate).map((t) => <a class="btn primary" href={ORDER_LIST[t].create}>Tạo {t === 'retail' ? 'đơn khách lẻ' : 'đơn đại lý'}</a>),
@@ -106,8 +107,8 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
     };
   const tabs = (
     <div class="tabs">
-      <a href={href({ status: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả <b>{allCount}</b></a>
-      {ORDER_STATUSES.filter((s) => p.counts[s]).map((s) => <a href={href({ status: s, page: 1 })} class={picked.includes(s) ? 'on' : ''}>{ORDER_STATUS_LABEL[s]} <b>{p.counts[s]}</b></a>)}
+      <a href={href({ status: undefined, ngay: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả <b>{allCount}</b></a>
+      {ORDER_STATUSES.filter((s) => p.counts[s]).map((s) => <a href={href({ status: s, ngay: undefined, page: 1 })} class={picked.includes(s) ? 'on' : ''}>{ORDER_STATUS_LABEL[s]} <b>{p.counts[s]}</b></a>)}
     </div>
   );
   const pay = <select name="pay" aria-label="Trạng thái thanh toán"><option value="">Mọi thanh toán</option>{PAY_FILTERS.map((k) => <option value={k} selected={p.pay === k}>{PAY_FILTER_LABEL[k]}</option>)}</select>;
@@ -115,6 +116,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
     <form class="ad-search order-search" method="get">
       {p.status && <input type="hidden" name="status" value={p.status} />}
       {p.oldest && <input type="hidden" name="sap" value="cu" />}
+      {p.today && <input type="hidden" name="ngay" value="hom-nay" />}
       {pay}
       <label class="find"><Ic name="search" /><input name="q" value={p.q ?? ''} placeholder={p.type === 'dealer' ? 'Mã đơn, SĐT, tên đại lý, số hóa đơn' : 'Mã đơn, SĐT, tên khách, số hóa đơn'} aria-label="Tìm đơn" /></label>
       <button class="btn primary">Tìm đơn</button>
@@ -122,16 +124,11 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
       <a class="sort" href={href({ sap: p.oldest ? undefined : 'cu', page: 1 })} title="Đổi thứ tự">{p.oldest ? 'Cũ nhất' : 'Mới nhất'}<Ic name="sort" size={15} /></a>
     </form>
   );
-  const pager = p.pages > 1 && (
-    <div class="pager">
-      {p.page > 1 && <a href={href({ page: p.page - 1 })}>← Trước</a>}
-      <span>Trang {p.page}/{p.pages}</span>
-      {p.page < p.pages && <a href={href({ page: p.page + 1 })}>Sau →</a>}
-    </div>
-  );
+  const pager = <Pager page={p.page} pages={p.pages} total={p.total} per={25} href={(n) => href({ page: n })} />;
   return (
     <AdminLayout title={title} staff={p.staff} nav={list?.nav}>
       {p.pendingRefunds > 0 && can(p.staff, REFUND_VIEW) && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
+      {p.today && <p class="alert">Đang xem đơn đặt hôm nay. <a href={href({ ngay: undefined, page: 1 })}>Xem mọi ngày</a></p>}
       <div class="ad-head">
         <h1>{title} <small>{p.total} đơn</small></h1>
         {(canCreate('retail') || canCreate('dealer')) && (
@@ -177,7 +174,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
               </tbody>
             </table>
           </div>
-          <p class="list-f"><span>Bộ lọc đang áp dụng: {filters}</span><span>Hiển thị {from + 1}–{from + p.rows.length} trong {p.total} đơn</span></p>
+          <p class="list-f"><span>Bộ lọc đang áp dụng: {filters}</span></p>
         </section>}
         {retail && p.rows.length > 0 && (
           <aside class="ad-card peek-card" aria-live="polite">
