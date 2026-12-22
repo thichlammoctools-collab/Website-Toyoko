@@ -1,0 +1,130 @@
+// Đổi một dòng nhật ký thành lời đọc được: tên thao tác, tên đối tượng, và các mục đã đổi (trước, sau).
+import type { AuditRow } from '../data/audit-log';
+import { PERMISSION_GROUPS } from './permissions';
+
+const ACTIONS: Record<string, string> = {
+  'account.create': 'Tạo tài khoản khách', 'account.group': 'Đổi nhóm của khách', 'account.type': 'Sửa hồ sơ khách',
+  'category.create': 'Tạo danh mục', 'category.update': 'Sửa danh mục', 'category.delete': 'Xoá danh mục',
+  'coupon.create': 'Tạo mã giảm giá', 'coupon.update': 'Sửa mã giảm giá', 'coupon.delete': 'Xoá mã giảm giá', 'coupon.enable': 'Bật mã giảm giá', 'coupon.disable': 'Tắt mã giảm giá',
+  'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
+  'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
+  'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
+  'export.misa': 'Xuất file MISA',
+  'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
+  'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán',
+  'preorder.update': 'Xử lý yêu cầu đặt trước',
+  'product.create': 'Tạo sản phẩm', 'product.update': 'Sửa sản phẩm', 'product.delete': 'Xoá sản phẩm',
+  'product.image_add': 'Thêm ảnh sản phẩm', 'product.image_alt': 'Sửa mô tả ảnh', 'product.image_delete': 'Xoá ảnh sản phẩm', 'product.image_first': 'Đổi ảnh chính',
+  'product.variant_add': 'Thêm phiên bản', 'product.variant_delete': 'Xoá phiên bản',
+  'refund.request': 'Tạo yêu cầu hoàn tiền', 'refund.cancel': 'Huỷ yêu cầu hoàn tiền', 'refund.done': 'Đã hoàn tiền', 'refund.reject': 'Từ chối hoàn tiền',
+  'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
+  'settings.notify': 'Đổi email nhận thông báo',
+  'staff.create': 'Tạo tài khoản nhân viên', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
+  'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
+  'warranty.activate': 'Kích hoạt bảo hành', 'warranty.claim': 'Xử lý yêu cầu bảo hành', 'warranty.reject': 'Từ chối kích hoạt bảo hành',
+};
+/** Thao tác chưa đặt tên thì hiện mã gốc, không giấu. */
+export const actionLabel = (a: string) => ACTIONS[a] ?? a;
+
+const FIELDS: Record<string, string> = {
+  name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
+  status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
+  category_id: 'Danh mục', warranty_months: 'Bảo hành (tháng)', short_description: 'Mô tả ngắn', description_html: 'Mô tả chi tiết', description: 'Mô tả',
+  meta_title: 'Tiêu đề tìm kiếm', meta_description: 'Mô tả tìm kiếm', sort_order: 'Thứ tự', barcode: 'Mã vạch',
+  price_retail: 'Giá bán lẻ', price_dealer: 'Giá đại lý', price_compare: 'Giá gạch', alt: 'Mô tả ảnh',
+  kind: 'Cách giảm', value: 'Mức giảm', max_discount: 'Giảm tối đa', min_subtotal: 'Đơn tối thiểu', usage_limit: 'Số lượt dùng', per_customer_limit: 'Lượt mỗi khách',
+  customer_type: 'Đối tượng khách', allow_coupon: 'Dùng chung mã giảm giá', starts: 'Bắt đầu', ends: 'Kết thúc', start: 'Bắt đầu', end: 'Kết thúc', expires: 'Hết hạn', scope: 'Phạm vi', targets: 'Áp dụng cho',
+  type: 'Loại khách', company_name: 'Công ty', tax_code: 'Mã số thuế', contact_name: 'Người liên hệ', contact_phone: 'SĐT liên hệ', address: 'Địa chỉ', group_id: 'Nhóm khách',
+  discount_percent: 'Chiết khấu (%)', debt_days: 'Số ngày công nợ', debt_mode: 'Cách tính hạn trả', credit_limit: 'Hạn mức công nợ', free_ship_threshold: 'Miễn phí ship từ', rank_min_sales: 'Doanh số xét hạng', note: 'Ghi chú',
+  roleId: 'Vai trò', level: 'Cấp bậc', managerId: 'Quản lý trực tiếp', permissions: 'Quyền', emails: 'Email nhận',
+  amount: 'Số tiền', reason: 'Lý do', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
+  source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch',
+};
+// Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.
+const ALIASES: Record<string, Record<string, string>> = {
+  customer_group: { discount: 'discount_percent', days: 'debt_days', mode: 'debt_mode', limit: 'credit_limit', ship: 'free_ship_threshold', active: 'is_active' },
+  coupon: { max: 'max_discount', min: 'min_subtotal', limit: 'usage_limit', per: 'per_customer_limit', type: 'customer_type', starts_at: 'start', ends_at: 'end' },
+  promotion: { starts_at: 'start', ends_at: 'end', targetIds: 'targets' },
+  customer_account: { group_starts_at: 'starts', group_ends_at: 'ends' },
+};
+const SKIP = new Set(['id', 'created_at', 'updated_at', 'used_count', 'imageId', 'payment']);
+const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount', 'credit_limit', 'free_ship_threshold', 'rank_min_sales', 'max_discount', 'min_subtotal']);
+const DATES = new Set(['starts', 'ends', 'start', 'end', 'expires', 'invoice_date']);
+const FLAGS = new Set(['is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon']);
+const WORDS: Record<string, Record<string, string>> = {
+  status: { draft: 'Bản nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh', new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã đặt hàng', closed: 'Đã đóng', approved: 'Đã duyệt', rejected: 'Từ chối', received: 'Đã tiếp nhận', repairing: 'Đang sửa', done: 'Xong', pending: 'Chờ duyệt' },
+  type: { retail: 'Khách lẻ', dealer: 'Đại lý' },
+  customer_type: { retail: 'Khách lẻ', dealer: 'Đại lý' },
+  kind: { percent: 'Theo phần trăm', amount: 'Số tiền', free_shipping: 'Miễn phí ship' },
+  debt_mode: { per_order: 'Theo từng đơn', monthly: 'Theo tháng' },
+  scope: { all: 'Tất cả sản phẩm', category: 'Theo danh mục', product: 'Theo sản phẩm' },
+  source: { online: 'Trên web', dealer: 'Đại lý', store: 'Tại cửa hàng' },
+  method: { cash: 'Tiền mặt', bank_transfer: 'Chuyển khoản', card: 'Quẹt thẻ' },
+};
+const LEVELS: Record<number, string> = { 1: 'Giám đốc', 2: 'Quản lý', 3: 'Trưởng nhóm', 4: 'Nhân viên', 5: 'Thử việc' };
+const PERM = new Map(PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => [i.key, i.label] as const)));
+
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
+const empty = (v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length);
+
+function show(key: string, v: unknown, names: Record<string, string>): string {
+  if (empty(v)) return '—';
+  if (FLAGS.has(key)) return v && v !== '0' ? 'Có' : 'Không';
+  if (key === 'level') return LEVELS[Number(v)] ?? String(v);
+  if (key === 'avatar' || key === 'key') return 'Có ảnh';
+  if (key === 'images') return `${(v as unknown[]).length} ảnh`;
+  if (key === 'description_html') return String(v).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || '—';
+  if (typeof v === 'number' && DATES.has(key)) return new Date(v).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  if (typeof v === 'number' && MONEY.has(key)) return vnd(v);
+  if (key === 'permissions' && Array.isArray(v)) return v.map((p) => (p === '*' ? 'Mọi quyền' : PERM.get(String(p)) ?? String(p))).join(', ');
+  if (key === 'lines' && Array.isArray(v)) return (v as { method: string; amount: number; reference?: string }[]).map((l) => `${WORDS.method![l.method] ?? l.method} ${vnd(l.amount)}${l.reference ? ` (${l.reference})` : ''}`).join(', ');
+  if (Array.isArray(v)) return v.map((x) => names[String(x)] ?? String(x)).join(', ');
+  if (typeof v === 'object') return JSON.stringify(v);
+  return WORDS[key]?.[String(v)] ?? names[String(v)] ?? String(v);
+}
+
+export interface Change { label: string; before: string; after: string }
+type Obj = Record<string, unknown>;
+type Variant = Obj & { id: string; sku: string };
+
+const parse = (json: string | null, alias: Record<string, string>): Obj | null => {
+  if (!json) return null;
+  const o = JSON.parse(json) as Obj | null;
+  return o && Object.fromEntries(Object.entries(o).map(([k, v]) => [alias[k] ?? k, v]));
+};
+
+function diff(before: Obj | null, after: Obj | null, names: Record<string, string>, suffix = ''): Change[] {
+  const out: Change[] = [];
+  // Có cả trước và sau thì chỉ so những gì phần "sau" ghi; phần còn lại của bản cũ coi như không đổi.
+  for (const key of Object.keys(after ?? before ?? {})) {
+    if (SKIP.has(key)) continue;
+    if (key === 'variants') {
+      const old = new Map(((before?.variants ?? []) as Variant[]).map((v) => [v.id, v]));
+      for (const v of (after?.variants ?? []) as Variant[]) out.push(...diff(old.get(v.id) ?? null, v, names, ` (${v.sku})`).filter((c) => old.has(v.id)));
+      continue;
+    }
+    const a = before?.[key]; const b = after?.[key];
+    if (before && after ? JSON.stringify(a ?? null) === JSON.stringify(b ?? null) || (empty(a) && empty(b)) : empty(after ? b : a)) continue;
+    // Ảnh được thay: hai bên đều "Có ảnh" nhưng vẫn là một thay đổi.
+    out.push({ label: (FIELDS[key] ?? key) + suffix, before: before ? show(key, a, names) : '—', after: after ? show(key, b, names) : '—' });
+  }
+  return out;
+}
+
+export function changesOf(r: AuditRow, names: Record<string, string>): Change[] {
+  const alias = ALIASES[r.entity_type] ?? {};
+  return diff(parse(r.before_json, alias), parse(r.after_json, alias), names);
+}
+
+export function objectName(r: AuditRow, names: Record<string, string>): string {
+  if (r.entity_type === 'export') return ({ orders: 'Bán hàng', customers: 'Khách hàng', products: 'Hàng hoá' } as Record<string, string>)[r.entity_id ?? ''] ?? r.entity_id ?? '';
+  if (r.entity_type === 'settings') return '';
+  if (r.entity_id && names[r.entity_id]) return names[r.entity_id]!;
+  // Đối tượng đã xoá: lấy tên còn ghi trong nhật ký.
+  for (const json of [r.after_json, r.before_json]) {
+    const o = json ? (JSON.parse(json) as Obj | null) : null;
+    const hit = o?.name ?? o?.code ?? o?.email ?? o?.serial;
+    if (typeof hit === 'string' && hit) return hit;
+  }
+  return r.entity_id ? r.entity_id.slice(0, 8) : '';
+}

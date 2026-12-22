@@ -137,7 +137,7 @@ describe('nhật ký thao tác', () => {
   it('chỉ chủ xem được và có ghi việc kích hoạt bảo hành', async () => {
     expect((await call('/quan-tri/nhat-ky', { headers: { cookie: salesCk } })).status).toBe(403);
     const html = await (await call('/quan-tri/nhat-ky?q=warranty', { headers: { cookie: ownerCk } })).text();
-    expect(html).toContain('warranty.activate');
+    expect(html).toContain('Kích hoạt bảo hành');
   });
 });
 

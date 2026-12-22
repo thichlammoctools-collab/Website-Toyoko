@@ -22,7 +22,9 @@ import { listPreorders, updatePreorder } from '../data/preorders';
 import { PreordersPage } from './preorder-views';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { ReportPage } from './report-views';
-import { RolesPage, StaffPage } from './staff-views';
+import { RolesPage, StaffPage, type OpenForm } from './staff-views';
+import { AuditPage } from './audit-views';
+import { listAudit } from '../data/audit-log';
 import { setStaffLevel } from '../data/staff-level';
 import { AvatarPage } from './avatar-views';
 import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
@@ -33,14 +35,14 @@ import { orderPrint } from './order-print';
 import { orderCodeFromQr, orderPath, safeReturnPath } from '../data/order-link';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, STOCK_FILTERS, stockHistory, type StockFilter, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
-import { activateWarranty, getWarrantyImage, listAudit, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
+import { activateWarranty, getWarrantyImage, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
 import { approveWarrantyRequest, countWarrantyRequests, getRequestImage, listWarrantyRequests, rejectWarrantyRequest, resolveScan } from '../data/warranty-requests';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
 import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
 import { NotifyPage, NotifyPanel, type NotifyTab } from './notify-views';
 import { markFeedRead, staffFeed } from '../data/staff-feed';
 import { APP_TABS, DealerApplicationsPage, type FailedForm } from './dealer-app-views';
@@ -271,22 +273,32 @@ admin.post('/hoan-tien/:id/huy', requireStaff('orders.read'), refundCreator, asy
 
 // ── Nhân viên và phân quyền (chỉ chủ cửa hàng) ──
 const OWNER = '*';
-const staffPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
-  c.html(<StaffPage staff={c.get('staff')} rows={await listStaff(c.env.DB)} roles={await listRoles(c.env.DB)} flash={flash} />, status);
-const rolesPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
-  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} people={await listStaff(c.env.DB)} flash={flash} />, status);
+const staffPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, open?: OpenForm) =>
+  c.html(<StaffPage staff={c.get('staff')} rows={await listStaff(c.env.DB)} roles={await listRoles(c.env.DB)} flash={flash} open={open} />, status);
+const rolesPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, open?: OpenForm) =>
+  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} people={await listStaff(c.env.DB)} flash={flash} open={open} />, status);
 
 const run = (base: string, render: typeof staffPage, path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, string | File | (string | File)[]>) => Promise<void>) =>
   admin.post(path, requireStaff(OWNER), async (c) => {
     const f = await c.req.parseBody({ all: true });
     try { await fn(c, f); return c.redirect(`${base}?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return render(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+    catch (e) {
+      // Mở lại đúng pop up vừa gửi và giữ những gì đã gõ.
+      if (e instanceof ApiError) return render(c, { err: e.message }, e.status === 409 ? 409 : 422, { id: c.req.param('id') ?? 'new', values: f });
+      throw e;
+    }
   });
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : v ? [str(v)] : []);
 
 admin.get('/nhan-vien', requireStaff(OWNER), (c) => staffPage(c, flashOf(c)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId), level: f.level, managerId: str(f.managerId) }));
+// Pop up sửa lưu vai trò, cấp bậc và người quản lý một lần. Cấp bậc làm trước vì dễ bị từ chối hơn.
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id', 'Đã lưu thay đổi', async (c, f) => {
+  const me = c.get('staff').id; const id = c.req.param('id')!;
+  await setStaffLevel(c.env.DB, me, id, f.level, str(f.managerId));
+  if (str(f.roleId)) await setStaffRole(c.env.DB, me, id, str(f.roleId));
+});
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/cap-bac', 'Đã lưu cấp bậc', (c, f) => setStaffLevel(c.env.DB, c.get('staff').id, c.req.param('id')!, f.level, str(f.managerId)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/vai-tro', 'Đã đổi vai trò', (c, f) => setStaffRole(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.roleId)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/khoa', 'Đã khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, false));
@@ -551,8 +563,9 @@ admin.post('/cong-no/:id/thanh-toan/:pid/huy', requireStaff('debts.write'), asyn
 
 // ── Nhật ký và bảo hành ──
 admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
-  const q = qOf(c); const page = pageNo(c);
-  return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, { q, page }))} page={page} q={q} />);
+  const one = (k: string) => c.req.query(k)?.trim() || undefined;
+  const f = { q: qOf(c), staff: one('staff'), type: one('type'), from: one('from'), to: one('to'), page: pageNo(c) };
+  return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, f))} f={f} />);
 });
 const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>) => {
   const q = qOf(c); const page = pageNo(c);
