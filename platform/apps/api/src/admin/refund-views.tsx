@@ -1,7 +1,7 @@
 import { ORDER_STATUS_LABEL, formatVnd, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import type { RefundableOrder, getRefundable } from '../data/refunds';
-import { AdminLayout, FindBox, fmtTime, PageHead } from './views';
+import { AdminLayout, EmptyList, FindBox, fmtTime, PageHead } from './views';
 
 const REFUNDS = { path: '/quan-tri/hoan-tien', title: 'Hoàn tiền' };
 
@@ -12,7 +12,7 @@ export function RefundPickPage({ staff, rows, q, err }: { staff: Staff; rows: Re
       <PageHead title="Tạo yêu cầu hoàn tiền" back={REFUNDS} sub="Chọn đơn cần hoàn. Danh sách chỉ gồm đơn đã nhận tiền và còn tiền để hoàn." />
       {err && <p class="err" role="alert">{err}</p>}
       <section class="ad-card toolbar"><form class="ad-search" method="get"><FindBox q={q} placeholder="Mã đơn, số điện thoại hoặc tên khách" /></form></section>
-      {rows.length === 0 && <p class="ad-card empty">{q ? 'Không tìm thấy đơn nào còn tiền để hoàn.' : 'Chưa có đơn nào đã nhận tiền.'}</p>}
+      {rows.length === 0 && <EmptyList title={q ? `Không có đơn nào khớp “${q}”` : 'Chưa có đơn nào đã nhận tiền'} text={q ? 'Chỉ tìm trong đơn đã nhận tiền và còn tiền để hoàn.' : 'Đơn đã nhận tiền sẽ hiện ở đây.'}>{q && <a class="btn" href="/quan-tri/hoan-tien/tao">Xoá tìm kiếm</a>}</EmptyList>}
       {rows.map((r) => (
         <section class="ad-card">
           <p><strong>{r.code}</strong> · {r.customer_name} · {r.customer_phone}<br /><span class="muted">Đặt lúc {fmtTime(r.created_at)} · Tổng đơn {formatVnd(r.total)}</span><br />Còn hoàn được <strong>{formatVnd(r.refundable)}</strong></p>

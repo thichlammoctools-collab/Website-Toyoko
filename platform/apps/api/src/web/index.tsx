@@ -8,7 +8,7 @@ import { submitWarrantyRequest } from '../data/warranty-requests';
 import { accountFromToken } from '../data/accounts';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
-import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts, type Category, type ProductCard } from '../data/catalog';
+import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts, popularProducts, type Category, type ProductCard } from '../data/catalog';
 import { checkContact, getPreorderSummary, preorderQty, preorderTarget, submitPreorder } from '../data/preorders';
 import { runningPromotions } from '../data/promotions';
 import { dayMonth, PromoStrip } from './promo';
@@ -101,6 +101,15 @@ async function homeRows(db: D1Database, categories: Category[], shown: ProductCa
   return rows.filter((r) => r.products.length === 5);
 }
 
+/** Gợi ý khi tìm không ra: danh mục lớn nhất và sản phẩm bán chạy (chưa bán đơn nào thì lấy hàng mới). */
+async function noResultData(db: D1Database, q: string) {
+  const [site, categories, popular] = await Promise.all([getSite(db), listCategories(db), popularProducts(db, 4)]);
+  return {
+    q, phone: site.footer?.phone || DEFAULT_PHONE, ...popular,
+    categories: categories.filter((x) => (x.product_count ?? 0) > 0).sort((a, b) => (b.product_count ?? 0) - (a.product_count ?? 0)).slice(0, 6),
+  };
+}
+
 async function listing(c: Context<AppEnv>, opts: { path: string; title: string; intro?: string; image?: string; category?: string; q?: string; crumbs: { name: string; href?: string }[]; seoTitle: string; description: string; noindex?: boolean; onSale?: boolean }) {
   const parsed = productListQuerySchema.safeParse({ ...c.req.query(), category: opts.category, q: opts.q, limit: 24 });
   const q = parsed.success ? parsed.data : productListQuerySchema.parse({ category: opts.category, q: opts.q, limit: 24 });
@@ -125,7 +134,7 @@ async function listing(c: Context<AppEnv>, opts: { path: string; title: string; 
       breadcrumbLd(origin, opts.crumbs),
       ...(!noindex && data.length ? [itemListJsonLd(origin, opts.title, origin + canonical, data)] : []),
     ],
-  }, <ListingPage title={opts.title} intro={opts.intro} crumbs={opts.crumbs} products={data} page={q.page} pages={pages} total={total} sort={q.sort} base={base} />, { q: opts.q });
+  }, <ListingPage noResult={opts.path === '/tim-kiem' && opts.q && !total ? await noResultData(c.env.DB, opts.q) : undefined} title={opts.title} intro={opts.intro} crumbs={opts.crumbs} products={data} page={q.page} pages={pages} total={total} sort={q.sort} base={base} />, { q: opts.q });
 }
 
 web.get('/san-pham', (c) => listing(c, {
@@ -415,6 +424,6 @@ export async function faultPage(c: Context<AppEnv>, code: string) {
   } catch (e) {
     console.error('Error page fallback', code, e);
     c.header('Cache-Control', 'no-store');
-    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=28" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
+    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=29" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
   }
 }

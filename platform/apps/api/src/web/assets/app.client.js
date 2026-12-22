@@ -118,6 +118,7 @@
 
   function renderCart() {
     var list = document.querySelector('[data-cart-list]'); if (!list) return;
+    var skel = document.querySelector('[data-cart-skel]'); if (skel) skel.remove();
     var items = read(); var summary = document.querySelector('[data-cart-summary]');
     if (!items.length) { list.innerHTML = '<div class="empty"><p>Giỏ hàng đang trống.</p><a class="btn btn-primary" href="/san-pham">Xem sản phẩm</a></div>'; summary.hidden = true; document.querySelector('[data-cart-warn]').hidden = true; return; }
     list.innerHTML = items.map(function (i) {
@@ -387,13 +388,17 @@
       }).catch(function (e) { b.disabled = false; window.alert(e.message); });
     });
   };
-  window.QP = { closedBlock: closedBlock, bindReorder: bindReorder, TONE: TONE, shortage: shortage, onShortage: onShortage, api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
+  var skeleton = function (label) {
+    var card = '<div class="sk-card" aria-hidden="true"><i class="sk sk-t"></i><i class="sk"></i><i class="sk sk-s"></i></div>';
+    return '<div class="sk-wrap" role="status">' + card + card + '<p class="muted">' + esc(label) + '</p></div>';
+  };
+  window.QP = { skeleton: skeleton, closedBlock: closedBlock, bindReorder: bindReorder, TONE: TONE, shortage: shortage, onShortage: onShortage, api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
   /* ---- Tra cứu đơn ---- */
   var tf = $('[data-track-form]');
   if (tf) {
     var out = $('[data-track-result]'); var terr = $('[data-track-error]');
     var load = function (code, phone, isNew) {
-      terr.hidden = true; out.innerHTML = '<p class="muted">Đang tải...</p>';
+      terr.hidden = true; out.innerHTML = skeleton('Đang tìm đơn hàng…');
       api('/orders/track?code=' + encodeURIComponent(code) + '&phone=' + encodeURIComponent(phone)).then(function (o) { render(o, phone, isNew); })
         .catch(function (e) { out.innerHTML = ''; terr.textContent = e.message; terr.hidden = false; });
     };

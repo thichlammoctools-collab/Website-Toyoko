@@ -137,7 +137,24 @@ export function HomePage({ site, categories, covers, newest, rows, total }: { si
 export function ListingPage(props: {
   title: string; intro?: string; crumbs: { name: string; href?: string }[]; products: ProductCard[];
   page: number; pages: number; total: number; sort: string; base: (params: Record<string, string | number>) => string;
+  /** Chỉ có khi khách tìm mà không ra sản phẩm nào. */
+  noResult?: { q: string; phone: string; categories: { slug: string; name: string }[]; popular: ProductCard[]; sold: boolean };
 }) {
+  const none = props.noResult;
+  if (none) return (
+    <div class="wrap sec list">
+      <Breadcrumbs items={props.crumbs} />
+      <h1 class="page-title">{props.title}</h1>
+      <div class="noresult">
+        <span class="noresult-mark" aria-hidden="true"><Icon name="search" /></span>
+        <h2>Không tìm thấy sản phẩm cho “{none.q}”</h2>
+        <p>Thử từ ngắn hơn hoặc mã máy, ví dụ: khoan, T0150G.</p>
+        <div class="acts"><a class="btn btn-primary" href="/san-pham">Xem tất cả sản phẩm</a><a class="btn btn-ghost" href={zaloHref(none.phone)} target="_blank" rel="noopener">Hỏi cửa hàng qua Zalo</a></div>
+      </div>
+      {none.categories.length > 0 && <><h2 class="noresult-h">Tìm theo danh mục</h2><div class="noresult-cats">{none.categories.map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}</div></>}
+      {none.popular.length > 0 && <><h2 class="noresult-h">{none.sold ? 'Sản phẩm được mua nhiều' : 'Sản phẩm mới'}</h2><Grid products={none.popular} /></>}
+    </div>
+  );
   const sorts = [['newest', 'Mới nhất'], ['price_asc', 'Giá tăng dần'], ['price_desc', 'Giá giảm dần'], ['name', 'Tên A–Z']];
   return (
     <div class="wrap sec list">
@@ -305,13 +322,24 @@ const PageTop = ({ title, lead, parent }: { title: string; lead?: unknown; paren
   </>
 );
 
+/** Khung xám theo hình nội dung trong lúc chờ. Trình đọc màn hình đọc dòng chữ. */
+const Skeleton = ({ label, kind }: { label: string; kind?: 'cart' }) => (
+  <div class="sk-wrap" role="status">
+    {[0, 1, 2].slice(0, kind === 'cart' ? 3 : 2).map(() => (kind === 'cart'
+      ? <div class="sk-card sk-item" aria-hidden="true"><i class="sk sk-img"></i><span><i class="sk sk-t"></i><i class="sk sk-s"></i></span></div>
+      : <div class="sk-card" aria-hidden="true"><i class="sk sk-t"></i><i class="sk"></i><i class="sk sk-s"></i></div>))}
+    <p class="muted">{label}</p>
+  </div>
+);
+
 export function CartPage() {
   return (
     <div class="wrap sec page cart-page">
       <PageTop title="Giỏ hàng" />
       <p class="cart-warn" data-cart-warn role="status" hidden></p>
       <div class="cart-cols">
-        <div data-cart-list><p class="muted">Đang tải giỏ hàng...</p></div>
+        <div data-cart-list><Skeleton kind="cart" label="Đang tải giỏ hàng…" /></div>
+        <aside class="cart-summary" data-cart-skel aria-hidden="true"><i class="sk sk-t"></i><i class="sk"></i><i class="sk sk-btn"></i></aside>
         <aside class="cart-summary" data-cart-summary hidden>
           <h2>Tóm tắt giỏ hàng</h2>
           <div class="row"><span>Số lượng</span><b data-cart-qty-sum>0 sản phẩm</b></div>
@@ -411,7 +439,7 @@ export function AccountPage({ view, code, provinces }: { view: (typeof ACCOUNT_V
       </nav>
       <div class="acc-main">
         <p class="error" data-account-error role="alert" hidden></p>
-        <div data-account-body><p class="muted">Đang tải...</p></div>
+        <div data-account-body><Skeleton label="Đang tải…" /></div>
       </div>
       <template data-provinces>{provinces.map((p) => <option value={p.code}>{p.name}</option>)}</template>
     </div>

@@ -76,3 +76,18 @@ describe('trang lỗi hệ thống', () => {
     log.mockRestore();
   });
 });
+
+describe('tìm không ra sản phẩm', () => {
+  const page = async (path: string) => (await (exports as { default: Fetcher }).default.fetch('https://x' + path)).text();
+  it('gợi ý danh mục, sản phẩm và Zalo; tìm ra thì không hiện', async () => {
+    const none = await page('/tim-kiem?q=may+han+xyz');
+    expect(none).toContain('Không tìm thấy sản phẩm cho “may han xyz”');
+    expect(none).toContain('href="/danh-muc/may-mai-t"');
+    expect(none).toContain('https://zalo.me/');
+    expect(none).toContain('href="/san-pham/may-t1"');
+    expect(await page('/tim-kiem?q=T1')).not.toContain('Không tìm thấy sản phẩm cho');
+  });
+  it('giỏ hàng hiện khung đang tải trước khi có dữ liệu', async () => {
+    expect(await page('/gio-hang')).toContain('Đang tải giỏ hàng…');
+  });
+});

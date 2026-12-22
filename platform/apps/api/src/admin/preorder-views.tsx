@@ -2,7 +2,7 @@ import { formatVnd } from '@toyoko/shared';
 import type { PreorderRow, PreorderStatus } from '../data/preorders';
 import type { Staff } from './auth';
 import { can } from './auth';
-import { AdminLayout, FlashMsg, fmtTime, PageHead, type Flash } from './views';
+import { AdminLayout, EmptyList, FlashMsg, fmtTime, PageHead, type Flash } from './views';
 
 const LABEL: Record<PreorderStatus, string> = { new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã lên đơn', closed: 'Đã đóng' };
 
@@ -38,7 +38,7 @@ export function PreordersPage({ staff, rows, flash }: { staff: Staff; rows: Preo
     <AdminLayout title="Đặt trước" staff={staff} nav="preorders">
       <PageHead title="Yêu cầu đặt trước" count={`${open.length} đang chờ`} sub="Khách để lại số điện thoại ở sản phẩm đang hết hàng. Yêu cầu chưa giữ hàng và chưa phải đơn hàng.">{write && <a class="btn primary" href="/quan-tri/don-hang/tao?loai=le">+ Tạo đơn lẻ</a>}</PageHead>
       <FlashMsg f={flash} />
-      {open.length ? <div class="card-grid">{open.map(card)}</div> : <p class="ad-card empty">Không có yêu cầu nào đang chờ.</p>}
+      {open.length ? <div class="card-grid">{open.map(card)}</div> : <EmptyList title="Không có yêu cầu đặt trước nào đang chờ" text="Khách để lại số điện thoại ở sản phẩm hết hàng thì sẽ hiện ở đây." />}
       {done.length > 0 && <><h2 class="sec">Đã xử lý</h2><div class="card-grid">{done.map(card)}</div></>}
     </AdminLayout>
   );
