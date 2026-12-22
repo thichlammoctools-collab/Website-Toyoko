@@ -100,27 +100,32 @@ export function sniffImage(b: Uint8Array): { ext: string; type: string } | null 
 }
 
 /** Đổi sang WebP, cạnh dài tối đa 1600px. Lỗi hoặc không có dịch vụ thì giữ nguyên bản. */
-export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
+export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }, max = 1600): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
   if (!images || kind.ext === 'webp') return { bytes, ...kind };
   try {
-    const out = await images.input(new Blob([bytes]).stream()).transform({ width: 1600, height: 1600, fit: 'scale-down' }).output({ format: 'image/webp', quality: 80 });
+    const out = await images.input(new Blob([bytes]).stream()).transform({ width: max, height: max, fit: 'scale-down' }).output({ format: 'image/webp', quality: 80 });
     const res = new Uint8Array(await out.response().arrayBuffer());
     return res.length > 0 && res.length < bytes.length ? { bytes: res, ext: 'webp', type: 'image/webp' } : { bytes, ...kind };
   } catch { return { bytes, ...kind }; }
 }
 
-export async function addProductImage(db: D1Database, bucket: R2Bucket, actor: string, productId: string, file: unknown, alt: string, now = Date.now(), images?: ImagesBinding) {
+/** Đọc file ảnh từ form: kiểm tra dung lượng và nội dung thật của file. */
+export async function readImageFile(file: unknown): Promise<{ bytes: Uint8Array; kind: { ext: string; type: string } }> {
   if (!file || typeof file === 'string' || typeof (file as File).arrayBuffer !== 'function' || (file as File).size === 0) throw new ApiError(422, 'no_file', 'Chưa chọn ảnh');
-  const f = file as File;
-  if (f.size > MAX_IMAGE_BYTES) throw new ApiError(422, 'too_big', 'Ảnh tối đa 5 MB');
+  if ((file as File).size > MAX_IMAGE_BYTES) throw new ApiError(422, 'too_big', 'Ảnh tối đa 5 MB');
+  const bytes = new Uint8Array(await (file as File).arrayBuffer());
+  const kind = sniffImage(bytes);
+  if (!kind) throw new ApiError(422, 'bad_type', 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
+  return { bytes, kind };
+}
+
+export async function addProductImage(db: D1Database, bucket: R2Bucket, actor: string, productId: string, file: unknown, alt: string, now = Date.now(), images?: ImagesBinding) {
+  const { bytes, kind } = await readImageFile(file);
   const prod = await db.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
   if (!prod) throw notFound('Không tìm thấy sản phẩm');
   const n = await db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(sort_order), -1) AS m FROM product_images WHERE product_id = ?').bind(productId).first<{ n: number; m: number }>();
   if ((n?.n ?? 0) >= MAX_IMAGES) throw new ApiError(422, 'too_many', `Mỗi sản phẩm tối đa ${MAX_IMAGES} ảnh`);
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  const sniffed = sniffImage(bytes);
-  if (!sniffed) throw new ApiError(422, 'bad_type', 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
-  const out = await toWebp(images, bytes, sniffed);
+  const out = await toWebp(images, bytes, kind);
   const id = crypto.randomUUID();
   const key = `products/${id}.${out.ext}`;
   await bucket.put(key, out.bytes, { httpMetadata: { contentType: out.type } });

@@ -3,6 +3,8 @@ import type { Child } from 'hono/jsx';
 import { productListQuerySchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { submitDealerApplication } from '../data/dealer-applications';
+import { listWarrantySkus } from '../data/admin-extra';
+import { submitWarrantyRequest } from '../data/warranty-requests';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts } from '../data/catalog';
@@ -10,7 +12,7 @@ import { runningPromotions } from '../data/promotions';
 import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
-import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
+import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
@@ -23,7 +25,7 @@ const LEGACY: Record<string, string> = {
   '/blog.html': '/tin-tuc', '/post.html': '/tin-tuc',
 };
 
-async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404; q?: string; private?: boolean } = {}) {
+async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404 | 409 | 422 | 429; q?: string; private?: boolean } = {}) {
   const [site, categories, promos] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB)]);
   if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical)) body = <><PromoStrip promos={promos} />{body}</>;
   const origin = new URL(c.req.url).origin;
@@ -195,6 +197,22 @@ web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Ph�
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
 web.get('/tai-khoan', (c) => render(c, { title: 'Tài khoản | Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage />, { private: true }));
 web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
+const activatePage = async (c: Context<AppEnv>, p: { form?: Record<string, unknown>; error?: string; sent?: boolean }, status: 200 | 409 | 422 | 429 = 200) => render(c,
+  { title: 'Kích hoạt bảo hành | Toyoko Quang Phú', canonical: '/bao-hanh/kich-hoat', description: 'Quét mã QR hoặc mã vạch trên sản phẩm Toyoko để kích hoạt bảo hành điện tử.' },
+  <WarrantyActivatePage skus={p.sent ? [] : await listWarrantySkus(c.env.DB)} {...p} />, { private: true, status });
+// ?serial=&sku= điền sẵn form, dùng cho tem QR in đường dẫn này: khách quét bằng camera thường là mở đúng trang.
+web.get('/bao-hanh/kich-hoat', (c) => activatePage(c, c.req.query('ok') ? { sent: true } : { form: { serial: (c.req.query('serial') ?? '').slice(0, 40), sku: (c.req.query('sku') ?? '').slice(0, 60) } }));
+web.post('/bao-hanh/kich-hoat', async (c) => {
+  await rateLimit(c.env.DB, 'wrequest-all', clientIp(c.req.raw), 60, 3600);
+  const form = await c.req.parseBody();
+  try {
+    await submitWarrantyRequest(c.env.DB, { bucket: c.env.MEDIA, images: c.env.IMAGES }, form, Date.now(), () => rateLimit(c.env.DB, 'wrequest', clientIp(c.req.raw), 10, 3600));
+  } catch (e) {
+    if (e instanceof ApiError) return activatePage(c, { form, error: e.message }, e.status === 409 || e.status === 429 ? e.status : 422);
+    throw e;
+  }
+  return c.redirect('/bao-hanh/kich-hoat?ok=1', 303);
+});
 web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
 
 web.get('/lien-he', async (c) => {
@@ -282,6 +300,7 @@ web.get('/sitemap.xml', async (c) => {
     { loc: '/', lastmod: latestMod },
     { loc: '/san-pham', lastmod: latestMod },
     { loc: '/bao-hanh' },
+    { loc: '/bao-hanh/kich-hoat' },
     { loc: '/lien-he' },
     { loc: '/dai-ly' },
     ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),

@@ -14,7 +14,9 @@ import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
 import type { DealerRow, RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
-import type { AuditRow, ClaimRow, WarrantyRow } from '../data/admin-extra';
+import type { AuditRow, ClaimRow, DealerOption, SkuOption, WarrantyRow } from '../data/admin-extra';
+import type { WarrantyRequestRow } from '../data/warranty-requests';
+import { imageKeys } from '../data/admin-extra';
 import { PERMISSION_GROUPS, REFUND_VIEW } from './permissions';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
@@ -36,7 +38,8 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=14" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/admin.js?v=3" defer></script>
+        <script src="/assets/webp.js?v=1" defer></script>
+        <script src="/assets/admin.js?v=4" defer></script>
       </head>
       <body>
         {staff ? (
@@ -815,34 +818,56 @@ export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff
   );
 }
 
-export function WarrantyPage({ staff, rows, total, page, pages, q, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
+/** Ảnh sản phẩm khi mua, bấm để xem lớn. */
+const WarrantyPhotos = ({ base = '/quan-tri/bao-hanh', id, images }: { base?: string; id: string; images: string | null }) => (
+  <span class="warranty-photos">{imageKeys(images).map((_, i) => (
+    <a href={`${base}/${id}/anh/${i}`} target="_blank" rel="noopener"><img src={`${base}/${id}/anh/${i}`} alt={`Ảnh khi mua ${i + 1}`} loading="lazy" width="48" height="48" /></a>
+  ))}</span>
+);
+const WARRANTY_SOURCE: Record<string, string> = { store: 'Mua tại cửa hàng', dealer: 'Đại lý', online: 'Online' };
+export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, dealers, skus, form, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; waiting: number; dealers: DealerOption[]; skus: SkuOption[]; form?: Record<string, unknown>; flash?: Flash }) {
+  const v = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const now = Date.now();
   return (
     <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
-      <h1>Bảo hành điện tử <small>({total})</small></h1>
-      <FlashMsg f={flash} />
-      <p><a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
-      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại" />
+      <div class="ad-head"><h1>Bảo hành điện tử <small>({total})</small></h1>{can(staff, 'warranty.write') && <button type="button" class="btn primary" data-dialog="warranty-new">+ Kích hoạt bảo hành</button>}</div>
+      {!form && <FlashMsg f={flash} />}
+      <p class="warranty-links"><a href="/quan-tri/bao-hanh/cho-duyet">{waiting ? <strong>Khách kích hoạt chờ duyệt ({waiting}) →</strong> : 'Khách kích hoạt chờ duyệt →'}</a> <a href="/quan-tri/bao-hanh/yeu-cau">Xem yêu cầu bảo hành của khách →</a></p>
+      <link rel="stylesheet" href="/assets/scan.css?v=1" />
+      <script src="/assets/scan.js?v=1" defer></script>
+      <script src="/assets/warranty-scan.js?v=1" defer></script>
+      {can(staff, 'warranty.write') && (
+        <dialog id="warranty-new" class="ad-dialog" aria-labelledby="warranty-new-title" open={!!form}>
+          <div class="ad-dialog-head"><h2 id="warranty-new-title">Kích hoạt bảo hành</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+          {form && <FlashMsg f={flash} />}
+          <form method="post" action="/quan-tri/bao-hanh" class="stack warranty-form" enctype="multipart/form-data" data-webp="1280">{csrf}
+            <button type="button" class="btn block" data-warranty-scan="/quan-tri/bao-hanh/doc-ma">Quét mã QR, mã vạch</button>
+            <p data-scan-note role="status" hidden></p>
+            <label>Số serial<input name="serial" value={v('serial')} required /></label>
+            <label>Mã SKU sản phẩm<input name="sku" value={v('sku')} list="warranty-skus" autocomplete="off" placeholder="Gõ mã hoặc tên sản phẩm rồi chọn" required /></label>
+            <datalist id="warranty-skus">{skus.map((s) => <option value={s.sku}>{s.name}</option>)}</datalist>
+            <label>Số điện thoại khách<input name="phone" inputmode="tel" value={v('phone')} required /></label>
+            <label>Nguồn<select name="source">{Object.entries(WARRANTY_SOURCE).map(([value, label]) => <option value={value} selected={v('source') === value}>{label}</option>)}</select></label>
+            <div class="warranty-dealer">
+              <label>Đại lý đã bán<select name="dealer_id"><option value="">Chọn đại lý</option>{dealers.map((d) => <option value={d.id} selected={v('dealer_id') === d.id}>{d.name}</option>)}</select></label>
+              <p class="muted">{dealers.length === 0 ? 'Chưa có đại lý nào. ' : 'Không thấy đại lý cần tìm? '}{can(staff, 'customers.write') ? <a href="/quan-tri/khach-hang?type=dealer">Thêm ở trang Khách hàng</a> : 'Nhờ quản lý thêm ở trang Khách hàng.'}</p>
+            </div>
+            <label>Ảnh sản phẩm khi mua 1 (không bắt buộc)<input type="file" name="image1" accept="image/png,image/jpeg,image/webp" /></label>
+            <label>Ảnh sản phẩm khi mua 2 (không bắt buộc)<input type="file" name="image2" accept="image/png,image/jpeg,image/webp" /></label>
+            <p class="muted">Tối đa 2 ảnh, tự nén trước khi tải lên.{form ? ' Nếu đã chọn ảnh, vui lòng chọn lại.' : ''}</p>
+            <div class="ad-dialog-foot"><button class="btn primary">Kích hoạt</button></div>
+          </form>
+        </dialog>
+      )}
+      <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
       <div class="table-wrap"><table>
-        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
+        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Nơi bán</th><th>Ảnh khi mua</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
         <tbody>{rows.map((w) => (
-          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
+          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td>{w.serial}</td><td>{w.phone}</td><td>{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</td><td><WarrantyPhotos id={w.id} images={w.images} /></td><td>{fmtTime(w.activated_at)}</td><td>{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
         ))}</tbody>
       </table></div>
       <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
-      {can(staff, 'warranty.write') && (
-        <section class="ad-card">
-          <h2>Kích hoạt bảo hành</h2>
-          <form method="post" action="/quan-tri/bao-hanh" class="stack">{csrf}
-            <label>Số serial<input name="serial" required /></label>
-            <label>Mã SKU sản phẩm<input name="sku" required /></label>
-            <label>Số điện thoại khách<input name="phone" inputmode="tel" required /></label>
-            <label>Nguồn<select name="source"><option value="store">Mua tại cửa hàng</option><option value="dealer">Đại lý</option><option value="online">Online</option></select></label>
-            <button class="btn">Kích hoạt</button>
-          </form>
-        </section>
-      )}
     </AdminLayout>
   );
 }
@@ -940,6 +965,42 @@ export function ReportPage({ staff, r }: { staff: Staff; r: Report }) {
   );
 }
 
+/** Khách tự quét mã và gửi: nhân viên xem ảnh, chọn đại lý rồi duyệt hoặc từ chối. */
+export function WarrantyRequestsPage({ staff, rows, dealers, skus, flash }: { staff: Staff; rows: WarrantyRequestRow[]; dealers: DealerOption[]; skus: SkuOption[]; flash?: Flash }) {
+  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
+  const w = can(staff, 'warranty.write');
+  return (
+    <AdminLayout title="Kích hoạt chờ duyệt" staff={staff} nav="warranty">
+      <p><a href="/quan-tri/bao-hanh">← Bảo hành</a></p>
+      <h1>Khách kích hoạt chờ duyệt <small>({rows.length})</small></h1>
+      <FlashMsg f={flash} />
+      {rows.length === 0 && <p class="muted">Không có yêu cầu nào chờ duyệt.</p>}
+      <datalist id="warranty-skus">{skus.map((s) => <option value={s.sku}>{s.name}</option>)}</datalist>
+      {rows.map((r) => (
+        <section class="ad-card">
+          <strong>{r.product_name} ({r.sku})</strong> · serial {r.serial} · {r.phone}
+          <p class="muted">Gửi lúc {fmtTime(r.created_at)} · {WARRANTY_SOURCE[r.source]}{r.shop_name ? `: ${r.shop_name}` : ''}</p>
+          {r.images ? <p>Ảnh: <WarrantyPhotos base="/quan-tri/bao-hanh/cho-duyet" id={r.id} images={r.images} /></p> : <p class="muted">Khách không gửi ảnh.</p>}
+          {w && <>
+            <form method="post" action={`/quan-tri/bao-hanh/cho-duyet/${r.id}`} class="stack warranty-form">{csrf}
+              <label>Mã SKU sản phẩm<input name="sku" value={r.sku} list="warranty-skus" autocomplete="off" required /></label>
+              <label>Nguồn<select name="source">{Object.entries(WARRANTY_SOURCE).map(([value, label]) => <option value={value} selected={r.source === value}>{label}</option>)}</select></label>
+              <label class="warranty-dealer">Đại lý đã bán<select name="dealer_id"><option value="">Chọn đại lý</option>{dealers.map((d) => <option value={d.id}>{d.name}</option>)}</select></label>
+              <button class="btn primary" name="to" value="approve">Duyệt</button>
+            </form>
+            <details class="reject"><summary>Từ chối</summary>
+              <form method="post" action={`/quan-tri/bao-hanh/cho-duyet/${r.id}`} class="stack">{csrf}
+                <label>Lý do (khách sẽ thấy)<input name="reason" maxlength={300} required /></label>
+                <button class="btn danger" name="to" value="reject">Từ chối yêu cầu</button>
+              </form>
+            </details>
+          </>}
+        </section>
+      ))}
+    </AdminLayout>
+  );
+}
+
 const CLAIM_LABEL: Record<string, string> = { received: 'Mới nhận', repairing: 'Đang sửa', done: 'Đã xong', rejected: 'Từ chối' };
 export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
@@ -954,6 +1015,7 @@ export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRo
         <section class="ad-card">
           <strong>{c.product_name} ({c.sku})</strong> · {c.code} · serial {c.serial} · {c.phone}
           <p>{c.description}</p>
+          {c.images && <p>Ảnh khi mua: <WarrantyPhotos id={c.warranty_id} images={c.images} /></p>}
           <p class="muted">{fmtTime(c.created_at)} · {CLAIM_LABEL[c.status]}{c.resolution ? ` · ${c.resolution}` : ''}</p>
           {w && (c.status === 'received' || c.status === 'repairing') && (
             <form method="post" action={`/quan-tri/bao-hanh/yeu-cau/${c.id}`} class="stack">{csrf}
@@ -1216,7 +1278,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
       ['Cần đóng gói', todo.packing, '/quan-tri/don-hang?status=confirmed,packing'], ['Đang giao', todo.inTransit, '/quan-tri/don-hang?status=handed_over,shipping'], ['Đang hoàn hàng', todo.returning, '/quan-tri/don-hang?status=returning'],
     ] satisfies Todo[] : []),
     ...(can(staff, REFUND_VIEW) ? [['Yêu cầu hoàn tiền', todo.refunds, '/quan-tri/hoan-tien'] satisfies Todo] : []),
-    ...(can(staff, 'warranty.read') ? [['Yêu cầu bảo hành', todo.claims, '/quan-tri/bao-hanh/yeu-cau'] satisfies Todo] : []),
+    ...(can(staff, 'warranty.read') ? [['Kích hoạt bảo hành chờ duyệt', todo.activations, '/quan-tri/bao-hanh/cho-duyet'] satisfies Todo, ['Yêu cầu bảo hành', todo.claims, '/quan-tri/bao-hanh/yeu-cau'] satisfies Todo] : []),
     ...(can(staff, 'inventory.read') ? [['Sắp hết hàng', todo.lowStock, '/quan-tri/ton-kho'] satisfies Todo] : []),
   ] : [];
   const max = Math.max(1, ...(d.sales?.days.map((x) => x.revenue) ?? [0]));

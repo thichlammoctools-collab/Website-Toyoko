@@ -21,12 +21,13 @@ import { ghnConfig } from '../lib/ghn';
 import { orderNew } from './order-new';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
-import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
+import { activateWarranty, getWarrantyImage, listAudit, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
+import { approveWarrantyRequest, countWarrantyRequests, getRequestImage, listWarrantyRequests, rejectWarrantyRequest, resolveScan } from '../data/warranty-requests';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 import { promo } from './promo';
 
 export const admin = new Hono<AppEnv>();
@@ -379,16 +380,38 @@ admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
   const q = qOf(c); const page = pageNo(c);
   return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, { q, page }))} page={page} q={q} />);
 });
-const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>) => {
   const q = qOf(c); const page = pageNo(c);
-  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+  const [dealers, skus] = can(c.get('staff'), 'warranty.write') ? await Promise.all([listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]) : [[], []];
+  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} waiting={await countWarrantyRequests(c.env.DB)} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
 };
 admin.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
 admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody();
   try {
-    const r = await activateWarranty(c.env.DB, c.get('staff').id, await c.req.parseBody());
+    const r = await activateWarranty(c.env.DB, c.get('staff').id, f, Date.now(), { bucket: c.env.MEDIA, images: c.env.IMAGES });
     return c.redirect(`/quan-tri/bao-hanh?ok=${encodeURIComponent('Đã kích hoạt bảo hành, mã ' + r.code)}`, 303);
-  } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+  } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f); throw e; }
+});
+admin.get('/bao-hanh/doc-ma', requireStaff('warranty.write'), async (c) => c.json({ data: await resolveScan(c.env.DB, c.req.query('code')) }));
+const requestsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const [rows, dealers, skus] = await Promise.all([listWarrantyRequests(c.env.DB), listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]);
+  return c.html(<WarrantyRequestsPage staff={c.get('staff')} rows={rows} dealers={dealers} skus={skus} flash={flash} />, status);
+};
+admin.get('/bao-hanh/cho-duyet', requireStaff('warranty.read'), (c) => requestsPage(c, flashOf(c)));
+admin.post('/bao-hanh/cho-duyet/:id', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody(); const id = c.req.param('id')!; const actor = c.get('staff').id;
+  try {
+    const ok = f.to === 'reject'
+      ? (await rejectWarrantyRequest(c.env.DB, c.env.MEDIA, actor, id, f.reason), 'Đã từ chối yêu cầu')
+      : 'Đã duyệt, mã bảo hành ' + (await approveWarrantyRequest(c.env.DB, actor, id, f)).code;
+    return c.redirect(`/quan-tri/bao-hanh/cho-duyet?ok=${encodeURIComponent(ok)}`, 303);
+  } catch (e) { if (e instanceof ApiError) return requestsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+const photo = (c: Context<AppEnv>, obj: R2ObjectBody) => c.body(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+admin.get('/bao-hanh/cho-duyet/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c) => photo(c, await getRequestImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n')))));
+admin.get('/bao-hanh/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c) => {
+  return photo(c, await getWarrantyImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n'))));
 });
 
 const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>

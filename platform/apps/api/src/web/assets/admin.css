@@ -66,11 +66,26 @@ td .inline{margin:2px 0}
 @media(min-width:900px){.ad-top{display:none}.ad-side{transform:none}.ad-scrim{display:none!important}.ad-content{margin-left:250px}}
 .ad-fold>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}.ad-fold>summary::-webkit-details-marker{display:none}.ad-fold>summary::after{content:"▸";font-size:12px}.ad-fold[open]>summary::after{content:"▾"}
 .ad-fold{margin-top:6px;border-top:1px solid #2c2c4a}
+/* Kích hoạt bảo hành: ô chọn đại lý chỉ hiện khi nguồn là Đại lý (trình duyệt cũ không có :has thì luôn hiện). */
+.warranty-form:not(:has(option[value=dealer]:checked)) .warranty-dealer{display:none}
+.warranty-form select{display:block;width:100%}
+.warranty-photos{display:inline-flex;gap:4px;vertical-align:middle}.warranty-photos img{object-fit:cover;border-radius:6px;display:block}
+/* Cửa sổ pop up (thẻ dialog), mở bằng nút data-dialog. */
+.ad-dialog{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:0 16px 16px;border:0;border-radius:12px;background:#fff;color:inherit;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.ad-dialog::backdrop{background:rgba(0,0,0,.5)}
+.ad-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:1;background:#fff;padding:12px 0;border-bottom:1px solid #e3e5ea}.ad-dialog-head h2{margin:0}
+.ad-dialog-head .btn{min-width:44px;min-height:44px}
+.ad-dialog .stack label{max-width:none}
 .ad-user .who small{display:block;color:#a9a9c4}
 /* Bảng quan trọng trên điện thoại: mỗi dòng thành một thẻ để không phải vuốt ngang mới thấy trạng thái, số lượng */
 @media(max-width:640px){.cards table{min-width:0}.cards thead{display:none}.cards tbody,.cards tr,.cards td{display:block}.cards tr{padding:10px 12px;border-bottom:1px solid #e3e5ea}.cards tr:last-child{border-bottom:0}.cards td{padding:2px 0;border:0;text-align:left}.cards td[data-l]{display:flex;justify-content:space-between;gap:12px}.cards td[data-l]::before{content:attr(data-l);color:#777}}
 .fit table{min-width:0}
 .ad-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.ad-head>.btn,.ad-head>.actions{margin-left:auto}
 @media(max-width:640px){.order-cards tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.order-cards td:nth-child(n+4){text-align:right}.order-cards td:nth-child(1){order:1}.order-cards td:nth-child(6){order:2}.order-cards td:nth-child(3){order:3}.order-cards td:nth-child(5){order:4;font-weight:600}.order-cards td:nth-child(2){order:5;color:#777}.order-cards td:nth-child(4){order:6}.order-cards td[colspan]{grid-column:1/-1}}
+/* Đầu trang: tiêu đề bên trái, nút chính bên phải (điện thoại hẹp thì nút xuống dòng, vẫn nằm bên phải). */
+.ad-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.ad-head>.btn{margin-left:auto}
+.ad-dialog-foot{display:flex;justify-content:flex-end}
 .right{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:flex-end;align-items:center;margin:12px 0}.ad-card>.right:last-child{margin-bottom:0}.right>.grow{flex:1}.stack>.right{max-width:420px}
 .refund-done{display:flex}.refund-done input[name=note]{flex:1 1 200px}.refund-done .btn{margin-left:auto}
+.warranty-links{display:flex;flex-wrap:wrap;gap:8px 20px}.reject{margin-top:12px}.reject>summary{cursor:pointer;color:#c40000;padding:6px 0}
+.ad-dialog [data-warranty-scan]{margin-top:12px}

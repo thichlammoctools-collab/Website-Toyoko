@@ -62,6 +62,77 @@ describe('bảo hành điện tử', () => {
   });
 });
 
+describe('bảo hành mua qua đại lý', () => {
+  beforeAll(async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO customer_accounts (id, email, name, type, company_name, created_at) VALUES ('dlbh1','dl1@bh.test','Anh Ba','dealer','Điện máy Ba Miền',?), ('dlbh2','dl2@bh.test','Chị Tư','dealer',NULL,?), ('lebh','le@bh.test','Khách lẻ BH','retail',NULL,?)").bind(now, now, now).run();
+  });
+  it('biểu mẫu chỉ liệt kê đại lý, không có khách lẻ', async () => {
+    const html = await (await call('/quan-tri/bao-hanh', { headers: { cookie: salesCk } })).text();
+    expect(html).toContain('<option value="dlbh1">Điện máy Ba Miền</option>');
+    expect(html).toContain('<option value="dlbh2">Chị Tư</option>');
+    expect(html).not.toContain('Khách lẻ BH');
+    expect(html).toContain('data-dialog="warranty-new"');
+    expect(html).not.toMatch(/<dialog id="warranty-new"[^>]* open/); // mặc định đóng
+  });
+  it('lưu đại lý đã chọn, hiện trong danh sách và tìm được theo tên đại lý', async () => {
+    expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-01', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: 'dlbh1' })).status).toBe(303);
+    expect(await env.DB.prepare("SELECT source, dealer_id FROM warranties WHERE serial = 'SN-DL-01'").first()).toEqual({ source: 'dealer', dealer_id: 'dlbh1' });
+    const html = await (await call(`/quan-tri/bao-hanh?q=${encodeURIComponent('Ba Miền')}`, { headers: { cookie: salesCk } })).text();
+    expect(html).toContain('SN-DL-01');
+    expect(html).toContain('Đại lý: Điện máy Ba Miền');
+    expect(html).toContain('<small>(1)</small>');
+  });
+  it('nguồn đại lý mà chưa chọn hoặc chọn sai thì báo lỗi và giữ dữ liệu đã nhập', async () => {
+    const r = await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-02', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: '' });
+    expect(r.status).toBe(422);
+    const html = await r.text();
+    expect(html).toContain('Chọn đại lý đã bán sản phẩm');
+    expect(html).toContain('value="SN-DL-02"');
+    expect(html).toMatch(/<dialog id="warranty-new"[^>]* open/);
+    expect((await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-02', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: 'lebh' })).status).toBe(422);
+  });
+  it('nguồn khác đại lý thì không ghi đại lý', async () => {
+    await activateWarranty(env.DB, 'x1', { serial: 'SN-DL-03', sku: 'D1', phone: '0912345678', source: 'store', dealer_id: 'dlbh1' });
+    expect(await env.DB.prepare("SELECT dealer_id FROM warranties WHERE serial = 'SN-DL-03'").first()).toEqual({ dealer_id: null });
+  });
+});
+
+describe('ảnh khi mua của phiếu bảo hành', () => {
+  const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3])], 'a.png', { type: 'image/png' });
+  const media = { bucket: env.MEDIA };
+  const row = (serial: string) => env.DB.prepare('SELECT id, images FROM warranties WHERE serial = ?').bind(serial).first<{ id: string; images: string | null }>();
+  const stored = async () => (await env.MEDIA.list({ prefix: 'warranty/' })).objects.length;
+  it('lưu tối đa 2 ảnh, chỉ nhân viên có quyền xem được, không lộ qua /media', async () => {
+    await activateWarranty(env.DB, 'x1', { serial: 'SN-IMG-1', sku: 'D1', phone: '0912345678', image1: png(), image2: png(), image3: png() }, now, media);
+    const w = (await row('SN-IMG-1'))!;
+    const keys = JSON.parse(w.images!) as string[];
+    expect(keys).toHaveLength(2);
+    const res = await call(`/quan-tri/bao-hanh/${w.id}/anh/0`, { headers: { cookie: salesCk } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await res.arrayBuffer();
+    expect((await call(`/quan-tri/bao-hanh/${w.id}/anh/0`)).status).toBe(302);
+    expect((await call(`/media/${keys[0]}`)).status).toBe(404);
+    expect(await (await call('/quan-tri/bao-hanh?q=SN-IMG-1', { headers: { cookie: salesCk } })).text()).toContain(`/quan-tri/bao-hanh/${w.id}/anh/1`);
+  });
+  it('gửi qua form nhiều phần: ô ảnh trống thì bỏ qua', async () => {
+    const html = await (await call('/quan-tri/bao-hanh', { headers: { cookie: salesCk } })).text();
+    expect(html).toContain('<option value="D1">Máy khoan D1</option>');
+    expect(html).not.toContain('<option value="D2">');
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ _csrf: /name="_csrf" value="([^"]+)"/.exec(html)![1]!, serial: 'SN-IMG-2', sku: 'D1', phone: '0912345678', source: 'store' })) fd.set(k, v);
+    fd.set('image1', png()); fd.set('image2', new File([], ''));
+    expect((await call('/quan-tri/bao-hanh', { method: 'POST', headers: { cookie: salesCk, origin: 'https://shop.test' }, body: fd })).status).toBe(303);
+    expect(JSON.parse((await row('SN-IMG-2'))!.images!)).toHaveLength(1);
+  });
+  it('file không phải ảnh thì từ chối, không tạo phiếu và không để lại ảnh thừa', async () => {
+    const before = await stored();
+    await expect(activateWarranty(env.DB, 'x1', { serial: 'SN-IMG-3', sku: 'D1', phone: '0912345678', image1: png(), image2: new File(['<script>'], 'x.png') }, now, media)).rejects.toMatchObject({ code: 'bad_type' });
+    expect(await row('SN-IMG-3')).toBeNull();
+    expect(await stored()).toBe(before);
+  });
+});
+
 describe('nhật ký thao tác', () => {
   it('chỉ chủ xem được và có ghi việc kích hoạt bảo hành', async () => {
     expect((await call('/quan-tri/nhat-ky', { headers: { cookie: salesCk } })).status).toBe(403);

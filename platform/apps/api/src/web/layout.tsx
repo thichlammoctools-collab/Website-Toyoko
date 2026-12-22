@@ -69,7 +69,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=11" />
+        <link rel="stylesheet" href="/assets/app.css?v=13" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -107,17 +107,19 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <main id="main">{props.children}</main>
         <footer class="ftr">
           <div class="wrap ftr-grid">
-            <div>
+            <div class="ftr-about">
               <div class="logo logo-light"><img src="/assets/logo.png" alt="" width="40" height="40" /><span>TOYOKO<small>Quang Phú</small></span></div>
               {/* Nội dung chân trang do admin nhập, cho phép HTML cơ bản (liên kết, xuống dòng) */}
               <p>{raw(site.footer?.desc || 'Công ty TNHH Quang Phú – nhà sản xuất và phân phối thương hiệu Toyoko tại Việt Nam.')}</p>
             </div>
-            <div>
-              <h2>Sản phẩm</h2>
+            <div class="ftr-sec">
+              <input type="checkbox" id="ftr-sp" aria-label="Mở nhóm Sản phẩm" />
+              <h2><label for="ftr-sp">Sản phẩm</label></h2>
               <ul>{categories.slice(0, 6).map((c) => <li><a href={`/danh-muc/${c.slug}`}>{c.name}</a></li>)}</ul>
             </div>
-            <div>
-              <h2>Hỗ trợ</h2>
+            <div class="ftr-sec">
+              <input type="checkbox" id="ftr-ht" aria-label="Mở nhóm Hỗ trợ" />
+              <h2><label for="ftr-ht">Hỗ trợ</label></h2>
               <ul>
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>

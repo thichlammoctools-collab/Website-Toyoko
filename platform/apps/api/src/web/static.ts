@@ -11,6 +11,8 @@ import scanCss from './assets/scan.css';
 import scanJs from './assets/scan.client.js';
 import zxingJs from '@zxing/library/umd/index.min.js';
 import productJs from './assets/product-form.client.js';
+import warrantyScanJs from './assets/warranty-scan.client.js';
+import webpJs from './assets/webp.client.js';
 import pwaJs from './assets/pwa.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
@@ -32,6 +34,8 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   // Chỉ tải khi trình duyệt không có sẵn bộ đọc mã vạch (iPhone, máy tính)
   'zxing.js': { body: zxingJs, type: 'text/javascript; charset=utf-8' },
   'product-form.js': { body: productJs, type: 'text/javascript; charset=utf-8' },
+  'warranty-scan.js': { body: warrantyScanJs, type: 'text/javascript; charset=utf-8' },
+  'webp.js': { body: webpJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },
