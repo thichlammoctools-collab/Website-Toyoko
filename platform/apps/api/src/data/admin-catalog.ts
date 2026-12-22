@@ -398,6 +398,16 @@ export async function listStock(db: D1Database, f: { q?: string; page: number; l
   return { rows: rows.results.map(withTransit), warehouse: wh, counts, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
+/** Mọi mã hàng kèm tồn kho, không chia trang: dùng cho báo cáo. */
+export async function allStock(db: D1Database) {
+  const wh = await defaultWarehouse(db);
+  const [rows, withTransit] = await Promise.all([
+    db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} ORDER BY p.name, v.sku`).bind(wh?.id ?? '').all<Omit<StockRow, 'in_transit'>>(),
+    inTransit(db, wh?.id),
+  ]);
+  return { rows: rows.results.map(withTransit), warehouse: wh };
+}
+
 export async function defaultWarehouse(db: D1Database) {
   return db.prepare('SELECT id, name FROM warehouses WHERE is_active = 1 ORDER BY is_default DESC, created_at LIMIT 1').first<{ id: string; name: string }>();
 }
