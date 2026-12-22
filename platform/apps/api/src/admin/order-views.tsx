@@ -1,3 +1,4 @@
+import type { CourierOption } from '../data/courier';
 import type { Child } from 'hono/jsx';
 import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from '@toyoko/shared';
 import type { AdminOrderRow } from '../data/admin-orders';
@@ -198,7 +199,7 @@ const Row = ({ label, children }: { label: string; children: Child }) => <div><d
 const NONE = <span class="muted">Chưa có thông tin</span>;
 const addressOf = (a: Record<string, string>) => [a.street, a.ward, a.provinceName].filter(Boolean).join(', ');
 
-export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit, payForm }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; flash?: Flash; credit?: CreditState; payForm?: Record<string, unknown> }) {
+export function OrderDetailPage({ staff, d, shipments, ghnEnabled, couriers, flash, credit, payForm }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; couriers: CourierOption[]; flash?: Flash; credit?: CreditState; payForm?: Record<string, unknown> }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
   const dealer = o.customer_type === 'dealer';
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
@@ -218,6 +219,10 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
   const showMoney = o.on_credit ? !!credit : money;
   const ghnCod = shipments.find((s) => s.carrier === 'ghn' && s.status !== 'cancelled' && s.cod_amount > 0 && ['handed_over', 'shipping'].includes(status))?.cod_amount;
   const live = shipments.filter((s) => s.status !== 'cancelled').at(-1);
+  // Người giao chỉ có nghĩa với đơn tự giao đến địa chỉ khách; đổi được tới khi giao xong.
+  const courierRow = !pickup && live?.carrier === 'store';
+  const canCourier = courierRow && sw && (status === 'handed_over' || status === 'shipping');
+  const courierOptions = (selected?: string | null) => couriers.map((c) => <option value={c.id} selected={c.id === selected}>{c.name} · {c.role_name}</option>);
   const canCancel = w && ['pending_payment', 'pending_confirm', 'confirmed', 'packing'].includes(status);
   // Việc tiếp theo của đơn: mỗi trạng thái có đúng một nút chính
   const next = (() => {
@@ -231,11 +236,17 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
         <details class="more" open={!!o.packed_at}><summary>Giao cho bên vận chuyển</summary>
           <form method="post" action={act('van-chuyen')}>{csrf}
             <label>Bên giao hàng<select name="carrier"><option value="store">Tự giao / nhập mã vận đơn tay</option>{ghnEnabled && <option value="ghn">GHN (tạo vận đơn tự động)</option>}</select></label>
+            {!pickup && (
+              <div class="courier">
+                <label>Người giao hàng *<select name="courier"><option value="">Chọn người giao</option>{courierOptions()}<option value="ext">Người ngoài (không có tài khoản)</option></select></label>
+                <div class="courier-ext"><label>Tên người giao<input name="courierName" maxlength={80} /></label><label>Số điện thoại<input name="courierPhone" inputmode="tel" maxlength={20} /></label></div>
+              </div>
+            )}
             <label>Mã vận đơn (nếu có, bỏ trống với GHN)<input name="trackingCode" maxlength={60} /></label>
             <label>Khối lượng (gram)<input name="weightG" type="number" min="100" max="50000" value="1000" /></label>
             {ghnEnabled && <><label>Mã quận/huyện GHN (chỉ cần khi hệ thống không tự nhận ra)<input name="ghnDistrictId" type="number" /></label><label>Mã phường/xã GHN (như trên)<input name="ghnWardCode" /></label></>}
             <p class="muted">Kho sẽ trừ hàng khi giao cho bên vận chuyển.</p>
-            <button class={`btn block${o.packed_at ? ' primary' : ''}`}><Ic name="truck" size={15} />Giao cho hãng vận chuyển</button>
+            <button class={`btn block${o.packed_at ? ' primary' : ''}`}><Ic name="truck" size={15} />Bàn giao</button>
           </form>
         </details>
       </>
@@ -340,6 +351,12 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
               {a.recipientName && a.recipientName !== o.customer_name && <Row label="Người nhận">{a.recipientName}</Row>}
               <Row label="Địa chỉ giao hàng">{pickup ? 'Khách nhận tại cửa hàng' : addressOf(a) || NONE}</Row>
               <Row label="Đơn vị vận chuyển">{live ? CARRIER[live.carrier] ?? live.carrier : NONE}</Row>
+              {courierRow && (
+                <div class="courier-now">
+                  <div><dt>Người giao</dt><dd>{live!.courier_name ? [live!.courier_name, live!.courier_phone ?? live!.courier_role].filter(Boolean).join(' · ') : NONE}</dd></div>
+                  {canCourier && <button type="button" class="btn sm" data-dialog="nguoi-giao">{live!.courier_name ? 'Đổi' : 'Chọn'}</button>}
+                </div>
+              )}
               <Row label="Mã vận đơn">{live?.tracking_code ?? NONE}</Row>
               {live && <Row label="Vận đơn">{SHIP_STATUS[live.status] ?? live.status}{live.fee ? ` · phí ${formatVnd(live.fee)}` : ''}{live.cod_amount ? ` · thu hộ ${formatVnd(live.cod_amount)}` : ''}</Row>}
             </dl>
@@ -355,6 +372,24 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
           </section>
         </div>
       </div>
+      {canCourier && (
+        <dialog id="nguoi-giao" class="ad-dialog" aria-labelledby="nguoi-giao-title">
+          <div class="ad-dialog-head"><h2 id="nguoi-giao-title">Đổi người giao</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+          <form method="post" action={act('nguoi-giao')} class="courier-form">{csrf}
+            <div class="seg">
+              <label><input type="radio" name="courierType" value="staff" checked={!live!.courier_name || !!live!.courier_staff_id} />Nhân viên</label>
+              <label><input type="radio" name="courierType" value="ext" checked={!!live!.courier_name && !live!.courier_staff_id} />Người ngoài</label>
+            </div>
+            <div class="courier-staff"><label>Nhân viên giao<select name="courier"><option value="">Chọn người giao</option>{courierOptions(live!.courier_staff_id)}</select></label></div>
+            <div class="courier-ext">
+              <label>Tên người giao<input name="courierName" maxlength={80} value={live!.courier_staff_id ? '' : live!.courier_name ?? ''} /></label>
+              <label>Số điện thoại<input name="courierPhone" inputmode="tel" maxlength={20} value={live!.courier_phone ?? ''} /></label>
+            </div>
+            <p class="muted">Việc đổi người giao được ghi vào nhật ký.</p>
+            <div class="dlg-acts"><button type="button" class="btn" data-dialog-close>Huỷ</button><button class="btn primary">Lưu người giao</button></div>
+          </form>
+        </dialog>
+      )}
       {canCancel && (
         <dialog id="huy" class="ad-dialog" aria-labelledby="huy-title">
           <div class="ad-dialog-head"><h2 id="huy-title">Huỷ đơn {o.code}?</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>

@@ -28,6 +28,7 @@ import { listAudit } from '../data/audit-log';
 import { setStaffLevel } from '../data/staff-level';
 import { AvatarPage } from './avatar-views';
 import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
+import { listCouriers, parseCourier, setCourier } from '../data/courier';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { orderNew } from './order-new';
@@ -138,7 +139,7 @@ const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string },
   {
     const d = await getOrderDetail(c.env.DB, c.req.param('code')!);
     const credit = d.order.on_credit && can(c.get('staff'), 'debts.read') ? await creditOrderState(c.env.DB, d.order as { code: string; customer_email: string | null }) : null;
-    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} credit={credit} payForm={payForm} />, status);
+    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} couriers={can(c.get('staff'), 'shipments.write') ? await listCouriers(c.env.DB) : []} flash={flash} credit={credit} payForm={payForm} />, status);
   };
 
 admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, flashOf(c)));
@@ -211,8 +212,9 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && 
 ship('van-chuyen', 'Đã tạo vận đơn và chuyển đơn cho bên giao hàng', async (c, code, id) => {
   const f = await c.req.parseBody();
   const carrier = f.carrier === 'ghn' ? 'ghn' : 'store';
-  await createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined }, { type: 'staff', id });
+  await createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined, courier: carrier === 'store' ? await parseCourier(c.env.DB, f) : null, requireCourier: true }, { type: 'staff', id });
 });
+ship('nguoi-giao', 'Đã lưu người giao', async (c, code, id) => setCourier(c.env.DB, code, await parseCourier(c.env.DB, await c.req.parseBody()), id));
 ship('dang-giao', 'Đã chuyển sang đang giao', (c, code, id) => markShipping(c.env.DB, code, { type: 'staff', id }));
 ship('da-giao', 'Đã ghi nhận giao thành công', (c, code, id) => markDelivered(c.env.DB, code, { type: 'staff', id }));
 ship('hoan-hang', 'Đã chuyển sang hoàn hàng', (c, code, id) => markReturning(c.env.DB, code, { type: 'staff', id }));
