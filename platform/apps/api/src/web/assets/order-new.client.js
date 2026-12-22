@@ -183,7 +183,7 @@
       if (missing.length) box.appendChild(el('small', '', 'Chưa nhận ra ' + missing.map(function (x) { return x[1]; }).join(' và ') + ' trong địa chỉ này. Kiểm tra và điền thêm bên dưới.'));
     } else box.textContent = 'Đại lý chưa có địa chỉ đăng ký.' + (profile.last ? ' Bên dưới là địa chỉ của đơn gần nhất.' : ' Nhập địa chỉ giao cho đơn này.');
     if (profile && data.canEditDealer && (!reg || missing.length)) {
-      var a = el('a', '', 'Sửa hồ sơ đại lý'); a.href = '/quan-tri/khach-hang?type=dealer&q=' + encodeURIComponent(profile.email); a.target = '_blank';
+      var a = el('a', '', 'Sửa hồ sơ đại lý'); a.href = '/quan-tri/dai-ly?q=' + encodeURIComponent(profile.email); a.target = '_blank';
       box.appendChild(document.createTextNode(' ')); box.appendChild(a);
     }
   }

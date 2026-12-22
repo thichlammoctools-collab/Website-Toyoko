@@ -7,13 +7,12 @@ export interface AccountRow { id: string; email: string; name: string | null; ty
 const PAGE = 30;
 const DAY = 86_400_000;
 
-/** Bộ lọc danh sách khách; group và term (hạn nhóm) chỉ áp dụng khi đang xem đại lý. */
-export interface AccountFilter { orders?: 'co' | 'chua'; joined?: '30' | '90' | '365'; group?: string; term?: 'con' | 'sap' | 'het' }
-const oneOf = <T extends string>(v: string | undefined, allowed: readonly T[]) => allowed.find((x) => x === v);
-export const parseAccountFilter = (get: (k: string) => string | undefined, type?: string): AccountFilter => ({
+/** Bộ lọc danh sách khách lẻ. Bộ lọc của đại lý nằm ở dealer-stats.ts. */
+export interface AccountFilter { orders?: 'co' | 'chua'; joined?: '30' | '90' | '365' }
+export const oneOf = <T extends string>(v: string | undefined, allowed: readonly T[]) => allowed.find((x) => x === v);
+export const parseAccountFilter = (get: (k: string) => string | undefined): AccountFilter => ({
   orders: oneOf(get('don'), ['co', 'chua'] as const),
   joined: oneOf(get('tham-gia'), ['30', '90', '365'] as const),
-  ...(type === 'dealer' ? { group: get('nhom')?.slice(0, 64) || undefined, term: oneOf(get('han'), ['con', 'sap', 'het'] as const) } : {}),
 });
 
 /** Danh sách tài khoản khách (đăng ký bằng email/Google) để quản trị viên đánh dấu đại lý. */
@@ -22,13 +21,6 @@ export async function listAccounts(db: D1Database, f: { q?: string; type?: strin
   if (f.type === 'retail' || f.type === 'dealer') { where.push('a.type = ?'); args.push(f.type); }
   if (f.orders) where.push(`${f.orders === 'chua' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM orders o WHERE lower(o.customer_email) = a.email)`);
   if (f.joined) { where.push('a.created_at >= ?'); args.push(now - Number(f.joined) * DAY); }
-  if (f.type === 'dealer') {
-    if (f.group === 'none') where.push('a.group_id IS NULL');
-    else if (f.group) { where.push('a.group_id = ?'); args.push(f.group); }
-    if (f.term === 'con') { where.push('a.group_id IS NOT NULL AND (a.group_starts_at IS NULL OR a.group_starts_at <= ?) AND (a.group_ends_at IS NULL OR a.group_ends_at >= ?)'); args.push(now, now); }
-    if (f.term === 'sap') { where.push('a.group_id IS NOT NULL AND a.group_ends_at BETWEEN ? AND ?'); args.push(now, now + 30 * DAY); }
-    if (f.term === 'het') { where.push('a.group_id IS NOT NULL AND a.group_ends_at < ?'); args.push(now); }
-  }
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(a.email LIKE ? OR a.name LIKE ? OR a.company_name LIKE ? OR a.tax_code LIKE ? OR a.contact_name LIKE ? OR a.contact_phone LIKE ? OR a.address LIKE ?)'); args.push(like, like, like, like, like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total] = await Promise.all([
@@ -109,8 +101,8 @@ export async function setAccountType(db: D1Database, actor: string, id: string, 
   if (f.type !== 'dealer' && f.type !== 'retail') throw new ApiError(422, 'bad_type', 'Loại khách không hợp lệ');
   const before = await db.prepare('SELECT id, email, type, company_name, tax_code, group_id, group_starts_at, group_ends_at, contact_name, contact_phone, address FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!before) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
-  const company = String(f.company_name ?? '').trim().slice(0, 200) || null;
-  const tax = String(f.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
+  const company = String(f.company_name ?? before.company_name ?? '').trim().slice(0, 200) || null;
+  const tax = String(f.tax_code ?? before.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
   if (tax && !/^[0-9-]{10,14}$/.test(tax)) throw new ApiError(422, 'bad_tax', 'Mã số thuế gồm 10 hoặc 13 chữ số');
   // Ô nào không gửi thì giữ nguyên giá trị đã lưu.
   const contact = parseContact({ contact_name: f.contact_name ?? before.contact_name, contact_phone: f.contact_phone ?? before.contact_phone, address: f.address ?? before.address });
