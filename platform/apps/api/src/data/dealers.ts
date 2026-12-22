@@ -100,7 +100,7 @@ export async function createAccount(
 /** Đánh dấu hoặc bỏ đánh dấu đại lý. Thu hồi phiên cũ không cần: loại khách được đọc lại ở mỗi lần đặt hàng. */
 export async function setAccountType(db: D1Database, actor: string, id: string, f: { type: string; company_name?: unknown; tax_code?: unknown; group_id?: unknown; starts_on?: unknown; ends_on?: unknown } & ContactInput, now = Date.now()) {
   if (f.type !== 'dealer' && f.type !== 'retail') throw new ApiError(422, 'bad_type', 'Loại khách không hợp lệ');
-  const before = await db.prepare('SELECT id, email, type, company_name, tax_code, group_id, group_starts_at, group_ends_at, contact_name, contact_phone, address FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  const before = await db.prepare('SELECT id, email, type, company_name, tax_code, group_id, group_starts_at, group_ends_at, contact_name, contact_phone, address, (SELECT name FROM staff WHERE staff.id = sales_staff_id) AS sale FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!before) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const company = String(f.company_name ?? before.company_name ?? '').trim().slice(0, 200) || null;
   const tax = String(f.tax_code ?? before.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
@@ -111,8 +111,10 @@ export async function setAccountType(db: D1Database, actor: string, id: string, 
   const group = f.group_id === undefined ? null : await parseGroup(db, f.type === 'dealer' ? f : {});
   await db.batch([
     db.prepare('UPDATE customer_accounts SET type = ?, company_name = ?, tax_code = ?, contact_name = ?, contact_phone = ?, address = ? WHERE id = ?').bind(f.type, company, tax, contact.contact_name, contact.contact_phone, contact.address, id),
+    // Khách lẻ không có sale riêng: cả kênh do một người phụ trách.
+    ...(f.type === 'retail' ? [db.prepare('UPDATE customer_accounts SET sales_staff_id = NULL, sales_assigned_at = NULL WHERE id = ?').bind(id)] : []),
     ...(group ? [db.prepare('UPDATE customer_accounts SET group_id = ?, group_starts_at = ?, group_ends_at = ? WHERE id = ?').bind(group.gid, group.starts, group.ends, id)] : []),
     db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), actor, 'account.type', 'customer_account', id, JSON.stringify(before), JSON.stringify({ type: f.type, company_name: company, tax_code: tax, ...contact, ...(group ? { group_id: group.gid, starts: group.starts, ends: group.ends } : {}) }), now),
+      .bind(crypto.randomUUID(), actor, 'account.type', 'customer_account', id, JSON.stringify(before), JSON.stringify({ type: f.type, company_name: company, tax_code: tax, ...contact, ...(f.type === 'retail' && before.sale ? { sale: null } : {}), ...(group ? { group_id: group.gid, starts: group.starts, ends: group.ends } : {}) }), now),
   ]);
 }

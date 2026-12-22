@@ -33,13 +33,16 @@ export async function salesOf(db: D1Database, email: string, now = Date.now()) {
   return { sales: sum?.sales ?? 0, orders: sum?.orders ?? 0, byMonth: [...byMonth].sort((a, b) => b[0].localeCompare(a[0])).map(([month, v]) => ({ month, ...v })) };
 }
 
-export interface DealerRow { zalo_phone?: string | null; id: string; email: string; name: string | null; company_name: string | null; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; contact_name: string | null; contact_phone: string | null; address: string | null; tax_code: string | null; created_at: number; all_orders: number; sales: number; orders: number; rank: RankResult; suggest: RankGroup | null; /** Hạng đề xuất cao hơn hạng đang có (chưa có nhóm cũng tính). */ promote: boolean }
+/** Sale chăm sóc đại lý; `sales_active` = 0 khi tài khoản nhân viên đã khoá. */
+export interface DealerSale { sales_staff_id: string | null; sales_name: string | null; sales_avatar: string | null; sales_active: number | null }
+const SALE_COLS = 'a.sales_staff_id, sl.name AS sales_name, sl.avatar_key AS sales_avatar, sl.is_active AS sales_active';
+export interface DealerRow extends DealerSale { zalo_phone?: string | null; id: string; email: string; name: string | null; company_name: string | null; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; contact_name: string | null; contact_phone: string | null; address: string | null; tax_code: string | null; created_at: number; all_orders: number; sales: number; orders: number; rank: RankResult; suggest: RankGroup | null; /** Hạng đề xuất cao hơn hạng đang có (chưa có nhóm cũng tính). */ promote: boolean }
 
 /** Bảng xếp hạng đại lý theo doanh số 12 tháng gần nhất. */
 export async function dealerBoard(db: D1Database, now = Date.now()): Promise<DealerRow[]> {
   const from = now - WINDOW_DAYS * DAY;
   const [accs, sums, groups] = await Promise.all([
-    db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.group_id, a.group_starts_at, a.group_ends_at, a.contact_name, a.contact_phone, a.address, a.tax_code, a.created_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS all_orders, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.type = 'dealer'`).all<Omit<DealerRow, 'sales' | 'orders' | 'rank' | 'suggest' | 'promote'>>(),
+    db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.group_id, a.group_starts_at, a.group_ends_at, a.contact_name, a.contact_phone, a.address, a.tax_code, a.created_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS all_orders, ${SALE_COLS}, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a LEFT JOIN staff sl ON sl.id = a.sales_staff_id WHERE a.type = 'dealer'`).all<Omit<DealerRow, 'sales' | 'orders' | 'rank' | 'suggest' | 'promote'>>(),
     db.prepare(`SELECT lower(customer_email) AS email, SUM(total - shipping_fee) AS sales, COUNT(*) AS orders FROM orders WHERE customer_type = 'dealer' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ? GROUP BY lower(customer_email)`).bind(from, now).all<{ email: string; sales: number; orders: number }>(),
     rankGroupsOf(db),
   ]);
@@ -100,8 +103,8 @@ export async function dealerCharts(db: D1Database, email: string, range: ChartRa
 }
 
 export async function dealerDetail(db: D1Database, accountId: string, now = Date.now()) {
-  const acc = await db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.tax_code, a.contact_name, a.contact_phone, a.address, a.group_id, a.group_starts_at, a.group_ends_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.id = ?`).bind(accountId)
-    .first<{ id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_id: string | null; group_starts_at: number | null; group_ends_at: number | null; group_name: string | null; zalo_phone: string | null }>();
+  const acc = await db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.tax_code, a.contact_name, a.contact_phone, a.address, a.group_id, a.group_starts_at, a.group_ends_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, ${SALE_COLS}, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a LEFT JOIN staff sl ON sl.id = a.sales_staff_id WHERE a.id = ?`).bind(accountId)
+    .first<DealerSale & { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_id: string | null; group_starts_at: number | null; group_ends_at: number | null; group_name: string | null; zalo_phone: string | null }>();
   if (!acc) return null;
   const [stats, groups, orders, debt] = await Promise.all([
     salesOf(db, acc.email, now), rankGroupsOf(db),
@@ -114,10 +117,11 @@ export async function dealerDetail(db: D1Database, accountId: string, now = Date
 /** Bộ lọc trang Đại lý: từ khoá, đơn hàng, ngày tham gia, nhóm và hạn nhóm. */
 export const DEALER_TABS = ['len-hang', 'sap-het-han', 'het-han', 'chua-nhom', 'chua-don'] as const;
 export type DealerTab = (typeof DEALER_TABS)[number];
-export interface DealerFilter extends AccountFilter { group?: string; term?: 'con' | 'sap' | 'het'; tab?: DealerTab }
+export interface DealerFilter extends AccountFilter { group?: string; /** Mã sale, hoặc `none`: chưa có sale hay sale đã khoá. */ sale?: string; term?: 'con' | 'sap' | 'het'; tab?: DealerTab }
 export const parseDealerFilter = (get: (k: string) => string | undefined): DealerFilter => ({
   ...parseAccountFilter(get),
   group: get('nhom')?.slice(0, 64) || undefined,
+  sale: get('sale')?.slice(0, 64) || undefined,
   term: oneOf(get('han'), ['con', 'sap', 'het'] as const),
   tab: oneOf(get('loc'), DEALER_TABS),
 });
@@ -133,6 +137,7 @@ export function filterDealers(rows: DealerRow[], f: DealerFilter & { q?: string 
     if (f.orders && (f.orders === 'co') !== r.all_orders > 0) return false;
     if (f.joined && r.created_at < now - Number(f.joined) * DAY) return false;
     if (f.group && (f.group === 'none' ? r.group_id : r.group_id !== f.group)) return false;
+    if (f.sale && (f.sale === 'none' ? r.sales_staff_id && r.sales_active : r.sales_staff_id !== f.sale)) return false;
     if (!f.term) return true;
     if (!r.group_id) return false;
     const ends = r.group_ends_at;

@@ -4,6 +4,8 @@ import adminCss from './assets/admin.css';
 import promoCss from './assets/admin-promo.css';
 import reportCss from './assets/admin-report.css';
 import staffCss from './assets/admin-staff.css';
+import salesCss from './assets/admin-sales.css';
+import salesJs from './assets/admin-sales.client.js';
 import settingsCss from './assets/admin-settings.css';
 import shopConfigJs from './assets/shop-config.client.js';
 import promoJs from './assets/admin-promo.client.js';
@@ -41,6 +43,8 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'admin-promo.css': { body: promoCss, type: 'text/css; charset=utf-8' },
   'admin-report.css': { body: reportCss, type: 'text/css; charset=utf-8' },
   'admin-staff.css': { body: staffCss, type: 'text/css; charset=utf-8' },
+  'admin-sales.css': { body: salesCss, type: 'text/css; charset=utf-8' },
+  'admin-sales.js': { body: salesJs, type: 'text/javascript; charset=utf-8' },
   'admin-settings.css': { body: settingsCss, type: 'text/css; charset=utf-8' },
   'shop-config.js': { body: shopConfigJs, type: 'text/javascript; charset=utf-8' },
   'admin-promo.js': { body: promoJs, type: 'text/javascript; charset=utf-8' },
