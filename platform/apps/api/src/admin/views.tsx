@@ -45,7 +45,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=29" />
+        <link rel="stylesheet" href="/assets/admin.css?v=30" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -90,7 +90,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
   );
 }
 
-type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
+type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
@@ -117,6 +117,7 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: 'person', show: can(staff, 'customers.read') },
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
+      { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
     ] },
     { title: 'Báo cáo', items: [
       { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: 'bag', show: can(staff, 'reports.read') },

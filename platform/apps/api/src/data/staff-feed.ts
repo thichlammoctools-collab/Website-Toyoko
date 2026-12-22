@@ -28,10 +28,9 @@ export async function staffFeed(db: D1Database, p: FeedPerms, staffId: string, n
   if (p.refunds) jobs.push(list<{ code: string; amount: number; created_at: number }>(
     "SELECT o.code, r.amount, r.created_at FROM refund_requests r JOIN orders o ON o.id = r.order_id WHERE r.status = 'pending' AND r.created_at >= ? ORDER BY r.created_at DESC LIMIT ?",
     (r) => ({ kind: 'refund', title: 'Yêu cầu hoàn tiền chờ duyệt', detail: `Đơn ${r.code} · ${formatVnd(r.amount)}`, href: '/quan-tri/hoan-tien', at: r.created_at })));
-  // Đăng ký đại lý chưa có trang riêng: ghi đủ thông tin liên hệ ngay trên dòng, bấm vào thì sang Đại lý.
   if (p.customers) jobs.push(list<{ name: string; phone: string; company_name: string | null; created_at: number }>(
     "SELECT name, phone, company_name, created_at FROM dealer_applications WHERE status = 'new' AND created_at >= ? ORDER BY created_at DESC LIMIT ?",
-    (r) => ({ kind: 'application', title: 'Đăng ký đại lý mới', detail: [r.name, r.phone, r.company_name].filter(Boolean).join(' · '), href: '/quan-tri/dai-ly', at: r.created_at })));
+    (r) => ({ kind: 'application', title: 'Đăng ký đại lý mới', detail: [r.name, r.phone, r.company_name].filter(Boolean).join(' · '), href: '/quan-tri/dang-ky-dai-ly?loc=moi', at: r.created_at })));
 
   const [seen, parts] = await Promise.all([
     db.prepare('SELECT notif_seen_at AS n FROM staff WHERE id = ?').bind(staffId).first<{ n: number }>(),
