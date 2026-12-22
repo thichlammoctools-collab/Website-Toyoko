@@ -40,7 +40,9 @@ import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
 import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
+import { NotifyPage, NotifyPanel, type NotifyTab } from './notify-views';
+import { markFeedRead, staffFeed } from '../data/staff-feed';
 import { promo } from './promo';
 import { StockHistoryPage, StockPage, stockQuery } from './stock-views';
 
@@ -561,12 +563,23 @@ admin.get('/bao-hanh/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c)
   return photo(c, await getWarrantyImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n'))));
 });
 
-const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
-  c.html(<NotifyPage staff={c.get('staff')} emails={await getNotifyEmails(c.env.DB)} rows={await recentNotifications(c.env.DB)} channels={{ email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }} flash={flash} envRecipient={adminEmails(c.env).length > 0} />, status);
-admin.get('/thong-bao', requireStaff(OWNER), (c) => notifyPage(c, flashOf(c)));
+const feedFor = (c: Context<AppEnv>) => {
+  const s = c.get('staff');
+  return staffFeed(c.env.DB, { orders: can(s, 'orders.read'), warranty: can(s, 'warranty.read'), refunds: can(s, REFUND_VIEW), customers: can(s, 'customers.read') }, s.id);
+};
+/** Ai cũng xem được việc mới thuộc phần mình; phần email chỉ chủ cửa hàng. */
+const notifyPage = async (c: Context<AppEnv>, tab: NotifyTab, flash?: Flash, status: 200 | 422 = 200) => {
+  const owner = can(c.get('staff'), OWNER)
+    ? { emails: await getNotifyEmails(c.env.DB), rows: await recentNotifications(c.env.DB), channels: { email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }, envRecipient: adminEmails(c.env).length > 0 }
+    : undefined;
+  return c.html(<NotifyPage staff={c.get('staff')} tab={owner ? tab : 'moi'} feed={await feedFor(c)} owner={owner} flash={flash} />, status);
+};
+admin.get('/thong-bao', requireStaff(), (c) => { const t = c.req.query('tab'); return notifyPage(c, t === 'email' || t === 'cai-dat' ? t : 'moi', flashOf(c)); });
+admin.get('/thong-bao/moi', requireStaff(), async (c) => c.html(<NotifyPanel staff={c.get('staff')} feed={await feedFor(c)} />));
+admin.post('/thong-bao/da-doc', requireStaff(), async (c) => { await markFeedRead(c.env.DB, c.get('staff').id); return c.redirect('/quan-tri/thong-bao', 303); });
 admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
-  try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return notifyPage(c, { err: e.message }, 422); throw e; }
+  try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?tab=cai-dat&ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return notifyPage(c, 'cai-dat', { err: e.message }, 422); throw e; }
 });
 
 admin.get('/xuat-misa', requireStaff('exports.write'), (c) => c.html(<ExportPage staff={c.get('staff')} flash={flashOf(c)} />));
