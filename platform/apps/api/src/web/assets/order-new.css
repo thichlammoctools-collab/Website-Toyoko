@@ -27,3 +27,8 @@
 .on-cols{display:grid;gap:12px;margin-top:14px;padding:9px 0;border-bottom:1px solid #dfe4ec;color:#566276;font-size:12px;font-weight:600}.on-cols span:nth-child(n+3){text-align:right}
 .on-line>span:first-child,.on-line .on-del,.on-line b{grid-column:auto;grid-row:auto}.on-line .on-price{display:block}
 }
+/* Chỗ còn thiếu và dòng vượt tồn kho */
+.on-grid :is(input,select).bad{border-color:#c9131c}.field-err{display:block;margin-top:4px;color:#c9131c;font-size:12px;font-weight:600}
+.empty-row.bad{border:1px solid #c9131c;background:#fff1f2;color:#a9141d}
+.on-line.short{background:#fff1f2}.on-line.short .on-qty input{color:#c9131c;font-weight:700}
+.on-short{grid-column:1/-1;margin:0;padding:9px 12px;border-radius:8px;background:#fff2d3;color:#7f4a00;font-weight:600}

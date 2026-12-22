@@ -81,6 +81,24 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
   const onlyWaiting = p.status === 'pending_confirm';
   const filters = [picked.length ? picked.map((s) => ORDER_STATUS_LABEL[s as OrderStatus] ?? s).join(', ') : 'Tất cả trạng thái', p.pay && PAY_FILTER_LABEL[p.pay], p.q && `từ khoá “${p.q}”`].filter(Boolean).join(' · ');
   const from = (p.page - 1) * 25;
+  // Danh sách trống: chưa có đơn nào, đã đóng gói hết, hoặc bộ lọc không khớp
+  const filtered = !!(p.status || p.q || p.pay);
+  const empty = p.rows.length > 0 ? null
+    : allCount === 0 && !p.q && !p.pay ? {
+      title: `Chưa có ${p.type ? lower(title) : 'đơn hàng'} nào`,
+      text: retail ? 'Đơn khách đặt trên web và đơn nhân viên tạo sẽ hiện ở đây.' : 'Đơn đại lý tự đặt và đơn nhân viên tạo sẽ hiện ở đây.',
+      acts: (['retail', 'dealer'] as const).filter(canCreate).map((t) => <a class="btn primary" href={ORDER_LIST[t].create}>Tạo {t === 'retail' ? 'đơn khách lẻ' : 'đơn đại lý'}</a>),
+    }
+    : p.status === 'confirmed,packing' && !p.q && !p.pay ? {
+      title: 'Đã đóng gói hết',
+      text: 'Không còn đơn nào chờ đóng gói. Đơn mới được xác nhận sẽ hiện ở đây.',
+      acts: [<a class="btn" href="/quan-tri/tong-quan">Về Tổng quan</a>, <a class="btn primary" href={`${base}?status=handed_over,shipping`}>Xem đơn đang giao</a>],
+    }
+    : {
+      title: 'Không tìm thấy đơn nào',
+      text: `Không có đơn nào khớp: ${filters}. Kiểm tra lại từ khoá hoặc bỏ bộ lọc.`,
+      acts: [filtered && <a class="btn" href={base}>Xoá bộ lọc</a>, p.q && (p.status || p.pay) && <a class="btn primary" href={href({ status: undefined, pay: undefined, page: 1 })}>Tìm trong tất cả đơn</a>],
+    };
   const tabs = (
     <div class="tabs">
       <a href={href({ status: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả <b>{allCount}</b></a>
@@ -132,13 +150,14 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
       {!retail && <OrderBoard base={base} status={p.status} counts={p.counts} values={p.values} />}
       <section class={`ad-card toolbar${retail ? ' tabs-first' : ''}`}>{search}{tabs}</section>
       <div class={retail && p.rows.length > 0 ? 'cols peek-cols' : ''}>
-        <section class="ad-card list-card">
+        {empty ? (
+          <section class="ad-card empty-state"><h2>{empty.title}</h2><p>{empty.text}</p><div class="acts">{empty.acts}</div></section>
+        ) : <section class="ad-card list-card">
           <div class="list-h"><h2>Danh sách {lower(title)}</h2><span>{p.rows.length} đơn hiển thị</span></div>
           <div class="table-wrap order-cards">
             <table>
               <thead><tr><th>Mã đơn</th><th>{p.type === 'dealer' ? 'Đại lý' : 'Khách hàng'}</th><th>Ngày đặt</th>{!retail && <th>Thanh toán</th>}<th class="num">Tổng tiền</th><th>Trạng thái</th>{retail && <th class="c-eye"><span class="vh">Xem nhanh</span></th>}</tr></thead>
               <tbody>
-                {p.rows.length === 0 && <tr class="none"><td colspan={6}>Không có đơn hàng nào khớp bộ lọc.</td></tr>}
                 {p.rows.map((o, i) => (
                   <tr class={retail && i === 0 ? 'on' : undefined}>
                     <td class="c-code"><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
@@ -153,8 +172,8 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
               </tbody>
             </table>
           </div>
-          <p class="list-f"><span>Bộ lọc đang áp dụng: {filters}</span>{p.rows.length > 0 && <span>Hiển thị {from + 1}–{from + p.rows.length} trong {p.total} đơn</span>}</p>
-        </section>
+          <p class="list-f"><span>Bộ lọc đang áp dụng: {filters}</span><span>Hiển thị {from + 1}–{from + p.rows.length} trong {p.total} đơn</span></p>
+        </section>}
         {retail && p.rows.length > 0 && (
           <aside class="ad-card peek-card" aria-live="polite">
             <div class="list-h"><h2>Xem nhanh đơn</h2><Ic name="eye" /></div>
@@ -200,11 +219,6 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
   const ghnCod = shipments.find((s) => s.carrier === 'ghn' && s.status !== 'cancelled' && s.cod_amount > 0 && ['handed_over', 'shipping'].includes(status))?.cod_amount;
   const live = shipments.filter((s) => s.status !== 'cancelled').at(-1);
   const canCancel = w && ['pending_payment', 'pending_confirm', 'confirmed', 'packing'].includes(status);
-  const cancel = canCancel && (
-    <details class="more"><summary>Huỷ đơn</summary>
-      <form method="post" action={act('huy')}>{csrf}<label>Lý do huỷ đơn<input name="reason" required minlength={3} maxlength={300} /></label>{!o.on_credit && received > 0 && <p class="muted">Đơn đã nhận tiền: huỷ đơn sẽ tự tạo yêu cầu hoàn tiền.</p>}<button class="btn danger">Huỷ đơn</button></form>
-    </details>
-  );
   // Việc tiếp theo của đơn: mỗi trạng thái có đúng một nút chính
   const next = (() => {
     if (status === 'pending_confirm' && w) return <form method="post" action={act('xac-nhan')}>{csrf}<p>Kiểm tra thông tin khách và sản phẩm rồi xác nhận để kho chuẩn bị hàng.</p><button class="btn primary block"><Ic name="check" size={15} />Xác nhận đơn</button></form>;
@@ -246,12 +260,14 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
       <div class="ad-head">
         <h1>{dealer ? 'Đơn đại lý' : 'Đơn lẻ'} {o.code}</h1>
         <div class="actions">
+          {canCancel && <button type="button" class="btn danger" data-dialog="huy">Huỷ đơn</button>}
           <a class="btn" href={list.path}>← Về danh sách {lower(list.title)}</a>
           <a class="btn" href={act('in?mau=don')} target="_blank">In đơn hàng</a>
           {!pickup && <a class="btn" href={act('in?mau=giao')} target="_blank">In đơn vận chuyển</a>}
         </div>
         <p class="sub">Ngày đặt: {fmtDay(o.created_at)} · {timeOf(o.created_at)}</p>
       </div>
+      {status === 'cancelled' && <p class="note-bad">Đơn đã huỷ{o.cancelled_at ? ` ngày ${fmtDay(o.cancelled_at)}` : ''}.{o.cancel_reason ? ` Lý do: ${o.cancel_reason.replace(/\.$/, '')}.` : ''} Hàng giữ cho đơn đã trả về kho.</p>}
       <div class="sums">
         <section class="ad-card"><span>Tổng tiền<Ic name="card" /></span><strong class="big">{formatVnd(o.total)}</strong><small>{d.items.reduce((n, i) => n + i.quantity, 0)} sản phẩm · {o.shipping_fee ? `đã gồm phí giao ${formatVnd(o.shipping_fee)}` : 'miễn phí giao hàng'}</small></section>
         <section class="ad-card"><span>Thanh toán<Ic name="card" /></span><strong>{o.on_credit ? `Công nợ ${o.debt_days} ngày` : PAY_LABEL[o.payment_method] ?? o.payment_method}</strong><div><PayBadge o={{ on_credit: o.on_credit, payment_status: o.payment_status, paid: received }} /></div></section>
@@ -317,7 +333,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
           </section>
         </div>
         <div class="stackv side">
-          {(next || cancel) && <section class="ad-card todo-card"><Head icon="clock">Việc cần làm</Head>{next}{cancel}</section>}
+          {next && <section class="ad-card todo-card"><Head icon="clock">Việc cần làm</Head>{next}</section>}
           <section class="ad-card">
             <Head icon="truck">Thông tin giao hàng</Head>
             <dl class="facts one">
@@ -339,6 +355,17 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
           </section>
         </div>
       </div>
+      {canCancel && (
+        <dialog id="huy" class="ad-dialog" aria-labelledby="huy-title">
+          <div class="ad-dialog-head"><h2 id="huy-title">Huỷ đơn {o.code}?</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+          <form method="post" action={act('huy')} class="cancel-form">{csrf}
+            <p>Đơn chuyển sang “Đã huỷ”, hàng đang giữ được trả về kho. Không thể hoàn tác.</p>
+            {!o.on_credit && received > 0 && <p class="warn">Đơn đã nhận tiền: huỷ đơn sẽ tự tạo yêu cầu hoàn tiền.</p>}
+            <label>Lý do huỷ đơn<input name="reason" required minlength={3} maxlength={300} placeholder="Ví dụ: khách đổi ý, hết hàng" /></label>
+            <div class="dlg-acts"><button type="button" class="btn" data-dialog-close>Giữ đơn</button><button class="btn primary">Huỷ đơn</button></div>
+          </form>
+        </dialog>
+      )}
     </AdminLayout>
   );
 }
@@ -402,7 +429,7 @@ export function PackPage({ staff, d, flash }: { staff: Staff; d: Detail; flash?:
           ))}</div>
           {packed
             ? <><p class="tip"><Ic name="info" /><span>Kiện chưa được bàn giao cho đơn vị vận chuyển.</span></p><a class="btn primary block" href={base}><Ic name="truck" size={15} />Giao cho bên vận chuyển</a><a class="btn block" href="/quan-tri/tong-quan">Về Tổng quan</a></>
-            : <><button class="btn primary block"><Ic name="check" size={15} />Xác nhận đã đóng gói</button><p class="muted">Xác nhận đóng gói không đồng nghĩa với đã bàn giao vận chuyển.</p></>}
+            : <><p class="err" role="alert" data-pack-err></p><button class="btn primary block"><Ic name="check" size={15} />Xác nhận đã đóng gói</button><p class="muted">Xác nhận đóng gói không đồng nghĩa với đã bàn giao vận chuyển.</p></>}
         </section>
       </form>
     </AdminLayout>

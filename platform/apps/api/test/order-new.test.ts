@@ -279,3 +279,27 @@ describe('quyền và trang tạo đơn', () => {
     expect(dl).toContain('77777'); expect(dl).toContain('Cty N (daily-n@d.test)'); expect(dl).not.toContain('le-n@d.test');
   });
 });
+
+describe('các trạng thái theo bản vẽ', () => {
+  const page = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri${path}`, { headers: { cookie: who.chu!.cookie } })).text();
+  it('thiếu hàng vẫn báo giá để trang tạo đơn cảnh báo, tạo đơn thì vẫn chặn', async () => {
+    const f = { ...base(), items: items(4, 'vn2') };
+    expect((await read(await post('/tinh-gia', f))).data).toMatchObject({ subtotal: 2000000 });
+    expect((await read(await post('', f))).error!.code).toBe('out_of_stock');
+  });
+  it('báo mã đơn sau khi tạo, huỷ qua hộp thoại, đơn huỷ hiện lý do', async () => {
+    const { data } = await read(await post('', base()));
+    expect(decodeURIComponent(data.url)).toContain(`Đã tạo đơn ${data.code}. In phiếu hoặc quay về danh sách đơn lẻ.`);
+    expect(await page(`/don-hang/${data.code}`)).toContain('id="huy"');
+    await call(`/${data.code}/huy`, { method: 'POST', headers: { cookie: who.chu!.cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: who.chu!.csrf, reason: 'Khách đổi ý.' }).toString() });
+    const after = await page(`/don-hang/${data.code}`);
+    expect(after).toContain('Lý do: Khách đổi ý. Hàng giữ cho đơn đã trả về kho.');
+    expect(after).not.toContain('id="huy"');
+  });
+  it('danh sách trống có lời giải thích và lối đi tiếp', async () => {
+    const none = await page('/don-le?q=KHONGCO&status=cancelled');
+    expect(none).toContain('Không tìm thấy đơn nào'); expect(none).toContain('Xoá bộ lọc'); expect(none).toContain('Tìm trong tất cả đơn');
+    await env.DB.prepare("UPDATE orders SET status = 'cancelled' WHERE status IN ('confirmed','packing')").run();
+    expect(await page('/don-hang?status=confirmed,packing')).toContain('Đã đóng gói hết');
+  });
+});
