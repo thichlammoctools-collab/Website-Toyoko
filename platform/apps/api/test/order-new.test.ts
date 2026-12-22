@@ -99,6 +99,31 @@ describe('nhân viên tạo đơn lẻ', () => {
   });
 });
 
+describe('tìm nhanh khách lẻ', () => {
+  const find = async (q: string, as = 'sales') => (await read(await call('/tao/khach?q=' + encodeURIComponent(q), { headers: { cookie: who[as]!.cookie } }))).data;
+  it('theo tên không dấu, theo số điện thoại; mỗi số một dòng, địa chỉ của đơn giao gần nhất', async () => {
+    const c = { ...base(), name: 'Đỗ Thị Hường', phone: '0977 111 222', email: 'huong@d.test' };
+    await post('', c);
+    await post('', { ...c, key: crypto.randomUUID(), email: '', delivery: 'pickup' });
+    const huong = { name: 'Đỗ Thị Hường', phone: '0977111222', email: 'huong@d.test', address: { provinceCode: 'hcm', ward: 'Phường 10', street: '234 Bình Thới' }, orders: 2 };
+    for (const q of ['do thi huong', 'Hường', 'hương đỗ', '0977111', '+84 977 111', '1222']) expect(await find(q), q).toMatchObject([huong]);
+    for (const q of ['hung thi', 'h', '09', '%%%', '']) expect(await find(q), q).toEqual([]);
+  });
+  it('gồm tài khoản khách lẻ chưa có đơn, không gồm đại lý', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO customer_accounts (id, email, name, type, phone, ship_address, created_at) VALUES ('rq1','quyen@d.test','Lê Quyên','retail','0966333444','{"provinceCode":"hue","ward":"Phường Vỹ Dạ","street":"1 Hàn Mặc Tử"}',1)`),
+      env.DB.prepare("INSERT INTO customer_accounts (id, email, name, type, contact_phone, address, created_at) VALUES ('rq2','quyet@d.test','Trần Quyết','retail','0966333555','5 Hai Bà Trưng, Phường Cửa Nam, Hà Nội',2), ('dq1','quyend@d.test','Quyên đại lý','dealer','0966333666',NULL,3)"),
+    ]);
+    expect(await find('quyen')).toEqual([{ name: 'Lê Quyên', phone: '0966333444', email: 'quyen@d.test', address: { provinceCode: 'hue', ward: 'Phường Vỹ Dạ', street: '1 Hàn Mặc Tử' }, orders: 0, lastOrderAt: null }]);
+    expect(await find('0966333')).toMatchObject([{ name: 'Trần Quyết', address: { provinceCode: 'ha-noi', ward: 'Phường Cửa Nam', street: '5 Hai Bà Trưng' } }, { name: 'Lê Quyên' }]);
+  });
+  it('cần quyền xem khách', async () => {
+    expect((await call('/tao/khach?q=huong', { headers: { cookie: who.only!.cookie } })).status).toBe(403);
+    const page = async (as: string) => (await call('/tao?loai=le', { headers: { cookie: who[as]!.cookie } })).text();
+    expect(await page('sales')).toContain('id="on-customers"'); expect(await page('only')).not.toContain('id="on-customers"');
+  });
+});
+
 describe('nhân viên tạo đơn đại lý', () => {
   it('tính giá đại lý, chiết khấu nhóm và ghi công nợ trong hạn mức', async () => {
     const f = { ...dealer(), items: items(2), shipping_fee: '0', payment: 'credit' };

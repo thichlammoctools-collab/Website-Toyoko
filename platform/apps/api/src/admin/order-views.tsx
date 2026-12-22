@@ -34,6 +34,10 @@ const payMethod = (o: { on_credit: number; payment_method: string }) => (o.on_cr
 /** Đơn đang đóng gói mà kho đã đối chiếu xong thì gọi là "Đã đóng gói": việc còn lại là giao cho bên vận chuyển. */
 const StatusPill = ({ o }: { o: { status: OrderStatus; packed_at?: number | null } }) => (o.status === 'packing' && o.packed_at ? <span class="st st-packed">Đã đóng gói</span> : <span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status]}</span>);
 
+/** Tiền hoàn của đơn. Hai số này chỉ có khi người xem được phép xem hoàn tiền. */
+const RefundPill = ({ o }: { o: AdminOrderRow }) => <>{!!o.refund_pending && <span class="st rf rf-wait">Chờ hoàn</span>}{!!o.refunded && <span class="st rf rf-done">Đã hoàn</span>}</>;
+const RefundSum = ({ o }: { o: AdminOrderRow }) => <>{!!o.refund_pending && <small>Chờ hoàn {formatVnd(o.refund_pending)}</small>}{!!o.refunded && <small>Đã hoàn {formatVnd(o.refunded)}</small>}</>;
+
 /** Số đơn và tổng tiền theo trạng thái. Bấm vào ô thì bỏ từ khoá và lọc thanh toán, để danh sách khớp đúng số trên ô. */
 const OrderBoard = ({ base, status, counts, values }: { base: string; status?: string; counts: Record<string, number>; values: Record<string, number> }) => {
   const sum = (m: Record<string, number>, keys: readonly string[]) => keys.reduce((n, k) => n + (m[k] ?? 0), 0);
@@ -52,12 +56,12 @@ const OrderBoard = ({ base, status, counts, values }: { base: string; status?: s
 const Peek = ({ o, hidden }: { o: AdminOrderRow; hidden: boolean }) => (
   <div class="peek" id={`xem-${o.code}`} hidden={hidden}>
     <strong class="peek-code">{o.code}</strong>
-    <div><StatusPill o={o} /></div>
+    <div><StatusPill o={o} /> <RefundPill o={o} /></div>
     <dl>
       <div><dt>Khách hàng</dt><dd>{o.customer_name}<small>{o.customer_phone}</small></dd></div>
       <div><dt>Ngày đặt</dt><dd>{fmtDay(o.created_at)}</dd></div>
       <div><dt>Giờ đặt</dt><dd>{timeOf(o.created_at)}</dd></div>
-      <div><dt>Thanh toán</dt><dd>{payMethod(o)} <PayBadge o={o} /></dd></div>
+      <div><dt>Thanh toán</dt><dd>{payMethod(o)} <PayBadge o={o} /><RefundSum o={o} /></dd></div>
     </dl>
     <p class="peek-sum"><span>Tổng tiền</span><strong>{formatVnd(o.total)}</strong></p>
     <a class="btn danger block" href={`/quan-tri/don-hang/${o.code}`}>Xem chi tiết đơn<Ic name="arr" size={15} /></a>
@@ -165,8 +169,8 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
                     <td class="c-name">{o.company_name || o.customer_name} {!p.type && o.customer_type === 'dealer' && <span class="st">Đại lý</span>}<small>{o.company_name ? `${o.customer_name} · ` : ''}{o.customer_phone}</small></td>
                     <td class="c-day">{fmtDay(o.created_at)}<small>{timeOf(o.created_at)}</small></td>
                     {!retail && <td class="c-pay">{payMethod(o)} <PayBadge o={o} /></td>}
-                    <td class="num c-sum"><strong>{formatVnd(o.total)}</strong>{retail && <small>{payMethod(o)} · {payState(o)}</small>}</td>
-                    <td class="c-st"><StatusPill o={o} /></td>
+                    <td class="num c-sum"><strong>{formatVnd(o.total)}</strong>{retail && <small>{payMethod(o)}{o.refunded ? '' : ` · ${payState(o)}`}</small>}<RefundSum o={o} /></td>
+                    <td class="c-st"><StatusPill o={o} /><RefundPill o={o} /></td>
                     {retail && <td class="c-eye"><a class="eye" href={`/quan-tri/don-hang/${o.code}`} data-peek={`xem-${o.code}`} aria-label={`Xem nhanh đơn ${o.code}`}><Ic name="eye" /></a></td>}
                   </tr>
                 ))}
@@ -264,6 +268,16 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, couriers, fla
     if (status === 'delivered') return <form method="post" action={act('hoan-tat')}>{csrf}<button class="btn primary block">Hoàn tất đơn</button></form>;
     return null;
   })();
+  const refunds = money ? d.refundRequests : [];
+  const sumOf = (s: string) => refunds.filter((r) => r.status === s).reduce((n, r) => n + r.amount, 0);
+  const refunded = sumOf('done'); const waitingRefund = sumOf('pending');
+  const lastRefund = Math.max(0, ...refunds.map((r) => r.refunded_at ?? 0));
+  // Lịch sử gồm cả các mốc hoàn tiền, xếp theo thời gian cùng trạng thái đơn
+  const history = [
+    ...d.events.map((e) => ({ at: e.created_at, title: ORDER_STATUS_LABEL[e.to_status], who: e.staff_name ?? (e.actor_type === 'customer' ? 'Khách' : e.actor_type === 'webhook' ? 'Cổng thanh toán' : 'Hệ thống'), reason: e.reason })),
+    ...refunds.map((r) => ({ at: r.created_at, title: `Yêu cầu hoàn ${formatVnd(r.amount)}`, who: r.created_by_name ?? 'Hệ thống', reason: r.reason as string | null })),
+    ...refunds.filter((r) => r.refunded_at).map((r) => ({ at: r.refunded_at!, title: `Đã hoàn ${formatVnd(r.amount)}`, who: r.refunded_by ?? 'Hệ thống', reason: r.note })),
+  ].sort((x, y) => x.at - y.at);
   const refundLink = w && !o.on_credit && received > 0 && o.payment_status !== 'refunded';
   return (
     <AdminLayout title={o.code} staff={staff} nav={list.nav} parent={list}>
@@ -279,6 +293,8 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, couriers, fla
         <p class="sub">Ngày đặt: {fmtDay(o.created_at)} · {timeOf(o.created_at)}</p>
       </div>
       {status === 'cancelled' && <p class="note-bad">Đơn đã huỷ{o.cancelled_at ? ` ngày ${fmtDay(o.cancelled_at)}` : ''}.{o.cancel_reason ? ` Lý do: ${o.cancel_reason.replace(/\.$/, '')}.` : ''} Hàng giữ cho đơn đã trả về kho.</p>}
+      {waitingRefund > 0 && <p class="tip"><Ic name="clock" /><span>Đang chờ hoàn {formatVnd(waitingRefund)} cho khách. <a href="#hoan-tien">Xem hoàn tiền</a></span></p>}
+      {refunded > 0 && <p class="note-ok"><Ic name="check" /><span>Đã hoàn {formatVnd(refunded)} cho khách{lastRefund ? ` lúc ${fmtTime(lastRefund)}` : ''}. <a href="#hoan-tien">Xem hoàn tiền</a></span></p>}
       <div class="sums">
         <section class="ad-card"><span>Tổng tiền<Ic name="card" /></span><strong class="big">{formatVnd(o.total)}</strong><small>{d.items.reduce((n, i) => n + i.quantity, 0)} sản phẩm · {o.shipping_fee ? `đã gồm phí giao ${formatVnd(o.shipping_fee)}` : 'miễn phí giao hàng'}</small></section>
         <section class="ad-card"><span>Thanh toán<Ic name="card" /></span><strong>{o.on_credit ? `Công nợ ${o.debt_days} ngày` : PAY_LABEL[o.payment_method] ?? o.payment_method}</strong><div><PayBadge o={{ on_credit: o.on_credit, payment_status: o.payment_status, paid: received }} /></div></section>
@@ -317,6 +333,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, couriers, fla
               <div class="pay-kpis">
                 <div><span>Tổng đơn</span><strong>{formatVnd(o.total)}</strong></div>
                 <div><span>Đã thu</span><strong>{formatVnd(paid)}</strong></div>
+                {refunded > 0 && <div><span>Đã hoàn</span><strong>{formatVnd(refunded)}</strong></div>}
                 <div class={due > 0 ? 'left' : ''}><span>{o.on_credit ? 'Còn nợ' : 'Còn phải thu'}</span><strong>{formatVnd(due)}</strong></div>
               </div>
             )}
@@ -333,9 +350,26 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, couriers, fla
                 {ghnCod && <p class="warn">GHN đang thu hộ {formatVnd(ghnCod)}. Nếu khách đã trả trước, hãy sửa tiền thu hộ trên GHN.</p>}
               </PayDialog>
             )}
-            {money && d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}</p>)}
             {refundLink && <p class="right"><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
           </section>
+          {refunds.length > 0 && (
+            <section class="ad-card" id="hoan-tien">
+              <Head icon="back" side={<a class="btn" href="/quan-tri/hoan-tien">Mở trang Hoàn tiền</a>}>Hoàn tiền</Head>
+              {refunds.map((r) => (
+                <div class="refund-item">
+                  <p><strong>{formatVnd(r.amount)}</strong> <span class={`st ${r.status === 'pending' ? 'rf-wait' : 'rf-done'}`}>{r.status === 'pending' ? 'Chờ hoàn' : 'Đã hoàn'}</span></p>
+                  <dl class="facts">
+                    <Row label="Lý do">{r.reason}</Row>
+                    <Row label="Tạo yêu cầu">{fmtTime(r.created_at)} · {r.created_by_name ?? 'Hệ thống'}</Row>
+                    {r.refunded_at && <Row label="Đã hoàn lúc">{fmtTime(r.refunded_at)}{r.refunded_by ? ` · ${r.refunded_by}` : ''}</Row>}
+                    {r.method && <Row label="Hình thức">{r.method === 'payos' ? 'Qua PayOS' : METHOD_LABEL[r.method] ?? r.method}</Row>}
+                    {r.note && <Row label="Ghi chú, mã giao dịch">{r.note}</Row>}
+                    {r.payee_bank && <Row label="Hoàn về">{[r.payee_bank, r.payee_account_no, r.payee_account_name].filter(Boolean).join(' · ')}</Row>}
+                  </dl>
+                </div>
+              ))}
+            </section>
+          )}
           <section class="ad-card">
             <Head icon="doc">Ghi chú nội bộ</Head>
             {d.notes.length === 0 && <p class="muted">Chưa có ghi chú.</p>}
@@ -368,7 +402,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, couriers, fla
           </section>
           <section class="ad-card late">
             <Head icon="clock">Lịch sử đơn</Head>
-            <ol class="timeline">{d.events.map((e) => <li><strong>{ORDER_STATUS_LABEL[e.to_status]}</strong><small>{fmtTime(e.created_at)} · {e.staff_name ?? (e.actor_type === 'customer' ? 'Khách' : e.actor_type === 'webhook' ? 'Cổng thanh toán' : 'Hệ thống')}{e.reason ? ` · ${e.reason}` : ''}</small></li>)}</ol>
+            <ol class="timeline">{history.map((h) => <li><strong>{h.title}</strong><small>{fmtTime(h.at)} · {h.who}{h.reason ? ` · ${h.reason}` : ''}</small></li>)}</ol>
           </section>
         </div>
       </div>

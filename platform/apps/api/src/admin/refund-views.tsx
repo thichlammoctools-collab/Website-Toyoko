@@ -1,4 +1,5 @@
 import { ORDER_STATUS_LABEL, formatVnd, type OrderStatus } from '@toyoko/shared';
+import { BANKS } from '../lib/banks';
 import type { Staff } from './auth';
 import type { RefundableOrder, getRefundable } from '../data/refunds';
 import { AdminLayout, EmptyList, FindBox, fmtTime, PageHead } from './views';
@@ -23,7 +24,7 @@ export function RefundPickPage({ staff, rows, q, err }: { staff: Staff; rows: Re
   );
 }
 
-export interface RefundFormValues { requestId: string; amount: string; reason: string; account: string }
+export interface RefundFormValues { requestId: string; amount: string; reason: string; bank: string; accountNo: string; accountName: string }
 
 /** Bước 2: nhập số tiền và lý do. */
 export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; order: Awaited<ReturnType<typeof getRefundable>>; v: RefundFormValues; err?: string }) {
@@ -40,7 +41,12 @@ export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; orde
             <input type="hidden" name="code" value={o.code} />
             <label>Số tiền hoàn (đồng)<input name="amount" data-money inputmode="numeric" autocomplete="off" value={v.amount} required /></label>
             <label>Lý do<input name="reason" value={v.reason} placeholder="Ví dụ: khách trả hàng, giao thiếu hàng" required minlength={3} maxlength={300} /></label>
-            <label>Tài khoản nhận tiền của khách (không bắt buộc)<input name="account" value={v.account} placeholder="Ngân hàng, số tài khoản, tên" autocomplete="off" maxlength={150} /></label>
+            <h2>Tài khoản nhận tiền của khách</h2>
+            <p class="muted">Không bắt buộc. Nếu nhập thì cần có ngân hàng và số tài khoản.</p>
+            <label>Ngân hàng<input name="bank" list="refund-banks" value={v.bank} placeholder="Gõ để tìm, ví dụ Vietcombank" autocomplete="off" maxlength={60} /></label>
+            <datalist id="refund-banks">{BANKS.map(([name, full, ...aliases]) => <option value={name}>{[full, ...aliases].join(' · ')}</option>)}</datalist>
+            <label>Số tài khoản<input name="accountNo" value={v.accountNo} inputmode="numeric" autocomplete="off" maxlength={40} /></label>
+            <label>Tên chủ tài khoản<input name="accountName" value={v.accountName} placeholder="Như trên tài khoản ngân hàng" autocomplete="off" maxlength={100} /></label>
             <p class="right"><button class="btn primary">Tạo yêu cầu</button></p>
             <p class="muted">Tạo yêu cầu chưa chuyển tiền và không đổi trạng thái đơn hay tồn kho. Người có quyền duyệt sẽ chuyển tiền rồi bấm "Đã hoàn".</p>
           </form>

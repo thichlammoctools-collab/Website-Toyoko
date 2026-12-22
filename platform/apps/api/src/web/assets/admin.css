@@ -335,3 +335,8 @@ td .st[class*=pay-]{margin-top:4px}
 .courier-form .dlg-acts{display:flex;justify-content:flex-end;gap:8px}.ad-dialog .seg input{min-height:0}
 /* Trang chỉ có một cột hẹp thì cả tiêu đề lẫn nội dung nằm giữa màn hình */
 .ad-mid{width:100%;max-width:640px;margin:0 auto}.ad-mid.ad-mid-form{max-width:760px}.ad-mid .av-card,.ad-mid .nf-settings{max-width:none}
+
+/* Hoàn tiền trong đơn gốc và danh sách đơn */
+.rf-wait{background:#fff2d3;color:#7f4a00}.rf-done,.pay-refunded,.pay-partially_refunded{background:#f0ecfc;color:#4c1d95}.c-st .rf{display:block;width:fit-content;margin-top:5px}.refund-item+.refund-item{margin-top:14px;padding-top:14px;border-top:1px solid #dfe4ec}.refund-item>p{margin:0 0 10px;font-size:16px}:is(.tip,.note-ok) a{color:inherit}
+.pay-kpis:has(>:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+@media(max-width:640px){.c-st .rf{margin-left:auto}}

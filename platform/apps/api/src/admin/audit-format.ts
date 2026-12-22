@@ -38,7 +38,7 @@ const FIELDS: Record<string, string> = {
   type: 'Loại khách', company_name: 'Công ty', tax_code: 'Mã số thuế', contact_name: 'Người liên hệ', contact_phone: 'SĐT liên hệ', address: 'Địa chỉ', group_id: 'Nhóm khách',
   discount_percent: 'Chiết khấu (%)', debt_days: 'Số ngày công nợ', debt_mode: 'Cách tính hạn trả', credit_limit: 'Hạn mức công nợ', free_ship_threshold: 'Miễn phí ship từ', rank_min_sales: 'Doanh số xét hạng', note: 'Ghi chú',
   roleId: 'Vai trò', level: 'Cấp bậc', managerId: 'Quản lý trực tiếp', permissions: 'Quyền', emails: 'Email nhận',
-  courier: 'Người giao', amount: 'Số tiền', reason: 'Lý do', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
+  courier: 'Người giao', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
   source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.

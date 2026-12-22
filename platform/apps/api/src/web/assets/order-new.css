@@ -32,3 +32,6 @@
 .empty-row.bad{border:1px solid #c9131c;background:#fff1f2;color:#a9141d}
 .on-line.short{background:#fff1f2}.on-line.short .on-qty input{color:#c9131c;font-weight:700}
 .on-short{grid-column:1/-1;margin:0;padding:9px 12px;border-radius:8px;background:#fff2d3;color:#7f4a00;font-weight:600}
+/* Gợi ý khách đã có, nổi ngay dưới ô đang gõ */
+.on-sug{position:relative}.on-sug>.on-results{position:absolute;z-index:20;top:100%;left:0;right:0;margin-top:4px;background:#fff;box-shadow:0 8px 24px rgba(21,27,40,.14)}
+.on-sug .on-results button>span{min-width:0;overflow-wrap:anywhere;font-weight:600}.on-results .on-times{flex:none;white-space:nowrap}
