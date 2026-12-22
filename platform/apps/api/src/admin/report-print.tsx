@@ -61,7 +61,7 @@ function ReportPrint({ d, back, excel }: { d: ReportDoc; back: string; excel: st
 }
 
 export const reportExport = new Hono<AppEnv>();
-reportExport.get('/bao-cao/xuat', requireStaff('reports.read'), async (c) => {
+reportExport.get('/bao-cao/xuat', requireStaff('reports.export'), async (c) => {
   const staff = c.get('staff'); const { loai, from, to, dang } = c.req.query();
   const page = async (err: string, status: 403 | 422) => c.html(<ReportPage staff={staff} r={await buildReport(c.env.DB, from, to)} exporting={{ type: loai, err }} />, status);
   const type = exportTypesFor(staff).find((t) => t.key === loai)?.key;

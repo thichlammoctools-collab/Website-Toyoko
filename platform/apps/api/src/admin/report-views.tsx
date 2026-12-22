@@ -145,7 +145,7 @@ export function ReportPage({ staff, r, now = Date.now(), exporting }: { staff: S
     <AdminLayout title="Báo cáo" staff={staff} nav="report">
       <link rel="stylesheet" href="/assets/admin-report.css?v=3" />
       <div class="rp">
-        <PageHead title="Báo cáo bán hàng" sub="Đơn đã giao hoặc hoàn tất, tính theo ngày giao."><button type="button" class="btn primary" data-dialog="xuat-bao-cao">Xuất báo cáo</button></PageHead>
+        <PageHead title="Báo cáo bán hàng" sub="Đơn đã giao hoặc hoàn tất, tính theo ngày giao.">{can(staff, 'reports.export') && <button type="button" class="btn primary" data-dialog="xuat-bao-cao">Xuất báo cáo</button>}</PageHead>
         <ExportDialog staff={staff} r={r} now={now} exporting={exporting} />
         <nav class="tabs" aria-label="Chọn nhanh khoảng ngày">
           {presets.map((p) => <a href={`/quan-tri/bao-cao?from=${p.from}&to=${p.to}`} class={p === on ? 'on' : ''} aria-current={p === on ? 'true' : undefined}>{p.label}</a>)}

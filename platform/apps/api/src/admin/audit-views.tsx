@@ -32,7 +32,7 @@ export function AuditPage({ staff, rows, total, pages, people, names, f }: { sta
   }
   return (
     <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=4" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=5" />
       <PageHead title="Nhật ký thao tác" count={`${total} dòng`} sub="Ai đã làm gì trong trang quản trị, mới nhất ở trên." />
       <form class="ad-card au-filter" method="get" action="/quan-tri/nhat-ky">
         <label>Tìm<input name="q" type="search" value={f.q ?? ''} placeholder="Tên sản phẩm, mã đơn, khách..." /></label>

@@ -145,7 +145,7 @@ describe('báo cáo', () => {
 
   it('chỉ thấy và chỉ xuất được loại báo cáo trong quyền của mình', async () => {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO roles (id, name, permissions) VALUES ('r-bc', 'Chỉ xem báo cáo', '[\"reports.read\"]')"),
+      env.DB.prepare("INSERT INTO roles (id, name, permissions) VALUES ('r-bc', 'Chỉ xem báo cáo', '[\"reports.read\",\"reports.export\"]')"),
       env.DB.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES ('h2','bc@toyoko.vn','BC',?,'r-bc',?,?)").bind(await hashPassword('mat-khau-bc-789'), now, now),
     ]);
     const cookie = await sess('bc@toyoko.vn', 'mat-khau-bc-789', '8.8.8.3');

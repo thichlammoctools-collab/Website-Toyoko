@@ -35,7 +35,7 @@ async function getStaff(db: D1Database, id: string) {
 }
 const checkPassword = (p: string) => { if (p.length < 12) throw new ApiError(422, 'weak_password', 'Mật khẩu tối thiểu 12 ký tự'); };
 
-export async function createStaff(db: D1Database, actor: string, p: { email: string; name: string; password: string; roleId: string; level?: unknown; managerId?: string }, now = Date.now()) {
+export async function createStaff(db: D1Database, actor: string, p: { email: string; name: string; password: string; roleId: string; level?: unknown; managerId?: string }, now = Date.now()): Promise<string> {
   const email = p.email.trim().toLowerCase(); const name = p.name.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(422, 'bad_email', 'Email không hợp lệ');
   if (name.length < 2 || name.length > 100) throw new ApiError(422, 'bad_name', 'Nhập họ tên nhân viên');
@@ -52,6 +52,7 @@ export async function createStaff(db: D1Database, actor: string, p: { email: str
     throw e;
   }
   await audit(db, actor, 'staff.create', 'staff', id, null, { email, name, roleId: p.roleId, level, managerId }, now);
+  return id;
 }
 
 export async function setStaffRole(db: D1Database, actor: string, staffId: string, roleId: string, now = Date.now()) {

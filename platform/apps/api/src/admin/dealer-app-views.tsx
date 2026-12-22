@@ -12,6 +12,7 @@ export interface FailedForm { id: string; action: 'duyet' | 'tu-choi'; values: R
 export function DealerApplicationsPage({ staff, rows, groups, tab, q, page, flash, failed }: { page: number; staff: Staff; rows: ApplicationRow[]; groups: GroupRow[]; tab?: keyof typeof APP_TABS; q?: string; flash?: Flash; failed?: FailedForm }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
+  const canApprove = can(staff, 'dealers.approve');
   const needle = q?.toLocaleLowerCase('vi');
   const found = rows.filter((a) => !needle || [a.name, a.phone, a.company_name, a.email].some((x) => x?.toLocaleLowerCase('vi').includes(needle)));
   const shown = found.filter((a) => !tab || a.status === APP_TABS[tab]);
@@ -93,14 +94,14 @@ export function DealerApplicationsPage({ staff, rows, groups, tab, q, page, flas
                   {a.note && <p class="app-note">{a.note}</p>}
                   {a.reject_reason && <p class="app-note">Lý do từ chối: {a.reject_reason}</p>}
                   {a.status === 'approved' && <div class="group-foot"><a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(a.company_name || a.name)}`}>Xem ở Đại lý</a></div>}
-                  {open && canEdit && (
+                  {open && (canApprove || (canEdit && a.status === 'new')) && (
                     <div class="group-foot">
-                      <button type="button" class="btn danger" data-dialog={`no-${a.id}`}>Từ chối</button>
-                      {a.status === 'new' && <form method="post" action={`/quan-tri/dang-ky-dai-ly/${a.id}/da-lien-he`}>{csrf}<button class="btn">Đã liên hệ</button></form>}
-                      <button type="button" class="btn primary" data-dialog={`ok-${a.id}`}>Duyệt đại lý</button>
+                      {canApprove && <button type="button" class="btn danger" data-dialog={`no-${a.id}`}>Từ chối</button>}
+                      {canEdit && a.status === 'new' && <form method="post" action={`/quan-tri/dang-ky-dai-ly/${a.id}/da-lien-he`}>{csrf}<button class="btn">Đã liên hệ</button></form>}
+                      {canApprove && <button type="button" class="btn primary" data-dialog={`ok-${a.id}`}>Duyệt đại lý</button>}
                     </div>
                   )}
-                  {open && canEdit && dialogs(a)}
+                  {open && canApprove && dialogs(a)}
                 </section>
               );
             })}
