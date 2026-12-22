@@ -43,6 +43,8 @@ import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
 import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
 import { NotifyPage, NotifyPanel, type NotifyTab } from './notify-views';
 import { markFeedRead, staffFeed } from '../data/staff-feed';
+import { APP_TABS, DealerApplicationsPage, type FailedForm } from './dealer-app-views';
+import { approveApplication, listApplications, markContacted, rejectApplication } from '../data/dealer-review';
 import { promo } from './promo';
 import { StockHistoryPage, StockPage, stockQuery } from './stock-views';
 
@@ -491,6 +493,29 @@ admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c
   try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
   catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
 });
+
+// ── Đăng ký đại lý ──
+const applicationsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 404 | 409 | 422 = 200, failed?: FailedForm) => {
+  const loc = c.req.query('loc');
+  return c.html(<DealerApplicationsPage staff={c.get('staff')} rows={await listApplications(c.env.DB)} groups={await listGroups(c.env.DB)} tab={loc && loc in APP_TABS ? (loc as keyof typeof APP_TABS) : undefined} q={qOf(c)} flash={flash} failed={failed} />, status);
+};
+admin.get('/dang-ky-dai-ly', requireStaff('customers.read'), (c) => applicationsPage(c, flashOf(c)));
+const applicationAction = (action: 'duyet' | 'tu-choi' | 'da-lien-he', ok: string) =>
+  admin.post(`/dang-ky-dai-ly/:id/${action}`, requireStaff('customers.write'), async (c) => {
+    const f = await c.req.parseBody(); const id = c.req.param('id')!; const actor = c.get('staff').id;
+    try {
+      if (action === 'duyet') await approveApplication(c.env.DB, actor, id, f);
+      else if (action === 'tu-choi') await rejectApplication(c.env.DB, actor, id, f.reason);
+      else await markContacted(c.env.DB, actor, id);
+      return c.redirect(`/quan-tri/dang-ky-dai-ly?ok=${encodeURIComponent(ok)}`, 303);
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      return applicationsPage(c, { err: e.message }, e.status === 409 ? 409 : e.status === 404 ? 404 : 422, action === 'da-lien-he' ? undefined : { id, action, values: f });
+    }
+  });
+applicationAction('duyet', 'Đã duyệt và tạo đại lý');
+applicationAction('tu-choi', 'Đã từ chối đăng ký');
+applicationAction('da-lien-he', 'Đã đánh dấu đã liên hệ');
 
 // ── Nhóm khách ──
 const groupsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {

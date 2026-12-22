@@ -322,3 +322,6 @@ td .st[class*=pay-]{margin-top:4px}
 .ad-card.nf-page{padding:0;overflow:hidden}.nf-page .nf-day{margin:0;padding:10px 16px;border-bottom:1px solid #e2e6ee;background:#f4f6f9;color:#566276;font-size:11px;text-transform:uppercase}.nf-page .nf-item:last-child{border-bottom:0}
 .nf-settings{max-width:640px}.ad-head .actions form{margin:0}
 @media print{.nf-bell,.nf-pop{display:none}}
+/* Đăng ký đại lý */
+.app-cards{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}.app-cards .group-foot{flex-wrap:wrap}.app-cards .group-foot form{margin:0}.app-note{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#f4f6f9;color:#566276;font-size:12px;overflow-wrap:anywhere}.group-form textarea{width:100%;box-sizing:border-box}
+@media(max-width:640px){.app-cards{grid-template-columns:minmax(0,1fr)}}
