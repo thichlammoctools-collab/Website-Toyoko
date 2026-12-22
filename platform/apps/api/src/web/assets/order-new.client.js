@@ -166,26 +166,67 @@
   }
 
   // ── Đại lý ──
-  if (data.dealer) fld.dealer_id.addEventListener('change', function () {
-    var id = fld.dealer_id.value, terms = $('on-terms'), credit = $('on-credit');
-    terms.textContent = ''; credit.hidden = true;
-    if (fld.payment.value === 'credit') fld.payment.value = 'cod';
-    // Xoá thông tin của đại lý trước để không giao nhầm địa chỉ
-    ['name', 'phone', 'provinceCode', 'ward', 'street', 'inv_company', 'inv_tax', 'inv_address'].forEach(function (k) { fld[k].value = ''; });
-    sync();
-    if (!id) return;
-    call(BASE + '/dai-ly/' + encodeURIComponent(id)).then(function (d) {
-      if (fld.dealer_id.value !== id) return;
-      var p = d.prefill;
-      [['name', p.name], ['phone', p.phone], ['provinceCode', p.provinceCode], ['ward', p.ward], ['street', p.street], ['inv_company', p.companyName], ['inv_tax', p.taxCode]].forEach(function (x) { if (x[1] && !fld[x[0]].value) fld[x[0]].value = x[1]; });
-      terms.textContent = d.group ? 'Nhóm ' + d.group.name + (d.group.discount ? ', chiết khấu ' + d.group.discount + '%' : '') : 'Chưa thuộc nhóm nào, không có chiết khấu và công nợ.';
-      if (d.credit) {
-        credit.hidden = false;
-        credit.querySelector('span').textContent = 'Ghi công nợ ' + d.credit.days + ' ngày' + (d.credit.mode === 'monthly' ? ' (chốt tháng)' : '') + (d.credit.remaining != null ? ', hạn mức còn ' + vnd(d.credit.remaining) : '');
-      }
+  var profile = null, other = null; // hồ sơ của đại lý đang chọn; địa chỉ khác đã nhập cho đơn này
+  var ADDRESS = ['provinceCode', 'ward', 'street'];
+  function setAddress(a) { ADDRESS.forEach(function (k) { fld[k].value = (a && a[k]) || ''; }); }
+  function getAddress() { var a = {}; ADDRESS.forEach(function (k) { a[k] = fld[k].value; }); return a; }
+  /** Hiện địa chỉ đã đăng ký. Chỉ mở các ô nhập khi địa chỉ đó thiếu phần mà đơn hàng bắt buộc có. */
+  function showRegistered() {
+    var box = $('on-registered'), reg = profile && profile.registered, mine = fld.delivery.value === 'dealer';
+    var missing = reg ? [['provinceCode', 'tỉnh/thành'], ['ward', 'phường/xã'], ['street', 'số nhà, tên đường']].filter(function (x) { return !reg[x[0]]; }) : [];
+    box.textContent = '';
+    box.hidden = !mine && !(profile && !reg);
+    $('on-address-fields').hidden = mine && !missing.length;
+    if (!profile) box.textContent = 'Chọn đại lý để lấy địa chỉ đã đăng ký.';
+    else if (reg) {
+      box.textContent = reg.text;
+      if (missing.length) box.appendChild(el('small', '', 'Chưa nhận ra ' + missing.map(function (x) { return x[1]; }).join(' và ') + ' trong địa chỉ này. Kiểm tra và điền thêm bên dưới.'));
+    } else box.textContent = 'Đại lý chưa có địa chỉ đăng ký.' + (profile.last ? ' Bên dưới là địa chỉ của đơn gần nhất.' : ' Nhập địa chỉ giao cho đơn này.');
+    if (profile && data.canEditDealer && (!reg || missing.length)) {
+      var a = el('a', '', 'Sửa hồ sơ đại lý'); a.href = '/quan-tri/khach-hang?type=dealer&q=' + encodeURIComponent(profile.email); a.target = '_blank';
+      box.appendChild(document.createTextNode(' ')); box.appendChild(a);
+    }
+  }
+  if (data.dealer) {
+    var was = fld.delivery.value;
+    form.addEventListener('change', function (e) {
+      if (e.target.name !== 'delivery') return;
+      if (was === 'ship') other = getAddress();
+      was = fld.delivery.value;
+      if (was === 'dealer') setAddress(profile && profile.registered);
+      if (was === 'ship') setAddress(other);
+      showRegistered();
+    });
+    fld.dealer_id.addEventListener('change', function () {
+      var id = fld.dealer_id.value, terms = $('on-terms'), credit = $('on-credit'), mineRadio = form.querySelector('[name=delivery][value=dealer]');
+      terms.textContent = ''; credit.hidden = true;
+      if (fld.payment.value === 'credit') fld.payment.value = 'cod';
+      // Xoá thông tin của đại lý trước để không giao nhầm địa chỉ
+      profile = other = null; mineRadio.disabled = false;
+      if (fld.delivery.value !== 'pickup') fld.delivery.value = was = 'dealer';
+      setAddress(null);
+      ['name', 'phone', 'inv_company', 'inv_tax', 'inv_address'].forEach(function (k) { fld[k].value = ''; });
+      showRegistered();
       sync();
-    }).catch(function (e) { errEl.textContent = e.message; });
-  });
+      if (!id) return;
+      call(BASE + '/dai-ly/' + encodeURIComponent(id)).then(function (d) {
+        if (fld.dealer_id.value !== id) return;
+        var p = profile = d.prefill, reg = p.registered;
+        [['name', p.name], ['phone', p.phone], ['inv_company', p.companyName], ['inv_tax', p.taxCode], ['inv_address', reg && reg.text]].forEach(function (x) { if (x[1] && !fld[x[0]].value) fld[x[0]].value = x[1]; });
+        if (!reg) {
+          mineRadio.disabled = true; other = p.last;
+          if (fld.delivery.value === 'dealer') { fld.delivery.value = was = 'ship'; setAddress(other); }
+        } else if (fld.delivery.value === 'dealer') setAddress(reg);
+        showRegistered();
+        terms.textContent = d.group ? 'Nhóm ' + d.group.name + (d.group.discount ? ', chiết khấu ' + d.group.discount + '%' : '') : 'Chưa thuộc nhóm nào, không có chiết khấu và công nợ.';
+        if (d.credit) {
+          credit.hidden = false;
+          credit.querySelector('span').textContent = 'Ghi công nợ ' + d.credit.days + ' ngày' + (d.credit.mode === 'monthly' ? ' (chốt tháng)' : '') + (d.credit.remaining != null ? ', hạn mức còn ' + vnd(d.credit.remaining) : '');
+        }
+        sync();
+      }).catch(function (e) { if (fld.dealer_id.value === id) errEl.textContent = e.message; });
+    });
+  }
 
   // ── Ô phụ thuộc và gửi đơn ──
   form.addEventListener('change', function (e) {

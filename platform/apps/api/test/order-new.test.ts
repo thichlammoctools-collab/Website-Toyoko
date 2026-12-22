@@ -110,12 +110,24 @@ describe('nhân viên tạo đơn đại lý', () => {
     expect((await read(await post('', over))).error!.message).toBe('Đơn này vượt hạn mức công nợ của đại lý');
     expect((await read(await post('', { ...over, key: crypto.randomUUID() }, 'chu'))).error!.message).toContain('360.001');
   });
-  it('điền sẵn liên hệ của đơn gần nhất; hạn mức chỉ hiện khi được xem công nợ', async () => {
+  it('hồ sơ chưa có liên hệ thì điền theo đơn gần nhất; hạn mức chỉ hiện khi được xem công nợ', async () => {
     const get = async (as: string) => (await read(await call('/tao/dai-ly/dn1', { headers: { cookie: who[as]!.cookie } }))).data;
     const s = await get('sales');
-    expect(s.prefill).toMatchObject({ name: 'Chị Năm', phone: '0938895962', provinceCode: 'hcm', ward: 'Phường 10', companyName: 'Cty N', taxCode: '0312345678' });
+    expect(s.prefill).toMatchObject({ name: 'Chị Năm', phone: '0938895962', registered: null, last: { provinceCode: 'hcm', ward: 'Phường 10', street: '234 Bình Thới' }, companyName: 'Cty N', taxCode: '0312345678' });
     expect(s.credit).toEqual({ days: 30, mode: 'per_order', remaining: null });
     expect((await get('chu')).credit.remaining).toBe(360001);
+  });
+  it('điền theo hồ sơ đã đăng ký dù đơn gần nhất giao nơi khác', async () => {
+    const get = async (id: string) => (await read(await call('/tao/dai-ly/' + id, { headers: { cookie: who.sales!.cookie } }))).data.prefill;
+    await env.DB.prepare("INSERT INTO customer_accounts (id, email, name, type, company_name, contact_name, contact_phone, address, created_at) VALUES ('dn3','hoso@d.test','Bảy','dealer','Cty Bảy','Anh Bảy','0938895963','12 Lê Lợi, P.5, Quận Gò Vấp, TP.HCM',1), ('dn4','mayban@d.test','Tám','dealer','Cty Tám',NULL,'02838123456','Chợ Tân Bình',1)").run();
+    const { registered } = await get('dn3');
+    expect(registered).toEqual({ text: '12 Lê Lợi, P.5, Quận Gò Vấp, TP.HCM', provinceCode: 'hcm', ward: 'Phường 5', street: '12 Lê Lợi, Quận Gò Vấp' });
+    const mine = await read(await post('', { ...dealer(), dealer_id: 'dn3', delivery: 'dealer', ...registered }));
+    expect(JSON.parse((await row(mine.data.code))!.shipping_address)).toMatchObject({ provinceCode: 'hcm', ward: 'Phường 5' });
+    const other = await read(await post('', { ...dealer(), dealer_id: 'dn3', delivery: 'ship', provinceCode: 'ha-noi', ward: 'Phường Láng', street: '9 Láng Hạ' }));
+    expect(JSON.parse((await row(other.data.code))!.shipping_address)).toMatchObject({ provinceCode: 'ha-noi', street: '9 Láng Hạ' });
+    expect(await get('dn3')).toMatchObject({ name: 'Anh Bảy', phone: '0938895963', registered });
+    expect(await get('dn4')).toMatchObject({ name: 'Tám', phone: '02838123456', registered: { provinceCode: '', ward: '', street: 'Chợ Tân Bình' } });
   });
   it('từ chối khách không phải đại lý và đại lý chưa có công nợ', async () => {
     expect((await read(await post('', { ...dealer(), dealer_id: 'rn1' }))).error!.code).toBe('bad_dealer');

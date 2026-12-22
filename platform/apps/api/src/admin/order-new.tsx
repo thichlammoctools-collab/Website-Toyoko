@@ -16,7 +16,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
   return (
     <AdminLayout title={dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'} staff={staff} nav={list.nav}>
-      <link rel="stylesheet" href="/assets/order-new.css?v=1" />
+      <link rel="stylesheet" href="/assets/order-new.css?v=2" />
       <link rel="stylesheet" href="/assets/scan.css?v=1" />
       <p><a href={list.path}>← {list.title}</a></p>
       <h1>{dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'}</h1>
@@ -55,16 +55,20 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
             </section>
             <section class="ad-card">
               <h2>Giao hàng</h2>
-              <div class="actions">
-                <label class="radio"><input type="radio" name="delivery" value="ship" checked />Giao tận nơi</label>
-                <label class="radio"><input type="radio" name="delivery" value="pickup" />Khách nhận tại cửa hàng</label>
+              <div class="on-delivery">
+                {dealer && <label class="radio"><input type="radio" name="delivery" value="dealer" checked />Địa chỉ đại lý</label>}
+                <label class="radio"><input type="radio" name="delivery" value="ship" checked={!dealer} />{dealer ? 'Địa chỉ khác' : 'Giao tận nơi'}</label>
+                <label class="radio"><input type="radio" name="delivery" value="pickup" />{dealer ? 'Nhận tại cửa hàng' : 'Khách nhận tại cửa hàng'}</label>
               </div>
               <div id="on-address">
-                <div class="on-two">
-                  <label>Tỉnh/thành<select name="provinceCode"><option value="">Chọn tỉnh/thành</option>{PROVINCES.map((p) => <option value={p.code}>{p.name}</option>)}</select></label>
-                  <label>Phường/xã<input name="ward" maxlength={100} /></label>
+                {dealer && <p id="on-registered" class="on-registered">Chọn đại lý để lấy địa chỉ đã đăng ký.</p>}
+                <div id="on-address-fields" hidden={dealer}>
+                  <div class="on-two">
+                    <label>Tỉnh/thành<select name="provinceCode"><option value="">Chọn tỉnh/thành</option>{PROVINCES.map((p) => <option value={p.code}>{p.name}</option>)}</select></label>
+                    <label>Phường/xã<input name="ward" maxlength={100} /></label>
+                  </div>
+                  <label>Số nhà, tên đường<input name="street" maxlength={255} /></label>
                 </div>
-                <label>Số nhà, tên đường<input name="street" maxlength={255} /></label>
                 <label>Phí giao hàng (bỏ trống để tính tự động)<input name="shipping_fee" data-money inputmode="numeric" maxlength={12} placeholder="Tự động" /></label>
               </div>
               <label>Ghi chú đơn hàng (khách xem được)<textarea name="note" rows={2} maxlength={500}></textarea></label>
@@ -91,9 +95,9 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
           </div>
         </form>
       )}
-      <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants }) }} />
+      <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=2" defer></script>
+      <script src="/assets/order-new.js?v=3" defer></script>
     </AdminLayout>
   );
 }
