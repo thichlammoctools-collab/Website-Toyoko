@@ -63,7 +63,7 @@
     $$('[data-prices]').forEach(priceHint); seo();
     $$('[data-variant]').forEach(function (v) { v.classList.toggle('off', !$('[name^=active_]', v).checked); });
     var d = dirty(); bar.classList.toggle('dirty', d);
-    if (!isNew) $('[data-save-state]').textContent = d ? 'Có thay đổi chưa lưu' : 'Đã lưu';
+    if (!isNew) $('[data-save-state]').textContent = d ? 'Có thay đổi chưa lưu' : '';
   }
   $$('[data-money]').forEach(money); // trước khi chụp trạng thái ban đầu
   var start = state();
@@ -75,6 +75,8 @@
   });
   document.addEventListener('change', refresh);
   main.addEventListener('submit', function () { leaving = true; });
+  /* Bỏ phần đang sửa: tải lại trang để lấy lại dữ liệu đã lưu */
+  $('[data-discard]').addEventListener('click', function () { leaving = true; location.replace(location.pathname); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) leaving = false; });
   window.addEventListener('beforeunload', function (e) { if (!leaving && dirty()) { e.preventDefault(); e.returnValue = ''; } });
   /* Ô sai nằm trong mục đang thu gọn thì mở mục đó ra, nếu không trình duyệt chặn lưu mà không báo */

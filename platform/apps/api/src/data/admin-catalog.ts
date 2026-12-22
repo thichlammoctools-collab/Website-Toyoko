@@ -265,14 +265,15 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
   const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
   const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
   const allowBackorder = f.allow_backorder ? 1 : 0;
+  const barcode = await newBarcode(db, f.barcode);
   const id = crypto.randomUUID();
   const vid = crypto.randomUUID();
   try {
     await db.batch([
       db.prepare('INSERT INTO products (id, slug, name, brand, category_id, short_description, description_html, warranty_months, status, is_featured, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(id, slug, name, brand, categoryId, short, desc, warranty, status, f.is_featured ? 1 : 0, now, now),
-      db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?)')
-        .bind(vid, id, sku, variantName, price, dealer, compare, allowBackorder, now, now),
+      db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, barcode, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?)')
+        .bind(vid, id, sku, variantName, price, dealer, compare, allowBackorder, barcode, now, now),
     ]);
   } catch (e) {
     const msg = String(e);
@@ -291,6 +292,15 @@ function parseBarcode(v: unknown): string | null {
   if (!s) return null;
   if (!/^[\x21-\x7e]{4,64}$/.test(s)) throw new ApiError(422, 'bad_barcode', 'Mã vạch từ 4 đến 64 ký tự, không dấu và không có khoảng trắng');
   return s;
+}
+
+/** Mã vạch cho phiên bản mới: không được trùng với phiên bản nào đã có. */
+async function newBarcode(db: D1Database, v: unknown): Promise<string | null> {
+  const barcode = parseBarcode(v);
+  if (!barcode) return null;
+  const dup = await db.prepare('SELECT sku FROM product_variants WHERE barcode = ?').bind(barcode).first<{ sku: string }>();
+  if (dup) throw new ApiError(409, 'barcode_taken', `Mã vạch ${barcode} đang dùng cho SKU ${dup.sku}`);
+  return barcode;
 }
 
 export async function updateProduct(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
@@ -359,11 +369,12 @@ export async function addVariant(db: D1Database, actor: string, productId: strin
   const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
   const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
   const allowBackorder = f.allow_backorder ? 1 : 0;
+  const barcode = await newBarcode(db, f.barcode);
   const m = await db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM product_variants WHERE product_id = ?').bind(productId).first<{ m: number }>();
   const vid = crypto.randomUUID();
   try {
-    await db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
-      .bind(vid, productId, sku, variantName, price, dealer, compare, allowBackorder, (m?.m ?? -1) + 1, now, now).run();
+    await db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, barcode, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
+      .bind(vid, productId, sku, variantName, price, dealer, compare, allowBackorder, barcode, (m?.m ?? -1) + 1, now, now).run();
   } catch (e) { if (String(e).includes('product_variants.sku')) throw new ApiError(409, 'sku_taken', 'Mã SKU đã tồn tại'); throw e; }
   await audit(db, actor, 'product.variant_add', 'product', productId, null, { id: vid, sku, price_retail: price }, now);
 }
