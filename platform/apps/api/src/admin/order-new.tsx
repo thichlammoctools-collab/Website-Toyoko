@@ -97,7 +97,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=3" defer></script>
+      <script src="/assets/order-new.js?v=4" defer></script>
     </AdminLayout>
   );
 }

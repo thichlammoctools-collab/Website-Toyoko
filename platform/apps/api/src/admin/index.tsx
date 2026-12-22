@@ -12,7 +12,7 @@ import { createAccount, listAccounts, parseAccountFilter, setAccountType } from 
 import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
-import { dealerBoard, dealerDetail } from '../data/dealer-stats';
+import { dealerBoard, dealerDetail, filterDealers, parseDealerFilter } from '../data/dealer-stats';
 import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
@@ -405,32 +405,49 @@ stockAct('/ton-kho/:id/kiem-ke', () => 'đã lưu số kiểm kê', (c, qty) => 
 
 admin.route('/', promo);
 
-// ── Khách hàng / đại lý ──
+// ── Khách hàng (chỉ khách lẻ) ──
 const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {
-  const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
-  const q = qOf(c); const page = pageNo(c); const filter = parseAccountFilter((k) => c.req.query(k), type);
-  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type, page, ...filter }))} groups={await listGroups(c.env.DB)} page={page} q={q} type={type} filter={filter} flash={flash} form={form} editId={editId} />, status);
+  const q = qOf(c); const page = pageNo(c); const filter = parseAccountFilter((k) => c.req.query(k));
+  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type: 'retail', page, ...filter }))} page={page} q={q} filter={filter} flash={flash} form={form} editId={editId} />, status);
 };
-admin.get('/khach-hang', requireStaff('customers.read'), (c) => customersPage(c, flashOf(c)));
+admin.get('/khach-hang', requireStaff('customers.read'), (c) => {
+  // Liên kết cũ tới tab Đại lý: chuyển sang trang Đại lý.
+  if (c.req.query('type') === 'dealer') return c.redirect(`/quan-tri/dai-ly${c.req.query('q') ? `?q=${encodeURIComponent(c.req.query('q')!)}` : ''}`, 302);
+  return customersPage(c, flashOf(c));
+});
 admin.post('/khach-hang', requireStaff('customers.write'), async (c) => {
   const f = await c.req.parseBody();
   try {
-    const acc = await createAccount(c.env.DB, c.get('staff').id, f);
-    return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent(acc.type === 'dealer' ? 'Đã tạo đại lý' : 'Đã tạo khách hàng')}`, 303);
+    await createAccount(c.env.DB, c.get('staff').id, { ...f, type: 'retail' });
+    return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã tạo khách hàng')}`, 303);
   } catch (e) {
     if (e instanceof ApiError) return customersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
     throw e;
   }
 });
+const accountOf = (db: D1Database, id: string) => db.prepare('SELECT email, type FROM customer_accounts WHERE id = ?').bind(id).first<{ email: string; type: string }>();
 admin.post('/khach-hang/:id', requireStaff('customers.write'), async (c) => {
   const f = await c.req.parseBody(); const id = c.req.param('id')!;
-  try { await setAccountType(c.env.DB, c.get('staff').id, id, f as { type: string }); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật khách hàng')}`, 303); }
+  // Đại lý chỉ sửa ở trang Đại lý, để form cũ còn mở không vô tình hạ đại lý thành khách lẻ.
+  if ((await accountOf(c.env.DB, id))?.type === 'dealer') return customersPage(c, { err: 'Tài khoản này là đại lý, vui lòng sửa ở trang Đại lý' }, 422);
+  try { await setAccountType(c.env.DB, c.get('staff').id, id, { ...f, type: 'retail' }); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật khách hàng')}`, 303); }
   catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422, f, id); throw e; }
 });
+admin.post('/khach-hang/:id/thanh-dai-ly', requireStaff('customers.write'), async (c) => {
+  const id = c.req.param('id')!;
+  try {
+    await setAccountType(c.env.DB, c.get('staff').id, id, { type: 'dealer' });
+    const q = encodeURIComponent((await accountOf(c.env.DB, id))!.email);
+    return c.redirect(`/quan-tri/dai-ly?q=${q}&ok=${encodeURIComponent('Đã chuyển thành đại lý')}`, 303);
+  } catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422); throw e; }
+});
 
-// ── Đại lý: doanh số và hạng ──
-const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) =>
-  c.html(<DealersPage staff={c.get('staff')} rows={await dealerBoard(c.env.DB)} groups={await listGroups(c.env.DB)} q={qOf(c)} flash={flash} form={form} editId={editId} />, status);
+// ── Đại lý: hồ sơ, doanh số và hạng ──
+const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {
+  const q = qOf(c); const filter = parseDealerFilter((k) => c.req.query(k));
+  const all = await dealerBoard(c.env.DB);
+  return c.html(<DealersPage staff={c.get('staff')} rows={all} shown={filterDealers(all, { q, ...filter })} groups={await listGroups(c.env.DB)} q={q} filter={filter} flash={flash} form={form} editId={editId} />, status);
+};
 admin.get('/dai-ly', requireStaff('customers.read'), (c) => dealersPage(c, flashOf(c)));
 admin.post('/dai-ly', requireStaff('customers.write'), async (c) => {
   const f = await c.req.parseBody();
@@ -438,9 +455,19 @@ admin.post('/dai-ly', requireStaff('customers.write'), async (c) => {
     await createAccount(c.env.DB, c.get('staff').id, { ...f, type: 'dealer' });
     return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã tạo đại lý')}`, 303);
   } catch (e) {
-    if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
-    throw e;
+    if (!(e instanceof ApiError)) throw e;
+    const retail = e.code === 'duplicate_email' && await c.env.DB.prepare("SELECT 1 AS x FROM customer_accounts WHERE email = ? AND type = 'retail'").bind(str(f.email).trim().toLowerCase()).first();
+    return dealersPage(c, { err: retail ? 'Email này đang là khách lẻ. Vào trang Khách hàng, bấm Sửa rồi chọn Chuyển thành đại lý.' : e.message }, e.status === 409 ? 409 : 422, f);
   }
+});
+admin.post('/dai-ly/:id', requireStaff('customers.write'), async (c) => {
+  const f = await c.req.parseBody(); const id = c.req.param('id')!;
+  try { await setAccountType(c.env.DB, c.get('staff').id, id, { ...f, type: 'dealer' }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã cập nhật đại lý')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422, f, id); throw e; }
+});
+admin.post('/dai-ly/:id/thanh-khach-le', requireStaff('customers.write'), async (c) => {
+  try { await setAccountType(c.env.DB, c.get('staff').id, c.req.param('id')!, { type: 'retail', group_id: '' }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã chuyển về khách lẻ')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
 });
 admin.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
   const d = await dealerDetail(c.env.DB, c.req.param('id')!);
@@ -450,11 +477,6 @@ admin.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
 admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c) => {
   try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
   catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
-});
-admin.post('/dai-ly/:id/nhom', requireStaff('customers.write'), async (c) => {
-  const f = await c.req.parseBody(); const id = c.req.param('id')!;
-  try { await assignGroup(c.env.DB, c.get('staff').id, id, f); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã cập nhật nhóm của đại lý')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422, f, id); throw e; }
 });
 
 // ── Nhóm khách ──
