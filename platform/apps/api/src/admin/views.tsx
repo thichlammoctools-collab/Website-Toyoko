@@ -45,7 +45,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=32" />
+        <link rel="stylesheet" href="/assets/admin.css?v=33" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -235,6 +235,11 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
             <div><dt>Khách hàng</dt><dd>{r.customer_name} · {r.customer_phone}</dd></div>
             <div><dt>Cần hoàn</dt><dd>{formatVnd(r.amount)}</dd></div>
             <div><dt>Lý do</dt><dd>{r.reason}</dd></div>
+            {r.payee_bank && <>
+              <div><dt>Ngân hàng</dt><dd>{r.payee_bank}</dd></div>
+              <div><dt>Số tài khoản</dt><dd>{r.payee_account_no}</dd></div>
+              <div><dt>Chủ tài khoản</dt><dd>{r.payee_account_name ?? 'Chưa nhập'}</dd></div>
+            </>}
           </dl>
           {canDo ? (
             <form method="post" action={`/quan-tri/hoan-tien/${r.id}/hoan-xong`} class="inline refund-done">

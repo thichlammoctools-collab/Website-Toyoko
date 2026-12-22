@@ -122,7 +122,7 @@ const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
   const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
   const oldest = c.req.query('sap') === 'cu';
-  const r = await listOrders(c.env.DB, { status, q, type, pay, page, oldest });
+  const r = await listOrders(c.env.DB, { status, q, type, pay, page, oldest, refunds: can(c.get('staff'), REFUND_VIEW) });
   return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} oldest={oldest} />);
 };
 admin.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
@@ -248,14 +248,14 @@ admin.get('/hoan-tien/tao', requireStaff('orders.read'), refundCreator, async (c
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   if (!code) return c.html(<RefundPickPage staff={staff} rows={await searchRefundable(c.env.DB, q)} q={q} />);
   const order = await getRefundable(c.env.DB, code);
-  return c.html(<RefundFormPage staff={staff} order={order} v={{ requestId: crypto.randomUUID(), amount: order.refundable.toLocaleString('vi-VN'), reason: '', account: '' }} />);
+  return c.html(<RefundFormPage staff={staff} order={order} v={{ requestId: crypto.randomUUID(), amount: order.refundable.toLocaleString('vi-VN'), reason: '', bank: '', accountNo: '', accountName: '' }} />);
 });
 admin.post('/hoan-tien/tao', requireStaff('orders.read'), refundCreator, async (c) => {
   const f = await c.req.parseBody();
-  const v = { requestId: String(f.requestId ?? ''), amount: String(f.amount ?? ''), reason: String(f.reason ?? ''), account: String(f.account ?? '') };
+  const v = { requestId: String(f.requestId ?? ''), amount: String(f.amount ?? ''), reason: String(f.reason ?? ''), bank: String(f.bank ?? ''), accountNo: String(f.accountNo ?? ''), accountName: String(f.accountName ?? '') };
   const code = String(f.code ?? '');
   try {
-    await createRefundRequest(c.env.DB, c.get('staff').id, { ...v, code });
+    await createRefundRequest(c.env.DB, c.get('staff').id, { requestId: v.requestId, amount: v.amount, reason: v.reason, payee: v, code });
     return c.redirect('/quan-tri/hoan-tien?ok=' + encodeURIComponent(`Đã tạo yêu cầu hoàn tiền cho đơn ${code}`), 303);
   } catch (e) {
     if (e instanceof ApiError && e.status !== 404) return c.html(<RefundFormPage staff={c.get('staff')} order={await getRefundable(c.env.DB, code)} v={v} err={e.message} />, e.status === 409 ? 409 : 422);

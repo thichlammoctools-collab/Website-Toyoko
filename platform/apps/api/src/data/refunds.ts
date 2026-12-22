@@ -1,4 +1,5 @@
 import { ApiError, notFound } from '../lib/errors';
+import { bankName } from '../lib/banks';
 import { refundableAmount } from './payments';
 
 /** Tạo yêu cầu hoàn tiền: nhân viên xử lý đơn hoặc người duyệt hoàn tiền. */
@@ -39,11 +40,25 @@ export function parseVnd(s: string): number | null {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
+export interface PayeeInput { bank: string; accountNo: string; accountName: string }
+
+/** Tài khoản nhận tiền hoàn: bỏ trống cả ba ô, hoặc phải có đủ ngân hàng và số tài khoản. */
+export function parsePayee(p: PayeeInput): PayeeInput | null {
+  const bank = bankName(p.bank).slice(0, 60);
+  const accountNo = p.accountNo.replace(/[\s.-]/g, '');
+  const accountName = p.accountName.trim().slice(0, 100);
+  if (!bank && !accountNo && !accountName) return null;
+  if (!bank) throw new ApiError(422, 'payee_bank', 'Chọn ngân hàng nhận tiền của khách');
+  if (!accountNo) throw new ApiError(422, 'payee_account', 'Nhập số tài khoản nhận tiền của khách');
+  if (!/^[A-Za-z0-9]{4,30}$/.test(accountNo)) throw new ApiError(422, 'payee_account', 'Số tài khoản chỉ gồm chữ số hoặc chữ cái không dấu, từ 4 đến 30 ký tự');
+  return { bank, accountNo, accountName };
+}
+
 /**
  * Nhân viên tạo yêu cầu hoàn tiền (toàn bộ hoặc một phần). `requestId` do form sinh ra nên bấm hai lần chỉ tạo một yêu cầu.
  * Số tiền được kiểm tra ngay trong câu INSERT để hai người tạo cùng lúc không vượt quá tiền đã nhận.
  */
-export async function createRefundRequest(db: D1Database, staffId: string, p: { requestId: string; code: string; amount: string; reason: string; account?: string }, now = Date.now()): Promise<void> {
+export async function createRefundRequest(db: D1Database, staffId: string, p: { requestId: string; code: string; amount: string; reason: string; payee?: PayeeInput }, now = Date.now()): Promise<void> {
   const o = await getRefundable(db, p.code);
   if (!UUID.test(p.requestId)) throw new ApiError(422, 'bad_request_id', 'Biểu mẫu không hợp lệ, vui lòng tải lại trang');
   if (o.on_credit) throw new ApiError(409, 'on_credit', 'Đơn công nợ không hoàn tiền theo đơn, vui lòng điều chỉnh ở mục Công nợ');
@@ -53,16 +68,16 @@ export async function createRefundRequest(db: D1Database, staffId: string, p: { 
   if (!amount) throw new ApiError(422, 'bad_amount', 'Nhập số tiền cần hoàn, ví dụ 250.000');
   const why = p.reason.trim();
   if (why.length < 3) throw new ApiError(422, 'reason_required', 'Nhập lý do hoàn tiền');
-  const account = p.account?.trim().slice(0, 150);
-  const reason = why.slice(0, 300) + (account ? ` · Hoàn về: ${account}` : '');
+  const reason = why.slice(0, 300);
+  const payee = p.payee ? parsePayee(p.payee) : null;
   const [ins] = await db.batch([
-    db.prepare(`INSERT OR IGNORE INTO refund_requests (id, order_id, payment_id, amount, reason, created_at)
-      SELECT ?1, o.id, (SELECT id FROM payments WHERE order_id = o.id AND status = 'succeeded' ORDER BY paid_at DESC LIMIT 1), ?2, ?3, ?4
-      FROM orders o WHERE o.id = ?5 AND ${REFUNDABLE} >= ?2`).bind(p.requestId, amount, reason, now, o.id),
+    db.prepare(`INSERT OR IGNORE INTO refund_requests (id, order_id, payment_id, amount, reason, created_at, payee_bank, payee_account_no, payee_account_name)
+      SELECT ?1, o.id, (SELECT id FROM payments WHERE order_id = o.id AND status = 'succeeded' ORDER BY paid_at DESC LIMIT 1), ?2, ?3, ?4, ?6, ?7, ?8
+      FROM orders o WHERE o.id = ?5 AND ${REFUNDABLE} >= ?2`).bind(p.requestId, amount, reason, now, o.id, payee?.bank ?? null, payee?.accountNo ?? null, payee?.accountName || null),
     // Chỉ ghi nhật ký khi yêu cầu vừa được tạo ở câu trên.
     db.prepare(`INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at)
       SELECT ?1, ?2, 'refund.request', 'refund_request', ?3, ?4, ?5 WHERE changes() = 1`)
-      .bind(crypto.randomUUID(), staffId, p.requestId, JSON.stringify({ code: o.code, amount, reason }), now),
+      .bind(crypto.randomUUID(), staffId, p.requestId, JSON.stringify({ code: o.code, amount, reason, ...(payee && { bank: payee.bank, account_no: payee.accountNo, account_name: payee.accountName || undefined }) }), now),
   ]);
   if (ins!.meta.changes === 1) return;
   const left = await refundableAmount(db, o.id);
