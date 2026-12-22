@@ -1002,7 +1002,7 @@ export function CustomersPage({ staff, rows, groups, total, page, pages, q, type
             const person = dealer ? a.contact_name || (title !== a.name ? a.name : null) : null;
             const phone = dealer ? a.contact_phone : null;
             return (
-              <tr class={dealer ? 'dealer' : ''}>
+              <tr>
                 <td class="c-who"><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</td>
                 <td class="c-type"><span class={`st ${dealer ? 'st-confirmed' : ''}`}>{dealer ? 'Đại lý' : 'Khách lẻ'}</span></td>
                 <td class="c-info c-company">{a.company_name !== title && a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
