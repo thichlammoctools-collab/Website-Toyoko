@@ -9,11 +9,11 @@ export type FormValues = Record<string, unknown>;
 const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" value={staff.csrf} />;
 
 /** Khung chung: tệp CSS và JS riêng của phần khuyến mãi. */
-const Page = ({ title, staff, children }: { title: string; staff: Staff; children: Child }) => (
+const Page = ({ title, staff, narrow, children }: { title: string; staff: Staff; narrow?: boolean; children: Child }) => (
   <AdminLayout title={title} staff={staff} nav="coupons">
     <link rel="stylesheet" href="/assets/admin-promo.css?v=3" />
     <script src="/assets/admin-promo.js?v=2" defer></script>
-    <div class="pm">{children}</div>
+    <div class={narrow ? 'pm ad-mid ad-mid-form' : 'pm'}>{children}</div>
   </AdminLayout>
 );
 
@@ -147,7 +147,7 @@ const Save = ({ label, back }: { label: string; back: string }) => <div class="p
 export function CouponFormPage({ staff, v, edit, flash }: { staff: Staff; v: FormValues; edit?: CouponRow; flash?: Flash }) {
   const back = '/quan-tri/ma-giam-gia';
   return (
-    <Page title={edit ? `Sửa mã ${edit.code}` : 'Tạo mã giảm giá'} staff={staff}>
+    <Page title={edit ? `Sửa mã ${edit.code}` : 'Tạo mã giảm giá'} staff={staff} narrow>
       <PageHead title={edit ? `Sửa mã ${edit.code}` : 'Tạo mã giảm giá'} back={{ path: back, title: 'Mã giảm giá' }} />
       <FlashMsg f={flash} />
       <form method="post" action={edit ? `${back}/${edit.id}` : back} class="pm-form" data-pm-form>
@@ -201,7 +201,7 @@ export function PromotionFormPage({ staff, v, id, categories, products, flash }:
   const back = '/quan-tri/khuyen-mai';
   const title = id ? 'Sửa chương trình' : 'Tạo chương trình khuyến mãi';
   return (
-    <Page title={title} staff={staff}>
+    <Page title={title} staff={staff} narrow>
       <PageHead title={title} back={{ path: back, title: 'Chương trình' }} />
       <FlashMsg f={flash} />
       <form method="post" action={id ? `${back}/${id}` : back} class="pm-form" data-pm-form>
