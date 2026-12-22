@@ -6,11 +6,11 @@ import { payFilterSql, type PayFilter } from './pay-state';
 import { recordOrderPayment } from './order-payments';
 import { transitionOrder } from './orders';
 
-export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; on_credit: number; created_at: number; paid: number; company_name: string | null; packed_at: number | null }
+export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; on_credit: number; created_at: number; paid: number; company_name: string | null; packed_at: number | null; refunded?: number; refund_pending?: number }
 export interface OrderPayment { id: string; provider: string; method: string | null; amount: number; status: string; paid_at: number | null; provider_ref: string | null; reference: string | null; note: string | null; has_receipt: number; voided_at: number | null; staff_id: string | null; staff_name: string | null }
 const PAGE = 25;
 
-export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; page: number; oldest?: boolean }) {
+export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; page: number; oldest?: boolean; refunds?: boolean }) {
   const where: string[] = []; const args: unknown[] = [];
   // Nhận nhiều trạng thái cách nhau bằng dấu phẩy (ô "Cần đóng gói" ở Tổng quan gồm confirmed và packing).
   const statuses = (f.status ?? '').split(',').filter(Boolean).slice(0, 20);
@@ -20,7 +20,7 @@ export async function listOrders(db: D1Database, f: { status?: string; q?: strin
   if (f.q) { const like = `%${f.q.replace(/[%_]/g, '')}%`; where.push('(code LIKE ? OR customer_phone LIKE ? OR customer_name LIKE ? OR customer_email IN (SELECT email FROM customer_accounts WHERE company_name LIKE ?) OR invoice_no LIKE ?)'); args.push(like, like, like, like, like); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const [rows, total, counts, refunds, waiting] = await Promise.all([
-    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at, packed_at, ${PAID_SUM} AS paid,
+    db.prepare(`SELECT id, code, status, payment_method, payment_status, total, customer_name, customer_phone, customer_type, on_credit, created_at, packed_at, ${PAID_SUM} AS paid,${f.refunds ? ` COALESCE((SELECT SUM(amount) FROM refunds WHERE order_id = o.id), 0) AS refunded, COALESCE((SELECT SUM(amount) FROM refund_requests WHERE order_id = o.id AND status = 'pending'), 0) AS refund_pending,` : ''}
       CASE WHEN customer_type = 'dealer' THEN (SELECT company_name FROM customer_accounts a WHERE a.email = o.customer_email) END AS company_name FROM orders o ${w} ORDER BY created_at ${f.oldest ? 'ASC' : 'DESC'} LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AdminOrderRow>(),
     db.prepare(`SELECT COUNT(*) AS n FROM orders o ${w}`).bind(...args).first<{ n: number }>(),
     db.prepare(`SELECT status, COUNT(*) AS n, SUM(total) AS v FROM orders ${f.type ? 'WHERE customer_type = ?' : ''} GROUP BY status`).bind(...(f.type ? [f.type] : [])).all<{ status: string; n: number; v: number }>(),
@@ -38,7 +38,10 @@ export async function getOrderDetail(db: D1Database, code: string) {
     db.prepare('SELECT e.to_status, e.actor_type, e.reason, e.created_at, s.name AS staff_name FROM order_events e LEFT JOIN staff s ON s.id = e.actor_id WHERE e.order_id = ? ORDER BY e.created_at, e.rowid').bind(o.id).all<{ to_status: OrderStatus; actor_type: string; reason: string | null; created_at: number; staff_name: string | null }>(),
     db.prepare('SELECT n.body, n.created_at, s.name AS staff_name FROM order_notes n LEFT JOIN staff s ON s.id = n.staff_id WHERE n.order_id = ? ORDER BY n.created_at').bind(o.id).all<{ body: string; created_at: number; staff_name: string | null }>(),
     db.prepare('SELECT p.id, p.provider, p.method, p.amount, p.status, p.paid_at, p.provider_ref, p.reference, p.note, p.receipt_key IS NOT NULL AS has_receipt, p.voided_at, p.staff_id, s.name AS staff_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id WHERE p.order_id = ? ORDER BY p.created_at, p.rowid').bind(o.id).all<OrderPayment>(),
-    db.prepare("SELECT id, amount, reason, status, created_at, payee_bank, payee_account_no, payee_account_name FROM refund_requests WHERE order_id = ? AND status != 'rejected' ORDER BY created_at").bind(o.id).all<{ id: string; amount: number; reason: string; status: string; created_at: number; payee_bank: string | null; payee_account_no: string | null; payee_account_name: string | null }>(),
+    db.prepare(`SELECT r.id, r.amount, r.reason, r.status, r.created_at, r.payee_bank, r.payee_account_no, r.payee_account_name, f.created_at AS refunded_at, f.method, f.note, s.name AS refunded_by, c.name AS created_by_name
+      FROM refund_requests r LEFT JOIN refunds f ON f.id = r.refund_id LEFT JOIN staff s ON s.id = f.approved_by
+      LEFT JOIN audit_logs a ON a.entity_type = 'refund_request' AND a.entity_id = r.id AND a.action = 'refund.request' LEFT JOIN staff c ON c.id = a.staff_id
+      WHERE r.order_id = ? AND r.status != 'rejected' ORDER BY r.created_at`).bind(o.id).all<{ refunded_at: number | null; method: string | null; note: string | null; refunded_by: string | null; created_by_name: string | null; id: string; amount: number; reason: string; status: string; created_at: number; payee_bank: string | null; payee_account_no: string | null; payee_account_name: string | null }>(),
   ]);
   return { order: o, items: items.results, events: events.results, notes: notes.results, payments: payments.results, refundRequests: refundReqs.results, address: JSON.parse(o.shipping_address) as Record<string, string> };
 }

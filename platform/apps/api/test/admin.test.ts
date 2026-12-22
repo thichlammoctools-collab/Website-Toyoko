@@ -165,6 +165,17 @@ describe('quản trị: hoàn tiền và phân quyền', () => {
     expect((await send(g)).status).toBe(303);
     expect((await post(`/quan-tri/hoan-tien/${g.requestId}/hoan-xong`, cookie, { _csrf: csrf, method: 'cash' })).status).toBe(303);
     expect(await env.DB.prepare('SELECT payment_status FROM orders WHERE code = ?').bind(o.code).first()).toEqual({ payment_status: 'partially_refunded' });
+    // Đơn gốc và danh sách đơn phải thể hiện khoản đã hoàn
+    const detailHtml = await (await call(`/quan-tri/don-hang/${o.code}`, { headers: { cookie } })).text();
+    expect(detailHtml).toContain('Đã hoàn 200.000đ cho khách');
+    expect(detailHtml).toContain('id="hoan-tien"');
+    const listOf = async (ck: string) => (await call('/quan-tri/don-le?q=' + o.code, { headers: { cookie: ck } })).text();
+    expect(await listOf(cookie)).toContain('Đã hoàn 200.000đ');
+    await env.DB.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES ('s-kho-xem','kho-xem@toyoko.vn','Kho xem','" + (await hashPassword('mat-khau-kho-789')) + "','role_warehouse',?,?)").bind(now, now).run();
+    const whCookie = await session('kho-xem@toyoko.vn', 'mat-khau-kho-789', '2.2.2.44');
+    expect(await listOf(whCookie)).toContain(o.code);
+    expect(await listOf(whCookie)).not.toContain('Đã hoàn 200.000đ');
+    expect(await (await call(`/quan-tri/don-hang/${o.code}`, { headers: { cookie: whCookie } })).text()).not.toContain('Đã hoàn 200.000đ');
     expect((await requests()).map((r) => r.status)).toEqual(['rejected', 'done']);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_type = 'refund_request' AND entity_id IN (?, ?)").bind(f.requestId, g.requestId).first()).toEqual({ n: 3 });
   });

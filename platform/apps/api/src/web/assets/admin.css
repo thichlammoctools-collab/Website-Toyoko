@@ -333,3 +333,7 @@ td .st[class*=pay-]{margin-top:4px}
 .seg{display:flex;gap:8px;margin:12px 0}.seg label{display:flex;align-items:center;gap:7px;margin:0;padding:8px 13px;border:1px solid transparent;border-radius:8px;background:#e9edf3;cursor:pointer}.seg label:has(:checked){border-color:#f0cdd0;background:#fff1f2;color:#a9141d}.seg input{width:auto;margin:0;accent-color:#c9131c}
 .courier-now{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;background:#f4f6f9}.courier-now>div{min-width:0}
 .courier-form .dlg-acts{display:flex;justify-content:flex-end;gap:8px}.ad-dialog .seg input{min-height:0}
+/* Hoàn tiền trong đơn gốc và danh sách đơn */
+.rf-wait{background:#fff2d3;color:#7f4a00}.rf-done,.pay-refunded,.pay-partially_refunded{background:#f0ecfc;color:#4c1d95}.c-st .rf{display:block;width:fit-content;margin-top:5px}.refund-item+.refund-item{margin-top:14px;padding-top:14px;border-top:1px solid #dfe4ec}.refund-item>p{margin:0 0 10px;font-size:16px}:is(.tip,.note-ok) a{color:inherit}
+.pay-kpis:has(>:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+@media(max-width:640px){.c-st .rf{margin-left:auto}}
