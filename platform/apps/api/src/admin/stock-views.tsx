@@ -1,7 +1,7 @@
 import type { Staff } from './auth';
 import { can } from './auth';
 import { LOW_STOCK, type listStock, type StockFilter, type StockMove, type StockRow } from '../data/admin-catalog';
-import { PageHead, FindBox, AdminLayout, FlashMsg, fmtTime, STATUS_VI, type Flash } from './views';
+import { EmptyList, PageHead, FindBox, AdminLayout, FlashMsg, fmtTime, STATUS_VI, type Flash } from './views';
 
 interface View { q?: string; page: number; loc?: StockFilter }
 const BASE = '/quan-tri/ton-kho';
@@ -51,7 +51,7 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
       </section>
       {view.loc === 'chua-theo-doi' && counts['chua-theo-doi'] > 0 && <p class="sk-note">Các mã này chưa nhập tồn, nên hệ thống không chặn bán và không trừ kho. Nhập số lượng đang có để bắt đầu theo dõi.</p>}
       {rows.length === 0 ? (
-        <div class="sk-empty"><p>{view.q ? `Không tìm thấy mã nào khớp "${view.q}".` : view.loc === 'can-nhap' ? 'Không có mã nào cần nhập thêm.' : 'Không có mã nào ở mục này.'}</p>{(view.q || view.loc) && <a class="btn" href={BASE}>Xem tất cả</a>}</div>
+        <EmptyList title={view.q ? `Không tìm thấy mã nào khớp “${view.q}”` : view.loc === 'can-nhap' ? 'Không có mã nào cần nhập thêm' : 'Không có mã nào ở mục này'}>{(view.q || view.loc) && <a class="btn" href={BASE}>Xem tất cả</a>}</EmptyList>
       ) : (
         <ul class="sk-list">
           {rows.map((r) => (

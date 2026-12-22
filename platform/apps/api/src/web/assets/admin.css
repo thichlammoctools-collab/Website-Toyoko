@@ -301,3 +301,5 @@ td .st[class*=pay-]{margin-top:4px}
 .ad-card.fault .btn{margin:4px}
 .fault-code{color:#566276;font-size:.875rem}
 
+.es-icon{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:#f4f6f9;color:#566276;margin-bottom:10px}
+.empty-state ol{display:inline-block;text-align:left;color:#566276}

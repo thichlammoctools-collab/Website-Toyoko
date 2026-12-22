@@ -46,7 +46,7 @@
         if (d.hasMore) $('[data-more]', box).addEventListener('click', function () { this.disabled = true; next().catch(showErr); });
       });
     };
-    box.innerHTML = '<p class="muted">Đang tải...</p>';
+    box.innerHTML = Q.skeleton('Đang tải…');
     next().catch(function (e) { box.innerHTML = ''; showErr(e); });
   }
 

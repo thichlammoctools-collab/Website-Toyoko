@@ -3,7 +3,7 @@ import { formatVnd } from '@toyoko/shared';
 import type { AdminCategory, CouponRow } from '../data/admin-catalog';
 import { listOf, type getPromotion, type promotionProducts, type PromotionListRow } from '../data/promotions';
 import type { Staff } from './auth';
-import { PageHead, AdminLayout, fmtDay, FlashMsg, type Flash } from './views';
+import { EmptyList, PageHead, AdminLayout, fmtDay, FlashMsg, type Flash } from './views';
 
 export type FormValues = Record<string, unknown>;
 const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" value={staff.csrf} />;
@@ -73,7 +73,7 @@ export function CouponsPage({ staff, rows, now, flash }: { staff: Staff; rows: C
     <Page title="Mã giảm giá" staff={staff}>
       <Head tab="coupon" action="/quan-tri/ma-giam-gia/moi" label="Tạo mã" />
       <FlashMsg f={flash} />
-      {rows.length === 0 && <p class="ad-card">Chưa có mã nào. Khách nhập mã ở trang thanh toán để được giảm giá.</p>}
+      {rows.length === 0 && <EmptyList title="Chưa có mã giảm giá nào" text="Tạo mã để khách nhập ở trang thanh toán."><a class="btn" href="/quan-tri/ma-giam-gia/moi">Tạo mã đầu tiên</a></EmptyList>}
       <ul class="pm-list">
         {withState(rows, now).map(({ r: c, s }) => (
           <Item staff={staff} base="/quan-tri/ma-giam-gia" id={c.id} state={s} title={c.code} copy value={couponValue(c)} active={!!c.is_active} canDelete={c.used_count === 0} name={`mã ${c.code}`} lines={[
@@ -94,7 +94,7 @@ export function PromotionsPage({ staff, rows, now, flash }: { staff: Staff; rows
     <Page title="Chương trình khuyến mãi" staff={staff}>
       <Head tab="promo" action="/quan-tri/khuyen-mai/moi" label="Tạo chương trình" />
       <FlashMsg f={flash} />
-      {rows.length === 0 && <p class="ad-card">Chưa có chương trình nào. Chương trình tự giảm giá trên website trong thời gian bạn đặt, khách không cần nhập mã.</p>}
+      {rows.length === 0 && <EmptyList title="Chưa có chương trình nào" text="Chương trình tự giảm giá trên website trong thời gian bạn đặt, khách không cần nhập mã."><a class="btn" href="/quan-tri/khuyen-mai/moi">Tạo chương trình đầu tiên</a></EmptyList>}
       <ul class="pm-list">
         {withState(rows, now).map(({ r: p, s }) => (
           <Item staff={staff} base="/quan-tri/khuyen-mai" id={p.id} state={s} title={p.name} value={p.kind === 'percent' ? `Giảm ${p.value}%` : `Giảm ${formatVnd(p.value)} mỗi sản phẩm`} active={!!p.is_active} canDelete={p.sold === 0} name={`chương trình ${p.name}`} lines={[

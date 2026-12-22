@@ -44,7 +44,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=26" />
+        <link rel="stylesheet" href="/assets/admin.css?v=27" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -169,6 +169,11 @@ export const PageHead = ({ title, count, sub, back, children }: { title: string;
 /** Ô tìm kiếm có kính lúp và nút Tìm, đặt trong khung .ad-search. */
 export const FindBox = ({ q, placeholder }: { q?: string; placeholder: string }) => <><label class="find"><Ic name="search" /><input name="q" type="search" value={q ?? ''} placeholder={placeholder} aria-label={placeholder} /></label><button class="btn primary">Tìm</button></>;
 
+/** Danh sách trống ở cấp trang: biểu tượng, tiêu đề, một câu giải thích và việc làm tiếp. */
+export const EmptyList = ({ title, text, children }: { title: string; text?: string; children?: Child }) => (
+  <section class="ad-card empty-state"><span class="es-icon" aria-hidden="true"><Ic name="doc" size={22} /></span><h2>{title}</h2>{text && <p>{text}</p>}<div class="acts">{children}</div></section>
+);
+
 export const MessagePage = ({ staff, title, message, fault }: { staff?: Staff; title: string; message: string; fault?: { code: string; retry: string } }) => (
   <AdminLayout title={title} staff={staff}>
     <section class={fault ? 'ad-card narrow fault' : 'ad-card narrow'}>
@@ -218,7 +223,7 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
       {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
       {flash?.err && <p class="err" role="alert">{flash.err}</p>}
       <PageHead title="Hoàn tiền" count={`${pending.length} chờ xử lý`} sub={'Chuyển tiền lại cho khách bằng ngân hàng của công ty, sau đó bấm "Đã hoàn" để ghi nhận. Mỗi yêu cầu chỉ ghi nhận một lần.'}>{canRequestRefund(staff) && <a class="btn primary" href="/quan-tri/hoan-tien/tao">+ Tạo yêu cầu hoàn tiền</a>}</PageHead>
-      {pending.length === 0 && <p class="ad-card empty">Không có yêu cầu nào đang chờ.</p>}
+      {pending.length === 0 && <EmptyList title="Không có yêu cầu hoàn tiền nào đang chờ" text="Đơn huỷ đã nhận tiền sẽ có yêu cầu ở đây." />}
       {pending.map((r) => (
         <section class="ad-card">
           <div class="list-h"><h2><OrderCode staff={staff} code={r.code} /></h2><span>{fmtTime(r.created_at)}</span></div>
@@ -303,7 +308,7 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin }: { staff: Staf
               )}
             </div>
           ))}
-          {rows.length === 0 && <p class="muted cat-none">Chưa có danh mục nào.</p>}
+          {rows.length === 0 && <EmptyList title="Chưa có danh mục nào" text="Thêm danh mục để nhóm sản phẩm trên website." />}
         </div>
         {w && (
           <section class="ad-card st-side">
@@ -330,13 +335,15 @@ export function ProductsPage({ staff, rows, total, page, pages, q, flash }: { st
       <PageHead title="Sản phẩm" count={`${total} sản phẩm`} sub="Tìm theo tên hoặc mã SKU, bấm vào sản phẩm để xem và sửa.">{canEdit && <a href="/quan-tri/san-pham/moi" class="btn primary">+ Thêm sản phẩm</a>}</PageHead>
       <FlashMsg f={flash} />
       <Search action="/quan-tri/san-pham" q={q} placeholder="Tìm tên, mã SKU" />
+      {rows.length === 0 ? <EmptyList title={q ? `Không có sản phẩm nào khớp “${q}”` : 'Chưa có sản phẩm nào'} text={q ? 'Thử tên hoặc mã SKU khác.' : undefined}>{q && <a class="btn" href="/quan-tri/san-pham">Xoá tìm kiếm</a>}</EmptyList> : (
       <section class="ad-card list-card">
         <div class="list-h"><h2>Danh sách sản phẩm</h2><span>{rows.length} sản phẩm hiển thị</span></div>
         <div class="table-wrap cards product-cards"><table>
           <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th>SKU</th><th class="num">Giá</th><th>Trạng thái</th></tr></thead>
-          <tbody>{rows.length === 0 && <tr><td colspan={5} class="muted">Không tìm thấy sản phẩm phù hợp.</td></tr>}{rows.map((r) => <tr><td class="c-name"><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td data-l="Danh mục">{r.category_name ?? '—'}</td><td data-l="SKU">{r.skus}</td><td class="num" data-l="Giá"><strong>{r.price ? formatVnd(r.price) : 'Liên hệ'}</strong></td><td data-l="Trạng thái"><span class={`st ${r.status === 'active' ? 'st-completed' : r.status === 'draft' ? 'st-pending_confirm' : ''}`}>{STATUS_VI[r.status] ?? r.status}</span></td></tr>)}</tbody>
+          <tbody>{rows.map((r) => <tr><td class="c-name"><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td data-l="Danh mục">{r.category_name ?? '—'}</td><td data-l="SKU">{r.skus}</td><td class="num" data-l="Giá"><strong>{r.price ? formatVnd(r.price) : 'Liên hệ'}</strong></td><td data-l="Trạng thái"><span class={`st ${r.status === 'active' ? 'st-completed' : r.status === 'draft' ? 'st-pending_confirm' : ''}`}>{STATUS_VI[r.status] ?? r.status}</span></td></tr>)}</tbody>
         </table></div>
       </section>
+      )}
       <Pager base="/quan-tri/san-pham" q={q} page={page} pages={pages} />
     </AdminLayout>
   );
@@ -559,13 +566,15 @@ export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff
     <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
       <PageHead title="Nhật ký thao tác" count={`${total} dòng`} sub="Ai đã làm gì trong trang quản trị, mới nhất ở trên." />
       <Search action="/quan-tri/nhat-ky" q={q} placeholder="Tìm theo thao tác, người làm, mã..." />
+      {rows.length === 0 ? <EmptyList title={q ? `Không có thao tác nào khớp “${q}”` : 'Chưa có thao tác nào'} text="Việc nhân viên làm trong trang quản trị được ghi lại ở đây.">{q && <a class="btn" href="/quan-tri/nhat-ky">Xoá tìm kiếm</a>}</EmptyList> : (
       <div class="table-wrap log"><table>
         <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead>
-        <tbody>{rows.length === 0 && <tr><td colspan={5} class="muted">Chưa có thao tác nào.</td></tr>}{rows.map((r) => (
+        <tbody>{rows.map((r) => (
           <tr><td>{fmtTime(r.created_at)}</td><td>{r.staff_name ?? '—'}</td><td>{r.action}</td><td>{r.entity_type} {r.entity_id ? String(r.entity_id).slice(0, 12) : ''}</td>
             <td><details><summary>Xem</summary><pre>{(r.before_json ? 'Trước: ' + r.before_json + '\n' : '') + (r.after_json ? 'Sau: ' + r.after_json : '')}</pre></details></td></tr>
         ))}</tbody>
       </table></div>
+      )}
       <Pager base="/quan-tri/nhat-ky" page={page} pages={pages} q={q} />
     </AdminLayout>
   );
@@ -622,12 +631,14 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, deal
         </dialog>
       )}
       <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
+      {rows.length === 0 ? <EmptyList title={q ? `Không có phiếu nào khớp “${q}”` : 'Chưa có phiếu bảo hành nào'} text={q ? 'Thử số điện thoại, mã bảo hành hoặc serial khác.' : 'Phiếu được tạo khi sản phẩm được kích hoạt bảo hành.'}>{q && <a class="btn" href="/quan-tri/bao-hanh">Xoá tìm kiếm</a>}</EmptyList> : (
       <div class="table-wrap cards"><table>
         <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Nơi bán</th><th>Ảnh khi mua</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
-        <tbody>{rows.length === 0 && <tr><td colspan={8} class="muted">{q ? 'Không tìm thấy phiếu bảo hành phù hợp.' : 'Chưa có phiếu bảo hành nào.'}</td></tr>}{rows.map((w) => (
+        <tbody>{rows.map((w) => (
           <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td data-l="Serial">{w.serial}</td><td data-l="Điện thoại">{w.phone}</td><td data-l="Nơi bán">{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</td><td data-l="Ảnh khi mua"><WarrantyPhotos id={w.id} images={w.images} /></td><td data-l="Kích hoạt">{fmtTime(w.activated_at)}</td><td data-l="Hết hạn">{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
         ))}</tbody>
       </table></div>
+      )}
       <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
     </AdminLayout>
   );
@@ -651,12 +662,14 @@ export function NotifyPage({ staff, emails, rows, channels, flash, envRecipient 
       </section>
       <div>
       <h2 class="sec">30 thông báo gần nhất</h2>
+      {rows.length === 0 ? <EmptyList title="Chưa có thông báo nào được gửi" text="Email báo đơn mới và thay đổi đơn sẽ được liệt kê ở đây." /> : (
       <div class="table-wrap"><table>
         <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td><span class={`st ${r.status === 'sent' ? 'st-completed' : r.status === 'failed' ? 'st-cancelled' : ''}`}>{ST[r.status]}</span>{r.last_error ? ` (${r.last_error})` : ''}</td></tr>
-        ))}{rows.length === 0 && <tr><td colspan={5} class="muted">Chưa có thông báo nào được gửi.</td></tr>}</tbody>
+        ))}</tbody>
       </table></div>
+      )}
       </div>
       </div>
     </AdminLayout>
@@ -691,7 +704,7 @@ export function WarrantyRequestsPage({ staff, rows, dealers, skus, flash }: { st
       <PageHead title="Khách kích hoạt chờ duyệt" count={`${rows.length} yêu cầu`} sub="Xem ảnh khách gửi, chọn nơi bán rồi duyệt hoặc từ chối." />
       <WarrantyTabs on="pending" waiting={rows.length} />
       <FlashMsg f={flash} />
-      {rows.length === 0 && <p class="ad-card empty">Không có yêu cầu nào chờ duyệt.</p>}
+      {rows.length === 0 && <EmptyList title="Không có yêu cầu nào chờ duyệt" text="Khách quét mã trên sản phẩm và gửi thông tin thì sẽ hiện ở đây." />}
       <datalist id="warranty-skus">{skus.map((s) => <option value={s.sku}>{s.name}</option>)}</datalist>
       {rows.map((r) => (
         <section class="ad-card">
@@ -733,7 +746,7 @@ export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRo
       <PageHead title="Yêu cầu bảo hành" count={`${rows.length} yêu cầu`} sub="Khách báo lỗi trên website. Cập nhật tình trạng để khách theo dõi." />
       <WarrantyTabs on="claims" />
       <FlashMsg f={flash} />
-      {rows.length === 0 ? <p class="ad-card empty">Chưa có yêu cầu nào.</p> : null}
+      {rows.length === 0 && <EmptyList title="Chưa có yêu cầu bảo hành nào" text="Khách báo lỗi trên website thì sẽ hiện ở đây." />}
       {rows.map((c) => (
         <section class="ad-card">
           <div class="list-h"><h2>{c.product_name}</h2><span class={`st ${CLAIM_ST[c.status] ?? ''}`}>{CLAIM_LABEL[c.status]}</span></div>
@@ -820,10 +833,10 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
           {Object.keys(active).length > 0 && <a href={q ? `/quan-tri/khach-hang?q=${encodeURIComponent(q)}` : '/quan-tri/khach-hang'}>Xoá bộ lọc</a>}
         </div>
       </form>
+      {rows.length === 0 ? <EmptyList title={q || Object.keys(active).length > 0 ? 'Không tìm thấy khách hàng phù hợp' : 'Chưa có khách hàng'} text={q || Object.keys(active).length > 0 ? 'Thử tên, email, số điện thoại hoặc bộ lọc khác.' : 'Khách tạo tài khoản hoặc được thêm mới sẽ hiện ở đây.'}>{(q || Object.keys(active).length > 0) && <a class="btn" href="/quan-tri/khach-hang">Xoá tìm và lọc</a>}</EmptyList> : (
       <div class="table-wrap cards customer-cards"><table>
         <thead><tr><th>Khách</th><th>Công ty / MST</th><th>Địa chỉ</th><th class="num">Số đơn</th><th>Tham gia</th>{canEdit && <th></th>}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colspan={canEdit ? 6 : 5} class="muted">{q || Object.keys(active).length > 0 ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng.'}</td></tr>}
           {rows.map((a) => {
             const editing = a.id === editId;
             const saved: Record<string, string> = { company_name: a.company_name ?? '', tax_code: a.tax_code ?? '', address: a.address ?? '' };
@@ -854,6 +867,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
           })}
         </tbody>
       </table></div>
+      )}
       <Pager base="/quan-tri/khach-hang" q={q} extra={active} page={page} pages={pages} />
     </AdminLayout>
   );
@@ -923,7 +937,9 @@ export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Sta
               <a href={href(true)} class={overdueOnly ? 'on' : ''}>Quá hạn <b>{late}</b></a>
             </div>
           </section>
-          {shown.length === 0 && <p class="ad-card empty">Không có khách phù hợp.</p>}
+          {shown.length === 0 && (
+            <EmptyList title="Không có khách phù hợp" text={q ? 'Thử tên, công ty hoặc email khác.' : 'Chưa có khách nào quá hạn.'}>{(q || overdueOnly) && <a class="btn" href="/quan-tri/cong-no">Xem tất cả</a>}</EmptyList>
+          )}
           <div class="debt-list">
             {shown.map((r) => (
               <a class={r.overdue ? 'debt late' : 'debt'} href={`/quan-tri/cong-no/${r.id}`}>
@@ -939,7 +955,8 @@ export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Sta
           </div>
         </>
       ) : (
-        <section class="ad-card">
+        <section class="ad-card empty-state">
+          <span class="es-icon" aria-hidden="true"><Ic name="doc" size={22} /></span>
           <h2>Chưa có khách nào đang nợ</h2>
           <p>Công nợ tự xuất hiện ở đây khi:</p>
           <ol>
@@ -1104,7 +1121,9 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, flash, form
           </div>
         </form>
       )}
-      {shown.length === 0 && <p class="ad-card empty">{rows.length ? 'Không tìm thấy đại lý phù hợp.' : canEdit ? 'Chưa có đại lý. Bấm "+ Thêm đại lý" để tạo.' : 'Chưa có đại lý.'}</p>}
+      {shown.length === 0 && (rows.length
+        ? <EmptyList title="Không tìm thấy đại lý phù hợp" text="Thử tên, số điện thoại hoặc bộ lọc khác."><a class="btn" href="/quan-tri/dai-ly">Xoá tìm và lọc</a></EmptyList>
+        : <EmptyList title="Chưa có đại lý" text={canEdit ? 'Bấm "+ Thêm đại lý" để tạo đại lý đầu tiên.' : undefined} />)}
       <div class="dealer-list">
         {shown.map((r) => {
           const title = r.company_name || r.name || r.email;

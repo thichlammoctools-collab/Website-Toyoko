@@ -1,4 +1,5 @@
 import type { ProductListQuery } from '@toyoko/shared';
+import { productListQuerySchema } from '@toyoko/shared';
 import { promotionsByIds, saleSql } from './promotions';
 
 export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; description?: string | null; meta_title?: string | null; meta_description?: string | null; image_key: string | null; product_count?: number }
@@ -46,9 +47,10 @@ const compareAt = (compare: number | null, before: number, now: number) => (now 
 /** Giá trên website là giá khách lẻ, đã trừ chương trình khuyến mãi đang chạy. */
 const retailSale = (v: string, productId: string, categoryId: string, now: number) => saleSql({ price: `${v}.price_retail`, productId, categoryId, now, type: 'retail' });
 
-export async function listProducts(db: D1Database, q: ProductListQuery, opts: { onSale?: boolean } = {}, now = Date.now()): Promise<{ data: ProductCard[]; total: number }> {
+export async function listProducts(db: D1Database, q: ProductListQuery, opts: { onSale?: boolean; ids?: string[] } = {}, now = Date.now()): Promise<{ data: ProductCard[]; total: number }> {
   const where: string[] = ["p.status = 'active'"];
   const params: unknown[] = [];
+  if (opts.ids) { where.push(`p.id IN (${opts.ids.map(() => '?').join(',')})`); params.push(...opts.ids); }
   if (q.category) { where.push('cat.slug = ?'); params.push(q.category); }
   if (q.brand) { where.push('p.brand = ?'); params.push(q.brand); }
   if (q.q) {
@@ -145,4 +147,18 @@ export interface SiteConfig {
   about?: { title?: string; description1?: string; description2?: string; image?: string; imageAlt?: string };
   why?: { title?: string; cards?: { icon: string; title: string; description: string }[] };
   footer?: { desc?: string; phone?: string; email?: string; address?: string; hours?: string; copyright?: string };
+}
+
+/** Sản phẩm bán nhiều nhất (không tính đơn huỷ, hoàn). Thiếu thì bù bằng hàng mới. */
+export async function popularProducts(db: D1Database, limit: number): Promise<{ popular: ProductCard[]; sold: boolean }> {
+  const { results } = await db.prepare(`SELECT v.product_id AS id FROM order_items i
+      JOIN orders o ON o.id = i.order_id JOIN product_variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
+    WHERE p.status = 'active' AND o.status NOT IN ('cancelled','returning','returned')
+    GROUP BY v.product_id ORDER BY SUM(i.quantity) DESC LIMIT ?`).bind(limit).all<{ id: string }>();
+  const q = productListQuerySchema.parse({ limit });
+  const ids = results.map((r) => r.id);
+  const best = ids.length ? (await listProducts(db, q, { ids })).data.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : [];
+  if (best.length >= limit) return { popular: best, sold: true };
+  const rest = (await listProducts(db, q)).data.filter((p) => !best.some((x) => x.id === p.id));
+  return { popular: [...best, ...rest].slice(0, limit), sold: best.length > 0 };
 }
