@@ -1,3 +1,4 @@
+import type { ShopSettings } from '../data/shop-config';
 import type { SkuOption } from '../data/admin-extra';
 import { raw } from 'hono/html';
 import type { Category, ProductCard, ProductDetail, SiteConfig } from '../data/catalog';
@@ -354,7 +355,8 @@ export function CartPage() {
   );
 }
 
-export function CheckoutPage({ provinces }: { provinces: { code: string; name: string }[] }) {
+export function CheckoutPage({ provinces, settings }: { provinces: { code: string; name: string }[]; settings: ShopSettings }) {
+  const { shipping, payment } = settings;
   return (
     <div class="wrap sec page checkout-page">
       <PageTop title="Thanh toán" parent={{ name: 'Giỏ hàng', href: '/gio-hang' }} />
@@ -367,19 +369,25 @@ export function CheckoutPage({ provinces }: { provinces: { code: string; name: s
             <label class="half">Họ tên người nhận<input name="recipientName" autocomplete="name" required /></label>
             <label class="half">Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
             <label>Email (không bắt buộc)<input name="email" type="email" autocomplete="email" /></label>
-            <label class="half">Tỉnh/Thành phố
+            {shipping.pickup && (
+              <div class="ship-ways" role="radiogroup" aria-label="Cách nhận hàng">
+                <label class="radio"><input type="radio" name="delivery" value="ship" checked /> Giao tận nơi</label>
+                <label class="radio"><input type="radio" name="delivery" value="pickup" /> <span>Nhận tại cửa hàng, miễn phí<small>{shipping.pickupAddress}{shipping.pickupHours && <><br />{shipping.pickupHours}</>}</small></span></label>
+              </div>
+            )}
+            <label class="half" data-ship>Tỉnh/Thành phố
               <select name="provinceCode" required>
                 <option value="">Chọn tỉnh/thành</option>
                 {provinces.map((x) => <option value={x.code}>{x.name}</option>)}
               </select>
             </label>
-            <label class="half">Phường/Xã<input name="ward" autocomplete="address-level3" required /></label>
-            <label>Số nhà, tên đường<input name="street" autocomplete="street-address" required /></label>
+            <label class="half" data-ship>Phường/Xã<input name="ward" autocomplete="address-level3" required /></label>
+            <label data-ship>Số nhà, tên đường<input name="street" autocomplete="street-address" required /></label>
             <label>Ghi chú<textarea name="note" rows={2} maxlength={500}></textarea></label>
             <label class="radio" data-save-address hidden><input type="checkbox" name="saveAddress" /> Lưu thông tin này cho lần mua sau</label>
           </fieldset>
           <fieldset class="pay-ways"><legend><i>02</i>Phương thức thanh toán</legend>
-            <label class="radio"><input type="radio" name="paymentMethod" value="cod" checked /> Thanh toán khi nhận hàng (COD)</label>
+            <label class="radio" data-pay-cod hidden={!payment.cod}><input type="radio" name="paymentMethod" value="cod" checked={payment.cod} /> Thanh toán khi nhận hàng (COD)</label>
             <label class="radio" data-pay-payos hidden><input type="radio" name="paymentMethod" value="payos" /> Thanh toán online (QR ngân hàng, thẻ, ví) qua PayOS</label>
             <label class="radio" data-pay-debt hidden><input type="radio" name="paymentMethod" value="debt" /> <span data-pay-debt-text>Ghi công nợ</span></label>
             <label class="radio" data-pay-bank hidden><input type="radio" name="paymentMethod" value="bank_transfer" /> Chuyển khoản ngân hàng (quét mã QR)</label>

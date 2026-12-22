@@ -4,6 +4,7 @@ import { cancelGhnOrder, createGhnOrder, mapGhnStatus, resolveAddress, type GhnC
 import { transitionOrder, type Actor } from './orders';
 import { PAID_SUM } from './payments';
 import type { Courier } from './courier';
+import { getShopSettings } from './shop-config';
 
 export type Carrier = 'store' | 'ghn';
 interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; on_credit: number; paid: number; total: number; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null }
@@ -34,12 +35,14 @@ export async function createShipment(db: D1Database, ghn: GhnConfig | null, code
   // Đơn tự giao mang đến cho khách thì phải biết ai đi giao; khách nhận tại cửa hàng thì không.
   const courier = input.carrier === 'store' ? input.courier ?? null : null;
   if (input.requireCourier && input.carrier === 'store' && !courier && (JSON.parse(o.shipping_address) as { ward?: string }).ward !== '') throw new ApiError(422, 'need_courier', 'Hãy chọn người giao hàng');
+  // Tắt "Tự giao" thì đơn giao tận nơi phải đi hãng; khách tới nhận thì vẫn bàn giao tại quầy
+  if (input.carrier === 'store' && (JSON.parse(o.shipping_address) as { ward?: string }).ward !== '' && !(await getShopSettings(db)).shipping.store) throw new ApiError(422, 'carrier_unavailable', 'Cách tự giao đang tắt trong Cấu hình vận chuyển');
   const cod = codDue(o);
   const weightG = Math.max(100, Math.min(input.weightG ?? 1000, 50000));
   let tracking = (input.trackingCode ?? '').trim() || null; let fee: number | null = null; let raw: unknown = null;
 
   if (input.carrier === 'ghn') {
-    if (!ghn) throw new ApiError(422, 'carrier_unavailable', 'GHN chưa được cấu hình');
+    if (!ghn) throw new ApiError(422, 'carrier_unavailable', 'GHN chưa được kết nối hoặc đang tắt');
     const addr = JSON.parse(o.shipping_address) as { street: string; ward: string; provinceName: string; recipientName: string; phone: string };
     let place = input.ghnDistrictId && input.ghnWardCode ? { districtId: input.ghnDistrictId, wardCode: input.ghnWardCode, districtName: '', wardName: '' } : await resolveAddress(ghn, addr.provinceName, addr.ward);
     if (!place) throw new ApiError(422, 'address_unresolved', 'Không tự xác định được quận/huyện và phường/xã trên GHN. Hãy nhập mã quận/huyện và mã phường/xã GHN, hoặc chọn hình thức khác.');

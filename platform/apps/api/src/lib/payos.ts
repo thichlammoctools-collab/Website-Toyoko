@@ -1,9 +1,11 @@
 import type { Env } from '../env';
 import { ApiError } from './errors';
+import type { CheckResult } from './ghn';
 
 export interface PayosConfig { clientId: string; apiKey: string; checksumKey: string; baseUrl?: string }
 
-export function payosConfig(env: Env): PayosConfig | null {
+/** Khoá đặt ở Worker secrets. Nơi khác gọi loadPayos (data/integrations.ts) để lấy cả khoá nhập ở trang quản trị. */
+export function payosEnvConfig(env: Env): PayosConfig | null {
   if (!env.PAYOS_CLIENT_ID || !env.PAYOS_API_KEY || !env.PAYOS_CHECKSUM_KEY) return null;
   return { clientId: env.PAYOS_CLIENT_ID, apiKey: env.PAYOS_API_KEY, checksumKey: env.PAYOS_CHECKSUM_KEY };
 }
@@ -47,4 +49,17 @@ export async function createPayosLink(cfg: PayosConfig, p: { orderCode: number; 
     throw new ApiError(502, 'payment_gateway_error', 'Không tạo được link thanh toán, vui lòng thử lại hoặc chọn cách thanh toán khác');
   }
   return { checkoutUrl: json.data.checkoutUrl, qrCode: json.data.qrCode ?? null, paymentLinkId: json.data.paymentLinkId ?? null };
+}
+
+/** Đăng ký địa chỉ webhook với PayOS. PayOS gửi thử một thông báo có chữ ký về địa chỉ đó, nên thành công nghĩa là cả ba khoá đều đúng. */
+export async function checkPayos(cfg: PayosConfig, webhookUrl: string): Promise<CheckResult> {
+  const res = await fetch(`${cfg.baseUrl ?? 'https://api-merchant.payos.vn'}/confirm-webhook`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-client-id': cfg.clientId, 'x-api-key': cfg.apiKey }, body: JSON.stringify({ webhookUrl }),
+  }).catch(() => null);
+  const json = (await res?.json().catch(() => null)) as { code?: string; data?: { accountName?: string; accountNumber?: string; name?: string } | null } | null;
+  if (!res || res.status >= 500) return { ok: false, unreachable: true, message: 'Chưa liên lạc được với PayOS, vui lòng thử lại sau ít phút' };
+  if (res.status === 401 || res.status === 403) return { ok: false, message: 'PayOS không nhận Client ID hoặc API Key này. Hãy chép lại từ kênh thanh toán trên PayOS' };
+  if (!res.ok || (json?.code != null && json.code !== '00')) return { ok: false, message: 'PayOS gửi thử thông báo nhưng không thành công. Thường là do Checksum Key chưa đúng' };
+  const d = json?.data;
+  return { ok: true, message: d?.accountNumber ? `Tiền về tài khoản ${d.accountNumber}${d.accountName ? `, ${d.accountName}` : ''}` : 'Đã đăng ký địa chỉ nhận thông báo với PayOS' };
 }

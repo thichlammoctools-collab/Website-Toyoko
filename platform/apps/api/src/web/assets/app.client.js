@@ -167,6 +167,7 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var cart = function () { try { var v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var TK = 'toyoko_token_v1';
   var token = function () { var t = localStorage.getItem(TK) || ''; return /^[0-9a-f]{64}$/.test(t) ? t : ''; };
   function api(path, opts) {
@@ -222,8 +223,9 @@
     };
     if (!items.length) { form.hidden = true; $('[data-checkout-empty]').hidden = false; }
     else {
+      var pickup = function () { var r = form.querySelector('[name=delivery]:checked'); return !!r && r.value === 'pickup'; };
       var refresh = function () {
-        var body = { items: items, provinceCode: form.provinceCode.value || undefined, couponCode: coupon || undefined };
+        var body = { items: items, pickup: pickup() || undefined, provinceCode: form.provinceCode.value || undefined, couponCode: coupon || undefined };
         return postJson('/cart/quote', body).then(function (q) {
           $('[data-checkout-lines]').innerHTML = q.lines.map(function (l) { return '<div class="co-line"><span>' + esc(l.name) + ' × ' + l.quantity + '</span><span>' + fmt(l.lineTotal != null ? l.lineTotal : l.unit_price * l.quantity) + '</span></div>'; }).join('');
           isDealer = !!q.stock; stockPending = false;
@@ -235,15 +237,19 @@
           }).join('');
           $('[data-q-subtotal]').textContent = fmt(q.subtotal);
           $('[data-q-discount]').textContent = q.discount ? '-' + fmt(q.discount) : '0đ';
-          $('[data-q-shipping]').textContent = form.provinceCode.value ? (q.shippingFee ? fmt(q.shippingFee) : 'Miễn phí') : 'Chọn tỉnh/thành';
-          $('[data-q-total]').textContent = fmt(form.provinceCode.value ? q.total : q.total - (q.shippingFee || 0));
+          $('[data-q-shipping]').textContent = pickup() || form.provinceCode.value ? (q.shippingFee ? fmt(q.shippingFee) : 'Miễn phí') : 'Chọn tỉnh/thành';
+          $('[data-q-total]').textContent = fmt(pickup() || form.provinceCode.value ? q.total : q.total - (q.shippingFee || 0));
+          $('[data-pay-cod]').hidden = q.paymentMethods.indexOf('cod') < 0;
           $('[data-pay-bank]').hidden = q.paymentMethods.indexOf('bank_transfer') < 0;
           $('[data-pay-payos]').hidden = q.paymentMethods.indexOf('payos') < 0;
           var debt = $('[data-pay-debt]');
           debt.hidden = !q.credit;
           if (q.credit) {
             $('[data-pay-debt-text]').textContent = 'Ghi công nợ (' + (q.credit.mode === 'monthly' ? 'chốt cuối tháng, thanh toán sau ' + q.credit.days + ' ngày' : 'thanh toán sau ' + q.credit.days + ' ngày kể từ khi giao') + (q.credit.remaining != null ? ', hạn mức còn ' + fmt(q.credit.remaining) : '') + ')';
-          } else if (debt.querySelector('input').checked) { form.querySelector('[name=paymentMethod][value=cod]').checked = true; }
+          }
+          // Hình thức đang chọn vừa bị ẩn (hoặc chưa chọn gì): chuyển sang hình thức đầu tiên còn dùng được.
+          var ways = $$('.pay-ways label.radio').filter(function (l) { return !l.hidden; }), chosen = form.querySelector('[name=paymentMethod]:checked');
+          if (ways.length && (!chosen || chosen.closest('label').hidden)) ways[0].querySelector('input').checked = true;
           /* Mã giảm giá sai phải báo rõ cho khách, máy chủ đã trả lý do trong q.coupon. */
           couponInvalid = !!(coupon && q.coupon && !q.coupon.applied);
           if (couponInvalid) showCoupon(q.coupon.message || 'Mã giảm giá không hợp lệ.', false);
@@ -254,6 +260,11 @@
       };
       onShortage(stockBox, function () { items = cartItems(); if (items.length) refresh(); else { form.hidden = true; $('[data-checkout-empty]').hidden = false; } });
       form.provinceCode.addEventListener('change', refresh);
+      $$('[name=delivery]').forEach(function (r) { r.addEventListener('change', function () {
+        $$('[data-ship]').forEach(function (l) { l.hidden = pickup(); });
+        var save = $('[data-save-address]'); if (token() && !$('[data-checkout-account]').hidden) save.hidden = pickup();
+        refresh();
+      }); });
       $('[data-apply-coupon]').addEventListener('click', function () {
         coupon = form.couponCode.value.trim();
         if (!coupon) { showCoupon('Bạn nhập mã giảm giá trước rồi bấm Áp dụng nhé.', false); form.couponCode.focus(); return; }
@@ -269,7 +280,7 @@
         // Khách đã gõ dở địa chỉ khác thì không trộn với địa chỉ đã lưu.
         if (!prov && !f.ward.value && !f.street.value) { fill('provinceCode', ad.provinceCode); fill('ward', ad.ward); fill('street', ad.street); }
         var note = $('[data-checkout-account]'); note.innerHTML = 'Đơn này sẽ nằm trong tài khoản <strong>' + esc(m.email) + '</strong>.'; note.hidden = false;
-        $('[data-save-address]').hidden = false; f.saveAddress.checked = !m.address;
+        $('[data-save-address]').hidden = pickup(); f.saveAddress.checked = !m.address;
         if (f.provinceCode.value !== prov) refresh();
       }).catch(function (e) { if (e.status === 401) { localStorage.removeItem(TK); $('[data-checkout-login]').hidden = false; refresh(); } });
       else $('[data-checkout-login]').hidden = false;
@@ -281,8 +292,10 @@
         if (stockPending) { showErr('Có sản phẩm không đủ hàng. Anh chị chọn số lượng mua ở phần Đơn hàng rồi đặt lại.'); stockBox.scrollIntoView({ block: 'center' }); return; }
         var f = form.elements;
         var email = f.email.value.trim();
+        var way = form.querySelector('[name=paymentMethod]:checked');
+        if (!way || way.closest('label').hidden) { showErr('Cửa hàng đang tạm ngừng nhận đặt hàng trên web. Anh chị vui lòng gọi cửa hàng.'); return; }
         var body = {
-          items: items,
+          items: items, pickup: pickup() || undefined,
           customer: { name: f.recipientName.value.trim(), phone: f.phone.value.trim(), email: email || undefined },
           shippingAddress: { recipientName: f.recipientName.value.trim(), phone: f.phone.value.trim(), provinceCode: f.provinceCode.value, ward: f.ward.value.trim(), street: f.street.value.trim() },
           paymentMethod: form.querySelector('[name=paymentMethod]:checked').value === 'debt' ? 'cod' : form.querySelector('[name=paymentMethod]:checked').value,
@@ -296,7 +309,7 @@
           if (token() && !$('[data-checkout-account]').hidden) {
             // Lưu địa chỉ không được cũng không sao, đơn đã đặt xong.
             var ad = body.shippingAddress, open = function () { go(o.checkoutUrl || '/tai-khoan/don-hang/' + encodeURIComponent(o.code) + '?new=1'); };
-            if (f.saveAddress.checked) putJson('/me', { name: ad.recipientName, phone: ad.phone, address: { provinceCode: ad.provinceCode, ward: ad.ward, street: ad.street } }).then(open, open);
+            if (f.saveAddress.checked && !body.pickup) putJson('/me', { name: ad.recipientName, phone: ad.phone, address: { provinceCode: ad.provinceCode, ward: ad.ward, street: ad.street } }).then(open, open);
             else open();
             return;
           }
@@ -320,7 +333,7 @@
   var payBlock = function (o) {
     var p = o.payment;
     if (p && p.qr_url) return '<h2>Chuyển khoản</h2><img class="qr" src="' + esc(p.qr_url) + '" alt="Mã QR chuyển khoản">' +
-      '<p>Ngân hàng: <strong>' + esc(p.bank.bankId) + '</strong><br>Số tài khoản: <strong>' + esc(p.bank.accountNo) + '</strong><br>Chủ tài khoản: <strong>' + esc(p.bank.accountName) + '</strong><br>Số tiền: <strong>' + fmt(o.total) + '</strong><br>Nội dung: <strong>' + esc(p.transfer_content) + '</strong></p>' +
+      '<p>Ngân hàng: <strong>' + esc(p.bank.bankName || p.bank.bankId) + '</strong><br>Số tài khoản: <strong>' + esc(p.bank.accountNo) + '</strong><br>Chủ tài khoản: <strong>' + esc(p.bank.accountName) + '</strong><br>Số tiền: <strong>' + fmt(o.total) + '</strong><br>Nội dung: <strong>' + esc(p.transfer_content) + '</strong></p>' +
       (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa nhận được tiền trước ' + when(o.payment_expires_at) + '.</p>' : '');
     if (p && p.checkout_url) return '<p><a class="btn btn-primary" href="' + esc(p.checkout_url) + '">Thanh toán ngay</a></p>' + (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa thanh toán trước ' + when(o.payment_expires_at) + '.</p>' : '');
     return o.payment_method === 'cod' && !o.on_credit ? '<p>Thanh toán khi nhận hàng (COD).</p>' : '';
@@ -340,6 +353,7 @@
   };
   var addressBlock = function (o) {
     var a = o.shipping_address || {};
+    if (o.pickup) return '<h2>Nhận tại cửa hàng</h2><p>' + esc(o.customer_name) + ' – ' + esc(o.customer_phone) + (o.pickup.address ? '<br>' + esc(o.pickup.address) : '') + (o.pickup.hours ? '<br>' + esc(o.pickup.hours) : '') + '</p>';
     return '<h2>Giao đến</h2><p>' + esc(o.customer_name) + ' – ' + esc(o.customer_phone) + '<br>' + esc([a.street, a.ward, a.provinceName || a.provinceCode].filter(Boolean).join(', ')) + '</p>';
   };
   var stepsBlock = function (o) { return '<h2>Tiến trình</h2><ol>' + o.events.map(function (e) { return '<li>' + esc(e.label) + ' – ' + when(e.created_at) + '</li>'; }).join('') + '</ol>'; };

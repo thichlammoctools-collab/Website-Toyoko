@@ -31,7 +31,10 @@ import { AvatarPage } from './avatar-views';
 import { deleteStaffAvatar, getAvatarStaff, readAvatar, checkAvatarFile, setStaffAvatar } from '../data/staff-avatar';
 import { listCouriers, parseCourier, setCourier } from '../data/courier';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
-import { ghnConfig } from '../lib/ghn';
+import { activeGhn } from '../data/integrations';
+import { getShopSettings } from '../data/shop-config';
+import { shopConfig } from './shop-config';
+import { siteOrigin } from '../lib/site-origin';
 import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
 import { orderCodeFromQr, orderPath, safeReturnPath } from '../data/order-link';
@@ -144,7 +147,7 @@ const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string },
   {
     const d = await getOrderDetail(c.env.DB, c.req.param('code')!);
     const credit = d.order.on_credit && can(c.get('staff'), 'debts.read') ? await creditOrderState(c.env.DB, d.order as { code: string; customer_email: string | null }) : null;
-    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} couriers={can(c.get('staff'), 'shipments.write') ? await listCouriers(c.env.DB) : []} flash={flash} credit={credit} payForm={payForm} />, status);
+    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!(await activeGhn(c.env))} storeEnabled={(await getShopSettings(c.env.DB)).shipping.store} couriers={can(c.get('staff'), 'shipments.write') ? await listCouriers(c.env.DB) : []} flash={flash} credit={credit} payForm={payForm} />, status);
   };
 
 admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, flashOf(c)));
@@ -217,7 +220,7 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && 
 ship('van-chuyen', 'Đã tạo vận đơn và chuyển đơn cho bên giao hàng', async (c, code, id) => {
   const f = await c.req.parseBody();
   const carrier = f.carrier === 'ghn' ? 'ghn' : 'store';
-  await createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined, courier: carrier === 'store' ? await parseCourier(c.env.DB, f) : null, requireCourier: true }, { type: 'staff', id });
+  await createShipment(c.env.DB, carrier === 'ghn' ? await activeGhn(c.env) : null, code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined, courier: carrier === 'store' ? await parseCourier(c.env.DB, f) : null, requireCourier: true }, { type: 'staff', id });
 });
 ship('nguoi-giao', 'Đã lưu người giao', async (c, code, id) => setCourier(c.env.DB, code, await parseCourier(c.env.DB, await c.req.parseBody()), id));
 ship('dang-giao', 'Đã chuyển sang đang giao', (c, code, id) => markShipping(c.env.DB, code, { type: 'staff', id }));
@@ -347,12 +350,7 @@ const pageNo = (c: Context<AppEnv>) => Math.max(1, Math.min(1000, Number(c.req.q
 const qOf = (c: Context<AppEnv>) => (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
 type Flash = { ok?: string; err?: string };
 
-/** Trang quản trị chạy trên tên miền riêng (admin.*) nên link xem trang bán hàng phải trỏ về tên miền bán hàng. */
-const siteOriginOf = (c: Context<AppEnv>) => {
-  const u = new URL(c.req.url);
-  if (u.hostname.startsWith('admin.')) return `${u.protocol}//${u.hostname.slice('admin.'.length)}${u.port ? ':' + u.port : ''}`;
-  return c.env.ADMIN_HOST && u.hostname === c.env.ADMIN_HOST && c.env.APP_ENV === 'production' ? 'https://quangphugroup.com' : u.origin;
-};
+const siteOriginOf = (c: Context<AppEnv>) => siteOrigin(c.req.url, c.env);
 const categoriesPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
   c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} siteOrigin={siteOriginOf(c)} flash={flash} />, status);
 admin.get('/danh-muc', requireStaff('products.read'), (c) => categoriesPage(c, flashOf(c)));
@@ -465,6 +463,7 @@ stockAct('/ton-kho/:id/nhap', (n) => `đã nhập thêm ${n}`, (c, qty) => recei
 stockAct('/ton-kho/:id/kiem-ke', () => 'đã lưu số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 
 admin.route('/', promo);
+admin.route('/', shopConfig);
 
 // ── Khách hàng (chỉ khách lẻ) ──
 const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {

@@ -1,5 +1,6 @@
 import { formatVnd, ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
 import type { Env } from '../env';
+import { getShopSettings } from './shop-config';
 import { ApiError } from '../lib/errors';
 import { adminEmails, DEFAULT_ADMIN_EMAIL, emailEnabled, sendOne, telegramEnabled } from '../lib/notify';
 
@@ -36,23 +37,24 @@ export async function enqueueFromEvents(db: D1Database, env: Env, now = Date.now
     WHERE e.created_at > ? AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.dedupe_key = 'ev:' || e.id || ':done')
     ORDER BY e.created_at LIMIT 100`).bind(now - DAY).all<EventRow>();
   let n = 0;
+  const pickupAt = results.length ? (await getShopSettings(db)).shipping.pickupAddress : '';
   for (const e of results) {
     const stmts: D1PreparedStatement[] = [];
     const add = (audience: 'customer' | 'admin', channel: 'email' | 'telegram', recipient: string, subject: string, body: string) =>
       stmts.push(db.prepare('INSERT OR IGNORE INTO notifications (id, dedupe_key, audience, channel, recipient, order_id, subject, body, next_try_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), `ev:${e.id}:${audience}:${channel}:${recipient}`, audience, channel, recipient, e.order_id, subject, body, now, now));
-    const addr = (() => { try { const a = JSON.parse(e.shipping_address) as Record<string, string>; return [a.street, a.ward, a.provinceName].filter(Boolean).join(', '); } catch { return ''; } })();
+    const addr = (() => { try { const a = JSON.parse(e.shipping_address) as Record<string, string>; return a.ward === '' ? `Nhận tại cửa hàng${pickupAt ? `: ${pickupAt}` : ''}` : `Giao đến: ${[a.street, a.ward, a.provinceName].filter(Boolean).join(', ')}`; } catch { return ''; } })();
     const isNew = e.from_status == null;
     const label = ORDER_STATUS_LABEL[e.to_status];
     if (mail && e.customer_email && CUSTOMER_STATUSES[e.to_status]) {
       const items = isNew ? await itemsText(db, e.order_id) : '';
       const body = [`Xin chào ${e.customer_name},`, '', CUSTOMER_STATUSES[e.to_status], '', `Mã đơn: ${e.code}`, `Trạng thái: ${label}`, `Tổng tiền: ${formatVnd(e.total)}`, `Thanh toán: ${PAY[e.payment_method] ?? e.payment_method}`,
-        ...(isNew ? ['', 'Sản phẩm:', items, '', `Giao đến: ${addr}`] : []), '', `Cảm ơn quý khách đã tin tưởng ${SHOP}.`].join('\n');
+        ...(isNew ? ['', 'Sản phẩm:', items, '', addr] : []), '', `Cảm ơn quý khách đã tin tưởng ${SHOP}.`].join('\n');
       add('customer', 'email', e.customer_email, `${SHOP}: đơn ${e.code} - ${label}`, body);
     }
     const adminSubject = isNew ? `🛒 Đơn mới ${e.code} - ${formatVnd(e.total)}` : `🔔 Đơn ${e.code}: ${e.from_status ? ORDER_STATUS_LABEL[e.from_status] : ''} → ${label}`;
     const adminBody = [`Khách: ${e.customer_name} - ${e.customer_phone}`, `Tổng: ${formatVnd(e.total)} (${PAY[e.payment_method] ?? e.payment_method}, ${e.payment_status === 'paid' ? 'đã thanh toán' : 'chưa thanh toán'})`,
-      ...(isNew ? [await itemsText(db, e.order_id), `Giao đến: ${addr}`] : []), `Do: ${ACTOR[e.actor_type] ?? e.actor_type}${e.reason ? ` (${e.reason})` : ''}`].join('\n');
+      ...(isNew ? [await itemsText(db, e.order_id), addr] : []), `Do: ${ACTOR[e.actor_type] ?? e.actor_type}${e.reason ? ` (${e.reason})` : ''}`].join('\n');
     if (tg) add('admin', 'telegram', 'telegram', adminSubject, adminBody);
     for (const a of admins) add('admin', 'email', a, adminSubject, adminBody);
     stmts.push(db.prepare("INSERT OR IGNORE INTO notifications (id, dedupe_key, audience, channel, recipient, order_id, subject, body, status, next_try_at, created_at, sent_at) VALUES (?, ?, 'admin', 'telegram', 'marker', ?, '', '', 'sent', ?, ?, ?)")

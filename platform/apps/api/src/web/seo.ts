@@ -1,4 +1,4 @@
-import { DEFAULT_SHIPPING } from '@toyoko/shared';
+import { DEFAULT_SHIPPING, type ShippingConfig } from '@toyoko/shared';
 import type { ProductCard, ProductDetail, Variant } from '../data/catalog';
 import { mediaUrl, SITE_NAME, vnd } from './format';
 
@@ -50,7 +50,7 @@ export function buildProductDescription(p: ProductDetail): string {
   return truncateSeo(out, 160);
 }
 
-export function productJsonLd(origin: string, p: ProductDetail, now = Date.now(), sku?: string) {
+export function productJsonLd(origin: string, p: ProductDetail, now = Date.now(), sku?: string, shipping: ShippingConfig = DEFAULT_SHIPPING) {
   const url = `${origin}/san-pham/${p.slug}`;
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const priceValidUntil = new Date(now + 365 * 86_400_000).toISOString().slice(0, 10);
@@ -68,7 +68,7 @@ export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()
       '@type': 'OfferShippingDetails',
       shippingRate: {
         '@type': 'MonetaryAmount',
-        value: vr.price_retail >= DEFAULT_SHIPPING.freeThreshold ? 0 : DEFAULT_SHIPPING.otherFee,
+        value: shipping.freeThreshold > 0 && vr.price_retail >= shipping.freeThreshold ? 0 : shipping.otherFee,
         currency: 'VND',
       },
       shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'VN' },
