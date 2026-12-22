@@ -1,0 +1,193 @@
+import type { Child } from 'hono/jsx';
+import { formatVnd } from '@toyoko/shared';
+import { vnDay, vnDayStart } from '../data/groups';
+import { vnMonthStart } from '../data/dashboard';
+import type { Report } from '../data/reports';
+import { can, type Staff } from './auth';
+import { AdminLayout, PAY_LABEL } from './views';
+
+const DAY = 86_400_000;
+const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
+const dmy = (d: string) => `${dm(d)}/${d.slice(0, 4)}`;
+const num = (n: number) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(n);
+/** Số gọn cho trục biểu đồ: 500 nghìn, 12,5 tr, 1,2 tỷ. */
+export const shortVnd = (n: number) => (n >= 1e9 ? `${num(n / 1e9)} tỷ` : n >= 1e6 ? `${num(n / 1e6)} tr` : n >= 1e3 ? `${num(n / 1e3)} nghìn` : num(n));
+/** Đỉnh trục tròn số, để nửa trục cũng là số dễ đọc. */
+export const niceTop = (max: number) => {
+  if (max <= 0) return 0;
+  const p = 10 ** Math.floor(Math.log10(max));
+  return [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].map((k) => k * p).find((v) => v >= max)!;
+};
+
+export interface Bucket { label: string; title: string; orders: number; revenue: number }
+/** Đến 31 ngày thì mỗi cột một ngày; đến 120 ngày thì gộp tuần (từ thứ Hai); dài hơn thì gộp tháng. */
+export function bucketize(byDay: Report['byDay']): { unit: 'ngày' | 'tuần' | 'tháng'; rows: Bucket[] } {
+  if (byDay.length <= 31) return { unit: 'ngày', rows: byDay.map((d) => ({ label: dm(d.day), title: dmy(d.day), orders: d.orders, revenue: d.revenue })) };
+  const weekly = byDay.length <= 120;
+  const groups: Report['byDay'][] = [];
+  for (const d of byDay) {
+    const start = weekly ? new Date(`${d.day}T00:00:00Z`).getUTCDay() === 1 : d.day.endsWith('-01');
+    if (start || !groups.length) groups.push([]);
+    groups.at(-1)!.push(d);
+  }
+  return {
+    unit: weekly ? 'tuần' : 'tháng',
+    rows: groups.map((g) => {
+      const a = g[0]!.day; const b = g.at(-1)!.day;
+      return { label: weekly ? dm(a) : `T${Number(a.slice(5, 7))}`, title: a === b ? dmy(a) : `${dm(a)} đến ${dmy(b)}`, orders: g.reduce((s, x) => s + x.orders, 0), revenue: g.reduce((s, x) => s + x.revenue, 0) };
+    }),
+  };
+}
+
+export function reportPresets(now: number) {
+  const today = vnDayStart(now); const d = vnDay;
+  return [
+    { label: 'Hôm nay', from: d(today), to: d(today) },
+    { label: '7 ngày', from: d(today - 6 * DAY), to: d(today) },
+    { label: '30 ngày', from: d(today - 29 * DAY), to: d(today) },
+    { label: 'Tháng này', from: d(vnMonthStart(now)), to: d(today) },
+    { label: 'Tháng trước', from: d(vnMonthStart(now, -1)), to: d(vnMonthStart(now) - DAY) },
+  ];
+}
+
+const Delta = ({ now, before, show }: { now: number; before: number; show: (n: number) => string }) => {
+  if (before <= 0) return <small>{now > 0 ? 'Kỳ trước chưa có' : 'Chưa có đơn đã giao'}</small>;
+  const p = Math.round(((now - before) / before) * 100);
+  return <small><b class={p > 0 ? 'up' : p < 0 ? 'down' : ''}>{p > 0 ? `▲ ${p}%` : p < 0 ? `▼ ${-p}%` : 'Bằng'}</b> kỳ trước {show(before)}</small>;
+};
+
+const Share = ({ rows, total }: { rows: { name: string; orders: number; revenue: number }[]; total: number }) => (
+  <ul class="rp-list">
+    {rows.map((r) => {
+      const p = total > 0 ? (r.revenue / total) * 100 : 0;
+      return <li><div class="rp-row"><span>{r.name}</span><strong>{formatVnd(r.revenue)}</strong></div><div class="rp-row sub"><span>{r.orders} đơn</span><span>{num(p)}%</span></div><i class="rp-meter"><b style={`width:${p.toFixed(1)}%`}></b></i></li>;
+    })}
+  </ul>
+);
+
+const Chart = ({ r }: { r: Report }) => {
+  const { unit, rows } = bucketize(r.byDay);
+  const best = rows.reduce((m, x) => (x.revenue > m.revenue ? x : m), rows[0]!);
+  const top = niceTop(best.revenue);
+  const step = Math.ceil(rows.length / 6);
+  return (
+    <section class="ad-card">
+      <h2>Doanh thu theo {unit}</h2>
+      <div class="rp-chart">
+        <p class="rp-read">{rows.length > 1 ? <>Cao nhất <strong>{formatVnd(best.revenue)}</strong>, {best.title}</> : <><strong>{formatVnd(best.revenue)}</strong>, {best.title}</>}</p>
+        <div class="rp-plot">
+          <span class="rp-line" style="grid-row:1"><em>{shortVnd(top)}</em></span>
+          <span class="rp-line" style="grid-row:2"><em>{shortVnd(top / 2)}</em></span>
+          <div class="rp-bars" role="img" aria-label={`Biểu đồ doanh thu theo ${unit}, số liệu có trong bảng bên dưới`}>
+            {rows.map((x) => (
+              <div class="rp-bar" tabindex={-1}>
+                {x.revenue > 0 && <i style={`height:${Math.max(1, (x.revenue / top) * 100).toFixed(1)}%`}></i>}
+                <span class="rp-tip"><strong>{formatVnd(x.revenue)}</strong>, {x.orders} đơn, {x.title}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div class="rp-x" aria-hidden="true">{rows.map((x, i) => <span>{i % step === 0 ? <em>{x.label}</em> : null}</span>)}</div>
+      </div>
+      <details class="rp-more">
+        <summary>Xem bảng số liệu</summary>
+        <table class="rp-table">
+          <thead><tr><th>{unit === 'ngày' ? 'Ngày' : unit === 'tuần' ? 'Tuần' : 'Tháng'}</th><th class="num">Số đơn</th><th class="num">Doanh thu</th></tr></thead>
+          <tbody>{rows.map((x) => <tr><td>{x.title}</td><td class="num">{x.orders}</td><td class="num">{formatVnd(x.revenue)}</td></tr>)}</tbody>
+          <tfoot><tr><td>Cộng</td><td class="num">{r.totals.orders}</td><td class="num">{formatVnd(r.totals.revenue)}</td></tr></tfoot>
+        </table>
+      </details>
+    </section>
+  );
+};
+
+const Line = ({ label, value, strong, minus }: { label: Child; value: number; strong?: boolean; minus?: boolean }) => (
+  <div class={strong ? 'rp-row strong' : 'rp-row'}><span>{label}</span><span>{minus && value > 0 ? '−' : ''}{formatVnd(value)}</span></div>
+);
+
+export function ReportPage({ staff, r, now = Date.now() }: { staff: Staff; r: Report; now?: number }) {
+  const presets = reportPresets(now);
+  const on = presets.find((p) => p.from === r.from && p.to === r.to);
+  const t = r.totals; const empty = t.orders === 0;
+  const maxTop = Math.max(1, ...r.top.map((x) => x.revenue));
+  return (
+    <AdminLayout title="Báo cáo" staff={staff} nav="report">
+      <link rel="stylesheet" href="/assets/admin-report.css?v=1" />
+      <div class="rp">
+        <h1>Báo cáo bán hàng</h1>
+        <nav class="rp-chips" aria-label="Chọn nhanh khoảng ngày">
+          {presets.map((p) => <a href={`/quan-tri/bao-cao?from=${p.from}&to=${p.to}`} aria-current={p === on ? 'true' : undefined}>{p.label}</a>)}
+        </nav>
+        <details class="rp-range" open={!on}>
+          <summary><span>{r.from === r.to ? `Ngày ${dmy(r.from)}` : `${dmy(r.from)} đến ${dmy(r.to)}`}</span><span class="act">Chọn ngày</span></summary>
+          <form method="get" action="/quan-tri/bao-cao">
+            <label>Từ ngày<input name="from" type="date" value={r.from} max={vnDay(now)} required /></label>
+            <label>Đến ngày<input name="to" type="date" value={r.to} max={vnDay(now)} required /></label>
+            <button class="btn primary">Xem</button>
+          </form>
+        </details>
+        {r.notice && <p class="alert">{r.notice}</p>}
+
+        <div class="kpis">
+          <div class="kpi wide"><span>Doanh thu</span><strong>{formatVnd(t.revenue)}</strong><Delta now={t.revenue} before={r.prev.revenue} show={formatVnd} /></div>
+          <div class="kpi"><span>Đơn đã giao</span><strong>{t.orders}</strong><Delta now={t.orders} before={r.prev.orders} show={(n) => `${n} đơn`} /></div>
+          <div class="kpi"><span>Trung bình mỗi đơn</span><strong>{formatVnd(t.avgOrder)}</strong><Delta now={t.avgOrder} before={r.prev.avgOrder} show={formatVnd} /></div>
+        </div>
+        <p class="hint">Tính đơn đã giao hoặc hoàn tất, theo ngày giao. Doanh thu là tiền hàng sau giảm giá, không gồm phí giao hàng. Kỳ trước là {r.prevFrom === r.prevTo ? `ngày ${dmy(r.prevFrom)}` : `${dmy(r.prevFrom)} đến ${dmy(r.prevTo)}`}.</p>
+
+        {empty ? (
+          <section class="ad-card rp-empty"><strong>Chưa có đơn nào giao trong khoảng này</strong><p>Đơn được tính vào báo cáo sau khi chuyển sang trạng thái đã giao.{t.cancelled > 0 ? ` Có ${t.cancelled} đơn đã huỷ trong khoảng này.` : ''}</p>{t.refunded > 0 && <Line label="Đã hoàn tiền cho đơn đã giao" value={t.refunded} />}</section>
+        ) : (
+          <>
+            <Chart r={r} />
+            <div class="grid2">
+              <div class="rp-col">
+                <section class="ad-card rp-sum">
+                  <h2>Từ giá bán đến tiền khách trả</h2>
+                  <Line label="Tiền hàng theo giá bán" value={t.subtotal} />
+                  <Line label="Giảm giá" value={t.discount} minus />
+                  <Line label="Doanh thu" value={t.revenue} strong />
+                  <Line label="Phí giao hàng" value={t.shipping} />
+                  <Line label="Khách trả" value={t.collected} strong />
+                  {t.refunded > 0 && <Line label="Đã hoàn tiền trong kỳ (chưa trừ ở trên)" value={t.refunded} />}
+                  <div class="rp-row"><span>Đơn đã huỷ trong kỳ</span><span>{t.cancelled} đơn</span></div>
+                </section>
+                <section class="ad-card">
+                  <h2>Khách lẻ và đại lý</h2>
+                  <Share total={t.revenue} rows={r.byType.map((x) => ({ ...x, name: x.type === 'dealer' ? 'Đại lý' : 'Khách lẻ' }))} />
+                </section>
+                <section class="ad-card">
+                  <h2>Hình thức thanh toán</h2>
+                  <Share total={t.revenue} rows={r.byPayment.map((x) => ({ ...x, name: PAY_LABEL[x.method] ?? x.method }))} />
+                </section>
+              </div>
+              <section class="ad-card">
+                <h2>Bán chạy nhất</h2>
+                <p class="hint">Xếp theo tiền hàng ở giá bán, chưa trừ giảm giá của đơn.</p>
+                <ol class="rp-list">
+                  {r.top.map((x) => <li><div class="rp-row"><span class="clamp">{x.name}</span><strong>{formatVnd(x.revenue)}</strong></div><div class="rp-row sub"><span>{x.sku}</span><span>Bán {x.quantity}</span></div><i class="rp-meter"><b style={`width:${((x.revenue / maxTop) * 100).toFixed(1)}%`}></b></i></li>)}
+                </ol>
+              </section>
+            </div>
+          </>
+        )}
+
+        <section class="ad-card">
+          <h2>Sắp hết hàng</h2>
+          <p class="hint">Tồn kho hiện tại, còn bán được từ 3 trở xuống. Không phụ thuộc khoảng ngày.</p>
+          {r.lowStock.length === 0 ? <p class="muted">Không có mã nào sắp hết trong số các mã đã nhập tồn kho.</p> : (
+            <ul class="rp-list">
+              {r.lowStock.map((l) => {
+                const left = l.on_hand - l.reserved;
+                const name = <span class="clamp">{l.name}</span>;
+                return <li><div class="rp-row">{can(staff, 'inventory.read') ? <a href={`/quan-tri/ton-kho?q=${encodeURIComponent(l.sku)}`}>{name}</a> : name}<strong class={left <= 0 ? 'out' : ''}>{left <= 0 ? 'Hết hàng' : `Còn ${left}`}</strong></div><div class="rp-row sub"><span>{l.sku}</span><span>Tồn {l.on_hand}, đang giữ {l.reserved}</span></div></li>;
+              })}
+            </ul>
+          )}
+          {r.lowStockTotal > r.lowStock.length && <p class="hint">Đang hiện {r.lowStock.length} trong {r.lowStockTotal} mã.</p>}
+        </section>
+        {!empty && can(staff, 'exports.write') && <p class="right"><a class="btn" href={`/quan-tri/xuat-misa/tai?type=ban-hang&from=${r.from}&to=${r.to}`}>Tải danh sách đơn (CSV)</a></p>}
+      </div>
+    </AdminLayout>
+  );
+}

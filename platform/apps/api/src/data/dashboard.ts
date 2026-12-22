@@ -43,7 +43,7 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
   const extra = { refunds: 0, claims: 0, activations: 0, lowStock: 0 };
   if (p.refunds) jobs.push(one(db, "SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").then((n) => { extra.refunds = n; }));
   if (p.warranty) jobs.push(one(db, "SELECT COUNT(*) AS n FROM warranty_claims WHERE status IN ('received','repairing')").then((n) => { extra.claims = n; }), one(db, "SELECT COUNT(*) AS n FROM warranty_requests WHERE status = 'pending'").then((n) => { extra.activations = n; }));
-  if (p.inventory) jobs.push(one(db, "SELECT COUNT(*) AS n FROM inventory inv JOIN product_variants v ON v.id = inv.variant_id JOIN products pr ON pr.id = v.product_id WHERE inv.on_hand - inv.reserved <= 3 AND pr.status = 'active'").then((n) => { extra.lowStock = n; }));
+  if (p.inventory) jobs.push(one(db, "SELECT COUNT(*) AS n FROM inventory inv JOIN product_variants v ON v.id = inv.variant_id JOIN products pr ON pr.id = v.product_id WHERE inv.on_hand - inv.reserved <= 3 AND pr.status = 'active' AND v.is_active = 1").then((n) => { extra.lowStock = n; }));
   if (p.reports) jobs.push((async () => {
     const dayFrom = today - 13 * DAY;
     const [t, y, m, lm, lmsp, days, top] = await Promise.all([

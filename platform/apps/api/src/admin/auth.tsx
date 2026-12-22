@@ -9,7 +9,7 @@ import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 export const COOKIE = 'qp_admin';
 const SESSION_MS = 12 * 3600 * 1000;
 
-export interface Staff { id: string; email: string; name: string; role: string; permissions: string[]; sessionId: string; csrf: string }
+export interface Staff { id: string; email: string; name: string; role: string; avatar: string | null; permissions: string[]; sessionId: string; csrf: string }
 
 async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -52,10 +52,10 @@ export async function logout(c: Context<AppEnv>) {
 export async function staffFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Staff | null> {
   if (!token) return null;
   const sid = await sha256Hex(token);
-  const r = await db.prepare(`SELECT st.id, st.email, st.name, ro.name AS role, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
-    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; role: string; permissions: string }>();
+  const r = await db.prepare(`SELECT st.id, st.email, st.name, st.avatar_key, ro.name AS role, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
+    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; avatar_key: string | null; role: string; permissions: string }>();
   if (!r) return null;
-  return { id: r.id, email: r.email, name: r.name, role: r.role, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
+  return { id: r.id, email: r.email, name: r.name, role: r.role, avatar: r.avatar_key, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
 }
 
 export async function revokeStaffToken(db: D1Database, token: string, now = Date.now()) {
@@ -94,7 +94,7 @@ export const requireStaff = (perm?: string | string[]): MiddlewareHandler<AppEnv
 export async function createFirstOwner(db: D1Database, p: { email: string; name: string; password: string }, now = Date.now()): Promise<void> {
   if (p.password.length < 12) throw new ApiError(422, 'weak_password', 'Mật khẩu tối thiểu 12 ký tự');
   const hash = await hashPassword(p.password);
-  const r = await db.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) SELECT ?, ?, ?, ?, 'role_owner', ?, ? WHERE NOT EXISTS (SELECT 1 FROM staff)")
+  const r = await db.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, level, created_at, updated_at) SELECT ?, ?, ?, ?, 'role_owner', 1, ?, ? WHERE NOT EXISTS (SELECT 1 FROM staff)")
     .bind(crypto.randomUUID(), p.email.trim().toLowerCase(), p.name.trim(), hash, now, now).run();
   if (r.meta.changes !== 1) throw new ApiError(409, 'already_setup', 'Hệ thống đã có tài khoản quản trị');
 }
