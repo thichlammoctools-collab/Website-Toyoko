@@ -22,7 +22,7 @@ export function PayDialog({ id, action, csrf, due, methods, targets, form, err, 
   const curDue = targets?.find((t) => t.code === picked)?.due ?? due;
   return (
     <dialog id={id} class="ad-dialog" aria-labelledby={`${id}-title`} open={!!form || !!open}>
-      <script src="/assets/admin-payment.js?v=1" defer></script>
+      <script src="/assets/admin-payment.js?v=2" defer></script>
       <div class="ad-dialog-head"><h2 id={`${id}-title`}>Ghi nhận thanh toán</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
       {form && err && <p class="err" role="alert">{err}</p>}
       <form method="post" action={action} class="stack pay-form" enctype="multipart/form-data" data-webp="1600" data-pay data-due={curDue}>
@@ -34,7 +34,7 @@ export function PayDialog({ id, action, csrf, due, methods, targets, form, err, 
           {amounts.map((a, i) => (
             <div class="pay-line" data-pay-line>
               <label>Hình thức<select name="method">{methods.map((m) => <option value={m} selected={list(form?.method)[i] === m}>{METHOD_LABEL[m]}</option>)}</select></label>
-              <label>Số tiền (đ)<input name="amount" inputmode="numeric" autocomplete="off" value={str(a)} required={i === 0} /></label>
+              <label>Số tiền (đ)<input name="amount" inputmode="numeric" autocomplete="off" value={str(a)} required={i === 0} data-money /></label>
               <label>Mã tham chiếu (nếu có)<input name="reference" maxlength={100} autocomplete="off" value={str(list(form?.reference)[i])} placeholder="Mã giao dịch, số phiếu thu" /></label>
               <label>Chứng từ (nếu có)<input type="file" name="receipt" accept="image/png,image/jpeg,image/webp,application/pdf" /></label>
               <button type="button" class="btn sm pay-remove" data-pay-remove>Bỏ dòng này</button>

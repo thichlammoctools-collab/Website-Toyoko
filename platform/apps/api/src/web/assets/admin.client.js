@@ -109,3 +109,23 @@ document.addEventListener('change', function (e) {
     });
   });
 })();
+
+// Ô tiền (data-money): tự chấm hàng nghìn khi gõ, giữ đúng vị trí con trỏ. Máy chủ tự bỏ dấu chấm khi nhận.
+// Nghe ở pha capture để các script khác đọc được giá trị đã chấm.
+(function () {
+  function digits(s) { return s.replace(/\D/g, ''); }
+  function money(el) {
+    var before = digits(el.value.slice(0, el.selectionStart || 0)).length;
+    var next = digits(el.value).replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    if (next === el.value) return;
+    el.value = next;
+    if (document.activeElement !== el) return;
+    var pos = 0;
+    for (var n = 0; pos < next.length && n < before; pos++) if (next[pos] !== '.') n++;
+    el.setSelectionRange(pos, pos);
+  }
+  window.adminMoney = money;
+  document.addEventListener('input', function (e) { if (e.target.hasAttribute('data-money')) money(e.target); }, true);
+  function all() { document.querySelectorAll('[data-money]').forEach(money); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all); else all();
+})();

@@ -1,4 +1,4 @@
-// Pop up ghi nhận thanh toán: thêm hoặc bỏ dòng hình thức, tự chấm hàng nghìn, tính số còn phải thu.
+// Pop up ghi nhận thanh toán: thêm hoặc bỏ dòng hình thức, tính số còn phải thu.
 (function () {
   var MAX = 5;
   function num(s) { return Number(String(s).replace(/\D/g, '')) || 0; }
@@ -15,13 +15,7 @@
     form.querySelector('[data-pay-add]').hidden = n >= MAX;
   }
   function init(form) {
-    form.addEventListener('input', function (e) {
-      if (e.target.name === 'amount') {
-        var v = e.target.value.replace(/\D/g, '').replace(/^0+/, '');
-        e.target.value = vnd(v);
-      }
-      refresh(form);
-    });
+    form.addEventListener('input', function () { refresh(form); });
     form.addEventListener('change', function (e) {
       if (!e.target.hasAttribute('data-pay-target')) return;
       var due = e.target.selectedOptions[0].getAttribute('data-due');

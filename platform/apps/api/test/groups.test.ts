@@ -80,6 +80,15 @@ describe('nhóm khách, chiết khấu, công nợ', () => {
     const r = await (await post('/cart/quote', { items: [{ variantId: 'vg1', quantity: 2 }] }, await tokenFor('gp2'))).json() as { data: { discount: number; credit: unknown } };
     expect(r.data.discount).toBe(0); expect(r.data.credit).toBeNull();
   });
+  it('nhận số tiền có dấu chấm hàng nghìn, không hiểu nhầm số lẻ', async () => {
+    const f = { name: 'Nhóm có dấu chấm', discount_percent: '0', debt_days: '0', credit_limit: '50.000.000', free_ship_threshold: '1.500.000', rank_min_sales: '100.000.000' };
+    await saveGroup(env.DB, staffId, null, f);
+    const g = await env.DB.prepare('SELECT credit_limit, free_ship_threshold, rank_min_sales FROM customer_groups WHERE name = ?').bind(f.name).first();
+    expect(g).toEqual({ credit_limit: 50_000_000, free_ship_threshold: 1_500_000, rank_min_sales: 100_000_000 });
+    await env.DB.prepare('DELETE FROM customer_groups WHERE name = ?').bind(f.name).run();
+    await expect(saveGroup(env.DB, staffId, null, { ...f, discount_percent: '1.5' })).rejects.toThrow('Chiết khấu');
+  });
+
   it('ghi nợ: chốt điều khoản vào đơn, kiểm hạn mức, không cho khách ngoài nhóm', async () => {
     const ok = await post('/orders', order('0938895951', true, 2), tok); // 200.000 - 10% = 180.000
     expect(ok.status).toBe(201);

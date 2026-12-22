@@ -185,7 +185,9 @@ export async function listGroups(db: D1Database): Promise<GroupRow[]> {
 }
 
 const intIn = (v: unknown, min: number, max: number, label: string) => {
-  const n = Number(String(v ?? '').trim() === '' ? 0 : v);
+  // Ô tiền gửi lên dạng "50.000.000"; chỉ bỏ dấu chấm khi đúng nhóm ba số để "7.5" không thành 75
+  const s = String(v ?? '').trim();
+  const n = Number(/^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
   if (!Number.isInteger(n) || n < min || n > max) throw new ApiError(422, 'bad_number', `${label} phải là số nguyên từ ${min} đến ${max}`);
   return n;
 };

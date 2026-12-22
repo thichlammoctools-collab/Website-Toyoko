@@ -12,17 +12,7 @@
   var slugify = function (s) { return plain(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100).replace(/-+$/, ''); };
   document.documentElement.classList.add('js');
 
-  /* Giá: chấm phân cách hàng nghìn khi gõ, giữ đúng vị trí con trỏ */
-  function money(el) {
-    var before = digits(el.value.slice(0, el.selectionStart || 0)).length;
-    var next = group(digits(el.value).replace(/^0+(?=\d)/, ''));
-    if (next === el.value) return;
-    el.value = next;
-    if (document.activeElement !== el) return;
-    var pos = 0;
-    for (var n = 0; pos < next.length && n < before; pos++) if (/\d/.test(next[pos])) n++;
-    el.setSelectionRange(pos, pos);
-  }
+  var money = window.adminMoney; // admin.client.js: chấm hàng nghìn khi gõ
   function priceHint(box) {
     var out = $('[data-price-hint]', box); if (!out) return;
     var val = function (k) { var i = $('[data-money=' + k + ']', box); return i && i.value ? Number(digits(i.value)) : null; };
@@ -75,11 +65,10 @@
     var d = dirty(); bar.classList.toggle('dirty', d);
     if (!isNew) $('[data-save-state]').textContent = d ? 'Có thay đổi chưa lưu' : 'Đã lưu';
   }
-  $$('[data-money]').forEach(money);
+  $$('[data-money]').forEach(money); // trước khi chụp trạng thái ban đầu
   var start = state();
   document.addEventListener('input', function (e) {
     var t = e.target;
-    if (t.hasAttribute('data-money')) money(t);
     if (t.classList.contains('oneline') && /\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' ');
     if (t.form === main) { if (t.name in auto) auto[t.name] = !t.value; if (t.name === 'name') autofill(); }
     refresh();

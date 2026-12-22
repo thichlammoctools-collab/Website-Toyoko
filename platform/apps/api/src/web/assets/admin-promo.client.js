@@ -1,4 +1,4 @@
-// Khuyến mãi: hiện đúng ô cần nhập, tạo mã tự động, thêm dấu chấm hàng nghìn, tìm sản phẩm, chép mã.
+// Khuyến mãi: hiện đúng ô cần nhập, tạo mã tự động, tìm sản phẩm, chép mã.
 (function () {
   var form = document.querySelector('[data-pm-form]');
 
@@ -22,12 +22,6 @@
     });
   }
   form.addEventListener('change', sync);
-
-  function dots(input) {
-    var d = input.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-    input.value = d.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  }
-  form.querySelectorAll('[data-money]').forEach(function (i) { dots(i); i.addEventListener('input', function () { dots(i); }); });
 
   var gen = form.querySelector('[data-gen-code]');
   if (gen) {

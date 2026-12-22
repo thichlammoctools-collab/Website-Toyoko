@@ -65,7 +65,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
                   <label>Phường/xã<input name="ward" maxlength={100} /></label>
                 </div>
                 <label>Số nhà, tên đường<input name="street" maxlength={255} /></label>
-                <label>Phí giao hàng (bỏ trống để tính tự động)<input name="shipping_fee" inputmode="numeric" maxlength={12} placeholder="Tự động" /></label>
+                <label>Phí giao hàng (bỏ trống để tính tự động)<input name="shipping_fee" data-money inputmode="numeric" maxlength={12} placeholder="Tự động" /></label>
               </div>
               <label>Ghi chú đơn hàng (khách xem được)<textarea name="note" rows={2} maxlength={500}></textarea></label>
             </section>
@@ -93,7 +93,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=1" defer></script>
+      <script src="/assets/order-new.js?v=2" defer></script>
     </AdminLayout>
   );
 }
