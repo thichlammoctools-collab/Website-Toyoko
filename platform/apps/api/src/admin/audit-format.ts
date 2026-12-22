@@ -19,6 +19,7 @@ const ACTIONS: Record<string, string> = {
   'refund.request': 'Tạo yêu cầu hoàn tiền', 'refund.cancel': 'Huỷ yêu cầu hoàn tiền', 'refund.done': 'Đã hoàn tiền', 'refund.reject': 'Từ chối hoàn tiền',
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
   'settings.notify': 'Đổi email nhận thông báo',
+  'shipment.courier': 'Đổi người giao',
   'staff.create': 'Tạo tài khoản nhân viên', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
   'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
   'warranty.activate': 'Kích hoạt bảo hành', 'warranty.claim': 'Xử lý yêu cầu bảo hành', 'warranty.reject': 'Từ chối kích hoạt bảo hành',
@@ -37,7 +38,11 @@ const FIELDS: Record<string, string> = {
   type: 'Loại khách', company_name: 'Công ty', tax_code: 'Mã số thuế', contact_name: 'Người liên hệ', contact_phone: 'SĐT liên hệ', address: 'Địa chỉ', group_id: 'Nhóm khách',
   discount_percent: 'Chiết khấu (%)', debt_days: 'Số ngày công nợ', debt_mode: 'Cách tính hạn trả', credit_limit: 'Hạn mức công nợ', free_ship_threshold: 'Miễn phí ship từ', rank_min_sales: 'Doanh số xét hạng', note: 'Ghi chú',
   roleId: 'Vai trò', level: 'Cấp bậc', managerId: 'Quản lý trực tiếp', permissions: 'Quyền', emails: 'Email nhận',
+<<<<<<< HEAD
   amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
+=======
+  courier: 'Người giao', amount: 'Số tiền', reason: 'Lý do', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
+>>>>>>> origin/main
   source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.

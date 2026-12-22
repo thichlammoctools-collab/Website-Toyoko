@@ -131,13 +131,16 @@ document.addEventListener('change', function (e) {
 })();
 
 // Đơn lẻ: bấm hình con mắt thì đổi thẻ xem nhanh ở cột phải, không tải lại trang. Màn hình hẹp không có cột phải nên mở thẳng đơn.
+// Đơn đang hiện sẵn trong thẻ thì bấm lần nữa mở chi tiết, để nút luôn có tác dụng nhìn thấy được.
 document.addEventListener('click', function (e) {
   var eye = e.target.closest('[data-peek]'), card = document.querySelector('.peek-card');
-  if (!eye || !card || !card.offsetParent || e.ctrlKey || e.metaKey) return;
+  if (!eye || !card || !card.offsetParent || e.ctrlKey || e.metaKey || eye.closest('tr').classList.contains('on')) return;
   e.preventDefault();
   card.querySelectorAll('.peek').forEach(function (p) { p.hidden = p.id !== eye.getAttribute('data-peek'); });
   document.querySelectorAll('.order-cards tr.on').forEach(function (r) { r.classList.remove('on'); });
   eye.closest('tr').classList.add('on');
+  // Chớp viền thẻ để thấy nội dung vừa đổi.
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
 });
 
 // Đóng gói: đếm số sản phẩm đã đối chiếu; đủ mọi dòng thì tự tích mục kiểm tra đầu tiên.

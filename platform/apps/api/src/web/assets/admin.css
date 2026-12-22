@@ -240,6 +240,7 @@ td .st[class*=pay-]{margin-top:4px}
 .c-code strong{white-space:nowrap}.c-code a{text-decoration:none}.c-code a:hover{text-decoration:underline}.c-name{font-weight:600;overflow-wrap:anywhere}.c-name small{font-weight:400}.c-pay .st{margin-left:4px}
 .order-cards tr.on td{background:#fff7f7}.order-cards td{vertical-align:middle}.order-cards .none td{padding:22px;color:#566276;text-align:center}.order-cards table{min-width:0}
 .eye{display:grid;place-items:center;width:33px;height:33px;border:1px solid #eec8cb;border-radius:7px;background:#fff}.eye:hover,.on .eye{background:#fff1f2;border-color:#a9141d}.c-eye{width:1%}
+.peek-card.flash{animation:peek-flash .9s ease-out}@keyframes peek-flash{0%{box-shadow:0 0 0 3px #c9131c}100%{box-shadow:0 0 0 3px transparent}}
 .peek-code{display:block;margin-bottom:7px;font-size:23px;line-height:28px;font-weight:800;letter-spacing:-.5px;overflow-wrap:anywhere}.peek dl,.facts,.lines,.totals{margin:12px 0}
 .peek dl>div,.lines>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #dfe4ec}dt{color:#566276;font-size:12px;line-height:18px}dd{margin:0;font-size:13px;line-height:18px;font-weight:600;overflow-wrap:anywhere}.peek dd{text-align:right}.peek dd small{display:block;color:#566276;font-weight:400}
 .peek-sum{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:10px 12px;border-radius:8px;background:#f4f6f9;font-size:12px}.peek-sum strong{font-size:19px;line-height:24px;font-weight:800}
@@ -325,3 +326,10 @@ td .st[class*=pay-]{margin-top:4px}
 /* Đăng ký đại lý */
 .app-cards{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}.app-cards .group-foot{flex-wrap:wrap}.app-cards .group-foot form{margin:0}.app-note{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#f4f6f9;color:#566276;font-size:12px;overflow-wrap:anywhere}.group-form textarea{width:100%;box-sizing:border-box}
 @media(max-width:640px){.app-cards{grid-template-columns:minmax(0,1fr)}}
+/* Người giao hàng */
+.courier-ext{display:none}.courier:has(option[value=ext]:checked) .courier-ext,.courier-form:has(input[value=ext]:checked) .courier-ext{display:block}
+.courier-form:has(input[value=ext]:checked) .courier-staff{display:none}form:has(option[value=ghn]:checked) .courier{display:none}
+.courier :is(input,select),.courier-form :is(input:not([type=radio]),select){display:block;width:100%;min-width:0;margin-top:4px;box-sizing:border-box}
+.seg{display:flex;gap:8px;margin:12px 0}.seg label{display:flex;align-items:center;gap:7px;margin:0;padding:8px 13px;border:1px solid transparent;border-radius:8px;background:#e9edf3;cursor:pointer}.seg label:has(:checked){border-color:#f0cdd0;background:#fff1f2;color:#a9141d}.seg input{width:auto;margin:0;accent-color:#c9131c}
+.courier-now{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;background:#f4f6f9}.courier-now>div{min-width:0}
+.courier-form .dlg-acts{display:flex;justify-content:flex-end;gap:8px}.ad-dialog .seg input{min-height:0}

@@ -3,6 +3,7 @@ import { ApiError, notFound } from '../lib/errors';
 import { cancelGhnOrder, createGhnOrder, mapGhnStatus, resolveAddress, type GhnConfig } from '../lib/ghn';
 import { transitionOrder, type Actor } from './orders';
 import { PAID_SUM } from './payments';
+import type { Courier } from './courier';
 
 export type Carrier = 'store' | 'ghn';
 interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; on_credit: number; paid: number; total: number; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null }
@@ -14,20 +15,25 @@ const load = async (db: D1Database, code: string) => {
 };
 
 export async function getShipments(db: D1Database, orderId: string) {
-  const { results } = await db.prepare('SELECT id, carrier, tracking_code, fee, cod_amount, status, created_at FROM shipments WHERE order_id = ? ORDER BY created_at').bind(orderId).all<{ id: string; carrier: Carrier; tracking_code: string | null; fee: number | null; cod_amount: number; status: string; created_at: number }>();
+  const { results } = await db.prepare(`SELECT s.id, s.carrier, s.tracking_code, s.fee, s.cod_amount, s.status, s.created_at, s.courier_staff_id, s.courier_name, s.courier_phone, r.name AS courier_role
+    FROM shipments s LEFT JOIN staff st ON st.id = s.courier_staff_id LEFT JOIN roles r ON r.id = st.role_id WHERE s.order_id = ? ORDER BY s.created_at`).bind(orderId)
+    .all<{ id: string; carrier: Carrier; tracking_code: string | null; fee: number | null; cod_amount: number; status: string; created_at: number; courier_staff_id: string | null; courier_name: string | null; courier_phone: string | null; courier_role: string | null }>();
   return results;
 }
 
 /** Số tiền còn phải thu khi giao hàng: đúng phần còn thiếu; đơn ghi công nợ thu sau nên không thu khi giao. */
 export const codDue = (o: { on_credit: number; payment_status: string; total: number; paid: number }) => (o.on_credit || o.payment_status !== 'unpaid' ? 0 : Math.max(0, o.total - o.paid));
 
-export interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string }
+export interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string; courier?: Courier | null; requireCourier?: boolean }
 
 /** Giao cho hãng vận chuyển: tạo vận đơn rồi chuyển đơn sang "đã giao cho hãng" (trừ kho). */
 export async function createShipment(db: D1Database, ghn: GhnConfig | null, code: string, input: CreateShipmentInput, actor: Actor, now = Date.now()) {
   const o = await load(db, code);
   if (o.status !== 'packing') throw new ApiError(409, 'bad_state', 'Chỉ giao cho hãng vận chuyển được khi đơn đang đóng gói');
   if (await db.prepare("SELECT 1 AS x FROM shipments WHERE order_id = ? AND status NOT IN ('cancelled')").bind(o.id).first()) throw new ApiError(409, 'shipment_exists', 'Đơn đã có vận đơn');
+  // Đơn tự giao mang đến cho khách thì phải biết ai đi giao; khách nhận tại cửa hàng thì không.
+  const courier = input.carrier === 'store' ? input.courier ?? null : null;
+  if (input.requireCourier && input.carrier === 'store' && !courier && (JSON.parse(o.shipping_address) as { ward?: string }).ward !== '') throw new ApiError(422, 'need_courier', 'Hãy chọn người giao hàng');
   const cod = codDue(o);
   const weightG = Math.max(100, Math.min(input.weightG ?? 1000, 50000));
   let tracking = (input.trackingCode ?? '').trim() || null; let fee: number | null = null; let raw: unknown = null;
@@ -48,7 +54,7 @@ export async function createShipment(db: D1Database, ghn: GhnConfig | null, code
   const id = crypto.randomUUID();
   try {
     await db.batch([
-      db.prepare("INSERT INTO shipments (id, order_id, carrier, tracking_code, fee, cod_amount, weight_g, status, raw, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?)").bind(id, o.id, input.carrier, tracking, fee, cod, weightG, raw ? JSON.stringify(raw) : null, now, now),
+      db.prepare("INSERT INTO shipments (id, order_id, carrier, tracking_code, fee, cod_amount, weight_g, status, raw, courier_staff_id, courier_name, courier_phone, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?, ?, ?, ?)").bind(id, o.id, input.carrier, tracking, fee, cod, weightG, raw ? JSON.stringify(raw) : null, courier?.staffId ?? null, courier?.name ?? null, courier?.phone ?? null, now, now),
       db.prepare('UPDATE orders SET shipping_carrier = ?, updated_at = ? WHERE id = ?').bind(input.carrier, now, o.id),
     ]);
   } catch (e) {
