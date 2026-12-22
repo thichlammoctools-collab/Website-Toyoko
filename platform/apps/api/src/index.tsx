@@ -10,6 +10,7 @@ import { content } from './routes/content';
 import { media } from './routes/media';
 import { orders } from './routes/orders';
 import { auth } from './routes/auth';
+import { me } from './routes/me';
 import { staffApi } from './routes/staff';
 import { warranty } from './routes/warranty';
 import { admin } from './admin';
@@ -47,6 +48,7 @@ const v1 = new Hono<AppEnv>()
   .route('/webhooks', webhooks)
   .route('/', orders)
   .route('/', auth)
+  .route('/', me)
   .route('/', staffApi)
   .route('/', warranty);
 

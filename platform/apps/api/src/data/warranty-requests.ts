@@ -41,7 +41,7 @@ export async function resolveScan(db: D1Database, raw: unknown): Promise<ScanRes
 }
 
 // ───────────── Khách gửi yêu cầu ─────────────
-export async function submitWarrantyRequest(db: D1Database, media: WarrantyMedia, f: Record<string, unknown>, now = Date.now(), beforeSave?: () => Promise<void>) {
+export async function submitWarrantyRequest(db: D1Database, media: WarrantyMedia, f: Record<string, unknown>, now = Date.now(), beforeSave?: () => Promise<void>, accountId: string | null = null) {
   const input = await checkWarrantyInput(db, f);
   const source = warrantySource(f.source);
   const shop = (typeof f.shop_name === 'string' ? f.shop_name.trim().slice(0, 150) : '') || null;
@@ -51,8 +51,8 @@ export async function submitWarrantyRequest(db: D1Database, media: WarrantyMedia
   const photos = await readWarrantyPhotos(f);
   await beforeSave?.(); // giới hạn số lần gửi: chỉ đếm yêu cầu hợp lệ, gõ sai không bị tính
   try {
-    await withStoredPhotos(media, photos, (keys) => db.prepare('INSERT INTO warranty_requests (id, serial, variant_id, phone, source, shop_name, images, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), input.serial, input.variantId, input.phone, source, source === 'dealer' ? shop : null, keys.length ? JSON.stringify(keys) : null, now, now).run());
+    await withStoredPhotos(media, photos, (keys) => db.prepare('INSERT INTO warranty_requests (id, serial, variant_id, phone, source, shop_name, images, created_at, updated_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), input.serial, input.variantId, input.phone, source, source === 'dealer' ? shop : null, keys.length ? JSON.stringify(keys) : null, now, now, accountId).run());
   } catch (e) { if (String(e).includes('UNIQUE')) throw waiting(); throw e; }
 }
 
@@ -76,7 +76,9 @@ export async function approveWarrantyRequest(db: D1Database, actor: string, id: 
   const dealerId = await checkDealer(db, source, f.dealer_id);
   const w = newWarranty(db, actor, { ...input, source, dealerId, images: imageKeys(r.images), activatedAt: r.created_at }, now);
   try {
-    await db.batch([...w.statements, db.prepare("UPDATE warranty_requests SET status = 'approved', staff_id = ?, updated_at = ? WHERE id = ?").bind(actor, now, id)]);
+    // Khách gửi khi đang đăng nhập: duyệt xong thì sản phẩm vào thẳng mục Bảo hành của tài khoản đó.
+    const link = db.prepare('INSERT OR IGNORE INTO account_warranties (account_id, warranty_id, created_at) SELECT account_id, ?, ? FROM warranty_requests WHERE id = ? AND account_id IS NOT NULL').bind(w.id, now, id);
+    await db.batch([...w.statements, link, db.prepare("UPDATE warranty_requests SET status = 'approved', staff_id = ?, updated_at = ? WHERE id = ?").bind(actor, now, id)]);
   } catch (e) { if (String(e).includes('UNIQUE')) throw serialTaken(); throw e; }
   return { code: w.code };
 }

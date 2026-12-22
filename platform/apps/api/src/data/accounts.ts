@@ -1,9 +1,6 @@
-import { ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
 import { safeEqual } from '../lib/payos';
 import { sendOne } from '../lib/notify';
-import { PAY_STATE_LABEL, payStateOf } from './pay-state';
-import { PAID_SUM } from './payments';
 import type { Env } from '../env';
 import type { GoogleIdentity } from '../lib/google';
 
@@ -78,6 +75,8 @@ export async function loginWithGoogle(db: D1Database, g: GoogleIdentity, device:
   return { token: await openSession(db, account.id, device, ip, now), account };
 }
 
+/** Lấy mã phiên của khách từ tiêu đề Authorization. */
+export const bearerToken = (header: string | undefined) => /^Bearer ([0-9a-f]{64})$/.exec(header ?? '')?.[1];
 export async function accountFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Account | null> {
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   return db.prepare(`SELECT a.id, a.email, a.name, a.type FROM sessions s JOIN customer_accounts a ON a.id = s.subject_id
@@ -85,9 +84,4 @@ export async function accountFromToken(db: D1Database, token: string | undefined
 }
 export async function logoutToken(db: D1Database, token: string, now = Date.now()) {
   await db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ? AND subject_type = 'customer'").bind(now, await sha256Hex(token)).run();
-}
-
-export async function myOrders(db: D1Database, email: string) {
-  const { results } = await db.prepare(`SELECT o.code, o.status, o.total, o.payment_method, o.payment_status, o.on_credit, o.customer_phone, o.created_at, ${PAID_SUM} AS paid FROM orders o WHERE lower(o.customer_email) = ? ORDER BY o.created_at DESC LIMIT 50`).bind(email).all<{ code: string; status: OrderStatus; total: number; payment_method: string; payment_status: string; on_credit: number; paid: number; customer_phone: string; created_at: number }>();
-  return results.map(({ on_credit, paid, ...o }) => ({ ...o, status_label: ORDER_STATUS_LABEL[o.status], payment_label: PAY_STATE_LABEL[payStateOf({ on_credit, paid, payment_status: o.payment_status })] }));
 }

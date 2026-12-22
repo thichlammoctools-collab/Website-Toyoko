@@ -4,15 +4,14 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { rankFor, rankGroupsOf, salesOf } from '../data/dealer-stats';
 import { accountLedger, activeTerms } from '../data/groups';
-import { accountFromToken, loginWithGoogle, logoutToken, myOrders, requestOtp, verifyOtp } from '../data/accounts';
-import { getOrderView } from '../data/orders';
+import { accountFromToken, bearerToken, loginWithGoogle, logoutToken, requestOtp, verifyOtp } from '../data/accounts';
 import { ApiError, notFound } from '../lib/errors';
 import { verifyGoogleToken } from '../lib/google';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 
-const bearer = (c: Context<AppEnv>) => /^Bearer ([0-9a-f]{64})$/.exec(c.req.header('authorization') ?? '')?.[1];
+const bearer = (c: Context<AppEnv>) => bearerToken(c.req.header('authorization'));
 const clientIds = (c: Context<AppEnv>) => (c.env.GOOGLE_CLIENT_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-async function requireAccount(c: Context<AppEnv>) {
+export async function requireAccount(c: Context<AppEnv>) {
   const a = await accountFromToken(c.env.DB, bearer(c));
   if (!a) throw new ApiError(401, 'unauthorized', 'Vui lòng đăng nhập');
   return a;
@@ -47,7 +46,6 @@ export const auth = new Hono<AppEnv>()
   })
 
   .post('/auth/logout', async (c) => { const t = bearer(c); if (t) await logoutToken(c.env.DB, t); return c.json({ data: { ok: true } }); })
-  .get('/me', async (c) => { c.header('Cache-Control', 'no-store'); return c.json({ data: await requireAccount(c) }); })
   .get('/me/dealer', async (c) => {
     const a = await requireAccount(c);
     if (a.type !== 'dealer') throw notFound('Tài khoản này không phải đại lý');
@@ -60,13 +58,4 @@ export const auth = new Hono<AppEnv>()
       group: terms ? { name: terms.name, discount: terms.discount_percent, debtDays: terms.debt_days, debtMode: terms.debt_mode, creditLimit: terms.credit_limit } : null,
       debt: { owed: debt.ledger.owed, overdue: debt.ledger.overdue, nextDue: debt.ledger.nextDue },
     } });
-  })
-  .get('/me/orders', async (c) => { const a = await requireAccount(c); c.header('Cache-Control', 'no-store'); return c.json({ data: (await myOrders(c.env.DB, a.email)).map(({ customer_phone, ...o }) => o) }); })
-  .get('/me/orders/:code', async (c) => {
-    const a = await requireAccount(c);
-    const o = (await myOrders(c.env.DB, a.email)).find((x) => x.code === c.req.param('code'));
-    const view = o ? await getOrderView(c.env.DB, o.code, o.customer_phone) : null;
-    if (!view) throw notFound('Không tìm thấy đơn hàng');
-    c.header('Cache-Control', 'no-store');
-    return c.json({ data: view });
   });

@@ -124,11 +124,14 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var cart = function () { try { var v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   var $ = function (s, r) { return (r || document).querySelector(s); };
+  var TK = 'toyoko_token_v1';
+  var token = function () { var t = localStorage.getItem(TK) || ''; return /^[0-9a-f]{64}$/.test(t) ? t : ''; };
   function api(path, opts) {
-    var tk = localStorage.getItem('toyoko_token_v1');
-    if (tk && /^[0-9a-f]{64}$/.test(tk)) { opts = Object.assign({}, opts); opts.headers = Object.assign({ authorization: 'Bearer ' + tk }, opts.headers); }
-    return fetch('/api/v1' + path, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'Có lỗi xảy ra, vui lòng thử lại'); e.code = j.error && j.error.code; throw e; } return j.data; }); });
+    var tk = token();
+    if (tk) { opts = Object.assign({}, opts); opts.headers = Object.assign({ authorization: 'Bearer ' + tk }, opts.headers); }
+    return fetch('/api/v1' + path, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) { var er = j.error || {}, d = er.code === 'validation_error' && er.details && er.details[0]; var e = new Error((d && d.message) || er.message || 'Có lỗi xảy ra, vui lòng thử lại'); e.status = r.status; e.code = j.error && j.error.code; throw e; } return j.data; }); });
   }
+  function putJson(path, body) { return api(path, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
   function postJson(path, body) { return api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
 
   /* ---- Trang thanh toán ---- */
@@ -180,6 +183,18 @@
       });
       form.couponCode.addEventListener('input', function () { showCoupon('', false); });
       refresh();
+      /* Đã đăng nhập: điền sẵn các ô còn trống. Phiên hết hạn thì mời đăng nhập lại. */
+      if (token()) api('/me').then(function (m) {
+        var f = form.elements, ad = m.address || {}, prov = f.provinceCode.value;
+        var fill = function (k, v) { if (v && !f[k].value) f[k].value = v; };
+        fill('recipientName', m.name); fill('phone', m.phone); fill('email', m.email);
+        // Khách đã gõ dở địa chỉ khác thì không trộn với địa chỉ đã lưu.
+        if (!prov && !f.ward.value && !f.street.value) { fill('provinceCode', ad.provinceCode); fill('ward', ad.ward); fill('street', ad.street); }
+        var note = $('[data-checkout-account]'); note.innerHTML = 'Đơn này sẽ nằm trong tài khoản <strong>' + esc(m.email) + '</strong>.'; note.hidden = false;
+        $('[data-save-address]').hidden = false; f.saveAddress.checked = !m.address;
+        if (f.provinceCode.value !== prov) refresh();
+      }).catch(function (e) { if (e.status === 401) { localStorage.removeItem(TK); $('[data-checkout-login]').hidden = false; refresh(); } });
+      else $('[data-checkout-login]').hidden = false;
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var btn = $('[data-checkout-submit]');
@@ -198,8 +213,15 @@
         btn.disabled = true; btn.textContent = 'Đang gửi đơn...'; showErr('');
         postJson('/orders', body).then(function (o) {
           localStorage.removeItem(KEY);
-          if (o.checkoutUrl) { location.href = o.checkoutUrl; return; }
-          location.href = '/tra-cuu-don?code=' + encodeURIComponent(o.code) + '&phone=' + encodeURIComponent(body.customer.phone) + '&new=1';
+          var go = function (url) { location.href = url; };
+          if (token() && !$('[data-checkout-account]').hidden) {
+            // Lưu địa chỉ không được cũng không sao, đơn đã đặt xong.
+            var ad = body.shippingAddress, open = function () { go(o.checkoutUrl || '/tai-khoan/don-hang/' + encodeURIComponent(o.code) + '?new=1'); };
+            if (f.saveAddress.checked) putJson('/me', { name: ad.recipientName, phone: ad.phone, address: { provinceCode: ad.provinceCode, ward: ad.ward, street: ad.street } }).then(open, open);
+            else open();
+            return;
+          }
+          go(o.checkoutUrl || '/tra-cuu-don?code=' + encodeURIComponent(o.code) + '&phone=' + encodeURIComponent(body.customer.phone) + '&new=1');
         }).catch(function (err) { showErr(err.message); btn.disabled = false; btn.textContent = 'Đặt hàng'; });
       });
     }
@@ -210,6 +232,35 @@
     var pay = o.status === 'cancelled' && o.payment_status === 'unpaid' ? '' : '<span>Thanh toán <span class="order-status">' + esc(o.payment_label) + '</span></span>';
     return '<p class="order-states"><span>Giao hàng <span class="order-status">' + esc(o.status_label) + '</span></span>' + pay + '</p>';
   };
+  var when = function (t) { return new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }); };
+  /* Các khối của trang xem đơn, dùng chung cho tra cứu và trang tài khoản. */
+  var payBlock = function (o) {
+    var p = o.payment;
+    if (p && p.qr_url) return '<h2>Chuyển khoản</h2><img class="qr" src="' + esc(p.qr_url) + '" alt="Mã QR chuyển khoản">' +
+      '<p>Ngân hàng: <strong>' + esc(p.bank.bankId) + '</strong><br>Số tài khoản: <strong>' + esc(p.bank.accountNo) + '</strong><br>Chủ tài khoản: <strong>' + esc(p.bank.accountName) + '</strong><br>Số tiền: <strong>' + fmt(o.total) + '</strong><br>Nội dung: <strong>' + esc(p.transfer_content) + '</strong></p>' +
+      (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa nhận được tiền trước ' + when(o.payment_expires_at) + '.</p>' : '');
+    if (p && p.checkout_url) return '<p><a class="btn btn-primary" href="' + esc(p.checkout_url) + '">Thanh toán ngay</a></p>' + (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa thanh toán trước ' + when(o.payment_expires_at) + '.</p>' : '');
+    return o.payment_method === 'cod' && !o.on_credit ? '<p>Thanh toán khi nhận hàng (COD).</p>' : '';
+  };
+  var itemsBlock = function (o) {
+    return '<h2>Sản phẩm</h2>' + o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
+      '<div class="co-line"><span>Vận chuyển</span><span>' + (o.shipping_fee ? fmt(o.shipping_fee) : 'Miễn phí') + '</span></div>' +
+      (o.discount ? '<div class="co-line"><span>Giảm giá</span><span>-' + fmt(o.discount) + '</span></div>' : '') +
+      '<div class="co-line"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div>';
+  };
+  var shipBlock = function (o) {
+    return o.shipments.map(function (s) {
+      return '<h2>Vận đơn</h2><p>Đơn vị giao: <strong>' + esc(s.carrier) + '</strong>' + (s.tracking_code ? '<br>Mã vận đơn: <strong>' + esc(s.tracking_code) + '</strong>' : '') +
+        (s.tracking_url ? '<br><a href="' + esc(s.tracking_url) + '" target="_blank" rel="noopener">Xem hành trình trên trang của hãng</a>' : '') + '</p>' +
+        (s.events.length ? '<ul>' + s.events.map(function (e) { return '<li>' + when(e.occurred_at) + ': ' + esc(e.description) + '</li>'; }).join('') + '</ul>' : '');
+    }).join('');
+  };
+  var addressBlock = function (o) {
+    var a = o.shipping_address || {};
+    return '<h2>Giao đến</h2><p>' + esc(o.customer_name) + ' – ' + esc(o.customer_phone) + '<br>' + esc([a.street, a.ward, a.provinceName || a.provinceCode].filter(Boolean).join(', ')) + '</p>';
+  };
+  var stepsBlock = function (o) { return '<h2>Tiến trình</h2><ol>' + o.events.map(function (e) { return '<li>' + esc(e.label) + ' – ' + when(e.created_at) + '</li>'; }).join('') + '</ol>'; };
+  window.QP = { api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
   /* ---- Tra cứu đơn ---- */
   var tf = $('[data-track-form]');
   if (tf) {
@@ -220,23 +271,11 @@
         .catch(function (e) { out.innerHTML = ''; terr.textContent = e.message; terr.hidden = false; });
     };
     var render = function (o, phone, isNew) {
-      var a = o.shipping_address || {};
       var html = '';
-      if (isNew) html += '<div class="order-box"><h2>Đặt hàng thành công!</h2><p>Mã đơn của bạn: <strong>' + esc(o.code) + '</strong>. Hãy lưu lại mã này cùng số điện thoại để tra cứu.</p></div>';
+      if (isNew) html += '<div class="order-box"><h2>Đặt hàng thành công!</h2><p>Mã đơn của bạn: <strong>' + esc(o.code) + '</strong>. Hãy lưu lại mã này cùng số điện thoại để tra cứu.</p>' + (token() ? '' : '<p>Muốn xem mọi đơn, thanh toán và bảo hành ở một chỗ? <a href="/tai-khoan">Tạo tài khoản bằng email</a>.</p>') + '</div>';
       html += '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o);
-      if (o.payment && o.payment.qr_url) {
-        html += '<h2>Chuyển khoản</h2><img class="qr" src="' + esc(o.payment.qr_url) + '" alt="Mã QR chuyển khoản">' +
-          '<p>Ngân hàng: <strong>' + esc(o.payment.bank.bankId) + '</strong><br>Số tài khoản: <strong>' + esc(o.payment.bank.accountNo) + '</strong><br>Chủ tài khoản: <strong>' + esc(o.payment.bank.accountName) + '</strong><br>Số tiền: <strong>' + fmt(o.total) + '</strong><br>Nội dung: <strong>' + esc(o.payment.transfer_content) + '</strong></p>' +
-          (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa nhận được tiền trước ' + new Date(o.payment_expires_at).toLocaleString('vi-VN') + '.</p>' : '');
-      } else if (o.payment && o.payment.checkout_url) {
-        html += '<p><a class="btn btn-primary" href="' + esc(o.payment.checkout_url) + '">Thanh toán ngay</a></p>' + (o.payment_expires_at ? '<p class="muted">Đơn sẽ tự huỷ nếu chưa thanh toán trước ' + new Date(o.payment_expires_at).toLocaleString('vi-VN') + '.</p>' : '');
-      } else if (o.payment_method === 'cod') html += '<p>Thanh toán khi nhận hàng (COD).</p>';
-      html += '<h2>Sản phẩm</h2>' + o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
-        '<div class="co-line"><span>Vận chuyển</span><span>' + (o.shipping_fee ? fmt(o.shipping_fee) : 'Miễn phí') + '</span></div>' +
-        (o.discount ? '<div class="co-line"><span>Giảm giá</span><span>-' + fmt(o.discount) + '</span></div>' : '') +
-        '<div class="co-line"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div>' +
-        '<h2>Giao đến</h2><p>' + esc(o.customer_name) + ' – ' + esc(o.customer_phone) + '<br>' + esc([a.street, a.ward, a.provinceName || a.provinceCode].filter(Boolean).join(', ')) + '</p>' +
-        '<h2>Tiến trình</h2><ol>' + o.events.map(function (e) { return '<li>' + esc(e.label) + ' – ' + new Date(e.created_at).toLocaleString('vi-VN') + '</li>'; }).join('') + '</ol>';
+      html += payBlock(o);
+      html += itemsBlock(o) + shipBlock(o) + addressBlock(o) + stepsBlock(o);
       if (o.can_cancel) html += '<button class="btn" data-cancel-order>Huỷ đơn</button>';
       html += '</div>';
       out.innerHTML = html;
@@ -251,73 +290,10 @@
     var qs = new URLSearchParams(location.search);
     if (qs.get('code') && qs.get('phone')) { tf.phone.value = qs.get('phone'); load(qs.get('code'), qs.get('phone'), qs.get('new') === '1'); history.replaceState(null, '', '/tra-cuu-don'); }
   }
-  /* ---- Tài khoản khách: đăng nhập bằng mã email hoặc Google, xem đơn của mình ---- */
-  var acc = $('[data-account]');
-  if (acc) {
-    var TK = 'toyoko_token_v1';
-    var aerr = $('[data-account-error]'); var abody = $('[data-account-body]');
-    var tok = function () { return localStorage.getItem(TK) || ''; };
-    var authApi = function (path, opts) { opts = opts || {}; opts.headers = Object.assign({}, opts.headers, { authorization: 'Bearer ' + tok() }); return api(path, opts); };
-    var showErr = function (e) { aerr.textContent = e.message || 'Có lỗi xảy ra'; aerr.hidden = false; };
-    var done = function (r) { localStorage.setItem(TK, r.token); showOrders(r.account); };
-    var showLogin = function (o) {
-      aerr.hidden = true;
-      var html = '';
-      if (o.otp) html += '<form data-otp-form class="track-form"><label>Email<input name="email" type="email" required autocomplete="email"></label>' +
-        '<label data-code-row hidden>Mã 6 số trong email<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>' +
-        '<button class="btn btn-primary" type="submit" data-otp-btn>Gửi mã đăng nhập</button></form>';
-      if (o.google) html += '<div data-google style="margin-top:12px"></div>';
-      if (!o.otp && !o.google) html += '<p class="muted">Đăng nhập chưa được bật. Bạn vẫn đặt hàng và tra cứu đơn bình thường.</p>';
-      abody.innerHTML = html;
-      var f = $('[data-otp-form]', abody);
-      if (f) {
-        var sent = false;
-        f.addEventListener('submit', function (e) {
-          e.preventDefault(); aerr.hidden = true;
-          if (!sent) postJson('/auth/otp/request', { email: f.email.value.trim() }).then(function () { sent = true; $('[data-code-row]', f).hidden = false; f.email.readOnly = true; $('[data-otp-btn]', f).textContent = 'Đăng nhập'; f.code.focus(); }).catch(showErr);
-          else postJson('/auth/otp/verify', { email: f.email.value.trim(), code: f.code.value.trim() }).then(done).catch(showErr);
-        });
-      }
-      if (o.google && o.googleClientIds[0]) {
-        var sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
-        sc.onload = function () {
-          google.accounts.id.initialize({ client_id: o.googleClientIds[0], callback: function (r) { postJson('/auth/google', { idToken: r.credential }).then(done).catch(showErr); } });
-          google.accounts.id.renderButton($('[data-google]', abody), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'vi' });
-        };
-        document.head.appendChild(sc);
-      }
-    };
-    var showOrders = function (account) {
-      abody.innerHTML = '<p>Xin chào <strong>' + esc(account.email) + '</strong> <button class="btn" data-logout>Đăng xuất</button></p><div data-dealer></div><h2>Đơn hàng của tôi</h2><div data-orders><p class="muted">Đang tải...</p></div><div data-order-detail></div>';
-      $('[data-logout]', abody).addEventListener('click', function () { authApi('/auth/logout', { method: 'POST' }).catch(function () {}); localStorage.removeItem(TK); init(); });
-      if (account.type === 'dealer') authApi('/me/dealer').then(function (d) {
-        var r = d.rank, g = d.group, dueTxt = d.debt.nextDue ? ' · hạn gần nhất ' + new Date(d.debt.nextDue).toLocaleDateString('vi-VN') : '';
-        $('[data-dealer]', abody).innerHTML = '<div class="order-box"><h2>Đại lý' + (g ? ' – nhóm ' + esc(g.name) : '') + '</h2>' +
-          '<div class="co-line"><span>Doanh số 12 tháng gần nhất</span><strong>' + fmt(d.sales) + '</strong></div>' +
-          '<div class="co-line"><span>Số đơn đã giao</span><span>' + d.orders + '</span></div>' +
-          '<div class="co-line"><span>Hạng hiện tại</span><span>' + esc(r.current || 'Chưa xếp hạng') + '</span></div>' +
-          (r.next ? '<p class="muted">Còn ' + fmt(r.missing) + ' doanh số để lên hạng ' + esc(r.next.name) + (r.next.discount ? ' (chiết khấu ' + r.next.discount + '%)' : '') + '.</p>' : '') +
-          (g && g.discount ? '<div class="co-line"><span>Chiết khấu của bạn</span><span>' + g.discount + '%</span></div>' : '') +
-          (g && g.debtDays ? '<div class="co-line"><span>Công nợ</span><span>' + (d.debt.owed ? fmt(d.debt.owed) + (d.debt.overdue ? ' (quá hạn ' + fmt(d.debt.overdue) + ')' : '') + dueTxt : 'Không có') + '</span></div>' : '') + '</div>';
-      }).catch(function () {});
-      authApi('/me/orders').then(function (rows) {
-        $('[data-orders]', abody).innerHTML = rows.length ? rows.map(function (o) { return '<div class="co-line"><a href="#" data-code="' + esc(o.code) + '">' + esc(o.code) + '</a><span>' + new Date(o.created_at).toLocaleDateString('vi-VN') + ' – ' + fmt(o.total) + '</span></div>' + states(o); }).join('') : '<p class="muted">Chưa có đơn nào dùng email này.</p>';
-      }).catch(showErr);
-      abody.addEventListener('click', function (e) {
-        var a = e.target.closest('[data-code]'); if (!a) return; e.preventDefault();
-        authApi('/me/orders/' + encodeURIComponent(a.getAttribute('data-code'))).then(function (o) {
-          $('[data-order-detail]', abody).innerHTML = '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o) +
-            o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
-            '<div class="co-line"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div><ol>' + o.events.map(function (ev) { return '<li>' + esc(ev.label) + ' – ' + new Date(ev.created_at).toLocaleString('vi-VN') + '</li>'; }).join('') + '</ol></div>';
-        }).catch(showErr);
-      });
-    };
-    var init = function () {
-      if (tok()) authApi('/me').then(showOrders).catch(function () { localStorage.removeItem(TK); api('/auth/options').then(showLogin).catch(showErr); });
-      else api('/auth/options').then(showLogin).catch(showErr);
-    };
-    init();
-  }
+  /* Kích hoạt bảo hành khi đã đăng nhập: gửi kèm phiên để sản phẩm vào tài khoản. */
+  var af = $('form[action="/bao-hanh/kich-hoat"]');
+  if (af && token()) { var ti = document.createElement('input'); ti.type = 'hidden'; ti.name = 'account_token'; ti.value = token(); af.appendChild(ti); }
+
   /* ---- Bảo hành điện tử: tra cứu và gửi yêu cầu ---- */
   var wf = $('[data-warranty-form]');
   if (wf) {

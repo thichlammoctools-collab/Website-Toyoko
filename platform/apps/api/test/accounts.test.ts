@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
-import { accountFromToken, loginWithGoogle, logoutToken, myOrders, requestOtp, verifyOtp } from '../src/data/accounts';
+import { accountFromToken, loginWithGoogle, logoutToken, requestOtp, verifyOtp } from '../src/data/accounts';
 import { verifyGoogleToken } from '../src/lib/google';
 import { createOrder } from '../src/data/orders';
 import type { Env } from '../src/env';
@@ -62,10 +62,9 @@ describe('đăng nhập bằng OTP email', () => {
     const o = await createOrder(env.DB, { items: [{ variantId: 'vf1', quantity: 1 }], customer: { name: 'K', phone: '0938895920', email: 'don@example.com' }, shippingAddress: { recipientName: 'K', phone: '0938895920', provinceCode: 'hcm', ward: 'P10', street: '1 Bình Thới' }, shippingOption: { carrier: 'store' }, paymentMethod: 'cod' });
     await ask('don@example.com');
     const { token } = await verifyOtp(env.DB, 'don@example.com', lastCode, '', '');
-    expect((await myOrders(env.DB, 'don@example.com')).map((x) => x.code)).toEqual([o.code]);
     const h = { authorization: `Bearer ${token}` };
-    const list = await (await call('/api/v1/me/orders', { headers: h })).json() as { data: { code: string }[] };
-    expect(list.data[0]!.code).toBe(o.code);
+    const list = await (await call('/api/v1/me/orders', { headers: h })).json() as { data: { rows: { code: string }[] } };
+    expect(list.data.rows.map((x) => x.code)).toEqual([o.code]);
     expect(JSON.stringify(list)).not.toContain('0938895920');
     expect((await call(`/api/v1/me/orders/${o.code}`, { headers: h })).status).toBe(200);
     expect((await call('/api/v1/me/orders/KHONGCO', { headers: h })).status).toBe(404);
