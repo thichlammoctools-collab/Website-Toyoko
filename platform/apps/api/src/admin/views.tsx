@@ -138,7 +138,7 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: 'bell', show: owner },
       { key: 'staff', path: 'nhan-vien', label: 'Nhân viên', icon: 'person', show: owner },
       { key: 'roles', path: 'phan-quyen', label: 'Phân quyền', icon: 'lock', show: owner },
-      { key: 'audit', path: 'nhat-ky', label: 'Nhật ký', icon: 'doc', show: owner },
+      { key: 'audit', path: 'nhat-ky', label: 'Nhật ký', icon: 'doc', show: can(staff, 'audit.read') },
     ] },
   ];
   return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
@@ -837,7 +837,7 @@ const groupDebt = (g: GroupRow) => (g.debt_days ? `${g.debt_days} ngày, ${g.deb
 
 export function GroupsPage({ staff, rows, flash, q, state, form, editId }: { staff: Staff; rows: GroupRow[]; flash?: Flash; q?: string; state?: 'on' | 'off'; form?: Record<string, unknown>; editId?: string }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
-  const canEdit = can(staff, 'customers.write');
+  const canEdit = can(staff, 'groups.write');
   const needle = q?.toLocaleLowerCase('vi');
   const found = rows.filter((g) => !needle || g.name.toLocaleLowerCase('vi').includes(needle));
   const on = found.filter((g) => g.is_active).length;

@@ -547,7 +547,8 @@ const applicationsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 |
 };
 admin.get('/dang-ky-dai-ly', requireStaff('customers.read'), (c) => applicationsPage(c, flashOf(c)));
 const applicationAction = (action: 'duyet' | 'tu-choi' | 'da-lien-he', ok: string) =>
-  admin.post(`/dang-ky-dai-ly/:id/${action}`, requireStaff('customers.write'), async (c) => {
+  // "Đã liên hệ" chỉ là ghi chú theo dõi; duyệt và từ chối mới cần quyền duyệt.
+  admin.post(`/dang-ky-dai-ly/:id/${action}`, requireStaff(action === 'da-lien-he' ? 'customers.write' : 'dealers.approve'), async (c) => {
     const f = await c.req.parseBody(); const id = c.req.param('id')!; const actor = c.get('staff').id;
     try {
       if (action === 'duyet') await approveApplication(c.env.DB, actor, id, f);
@@ -570,7 +571,7 @@ const groupsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 |
 };
 admin.get('/nhom-khach', requireStaff('customers.read'), (c) => groupsPage(c, flashOf(c)));
 const groupSave = (path: string, idOf: (c: Context<AppEnv>) => string | null, ok: string) =>
-  admin.post(path, requireStaff('customers.write'), async (c) => {
+  admin.post(path, requireStaff('groups.write'), async (c) => {
     const form = await c.req.parseBody();
     const id = idOf(c);
     try { await saveGroup(c.env.DB, c.get('staff').id, id, form); return c.redirect(`/quan-tri/nhom-khach?ok=${encodeURIComponent(ok)}`, 303); }
@@ -596,7 +597,7 @@ admin.post('/cong-no/:id/thanh-toan/:pid/huy', requireStaff('debts.write'), asyn
 });
 
 // ── Nhật ký và bảo hành ──
-admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
+admin.get('/nhat-ky', requireStaff('audit.read'), async (c) => {
   const one = (k: string) => c.req.query(k)?.trim() || undefined;
   const f = { q: qOf(c), staff: one('staff'), type: one('type'), from: one('from'), to: one('to'), page: pageNo(c) };
   return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, f))} f={f} />);

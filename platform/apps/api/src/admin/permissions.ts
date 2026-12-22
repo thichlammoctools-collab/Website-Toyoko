@@ -11,6 +11,8 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'debts.read', label: 'Xem công nợ' },
     { key: 'debts.write', label: 'Ghi nhận thanh toán công nợ' },
     { key: 'customers.write', label: 'Đặt khách là đại lý, sửa thông tin công ty' },
+    { key: 'dealers.approve', label: 'Duyệt, từ chối đăng ký đại lý' },
+    { key: 'groups.write', label: 'Tạo, sửa nhóm khách và mức giá' },
     { key: 'products.read', label: 'Xem sản phẩm' },
     { key: 'products.write', label: 'Sửa sản phẩm, giá' },
     { key: 'coupons.write', label: 'Tạo mã giảm giá và chương trình khuyến mãi' },
@@ -26,7 +28,9 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
   ] },
   { title: 'Báo cáo, kế toán', items: [
     { key: 'reports.read', label: 'Xem báo cáo' },
-    { key: 'exports.write', label: 'Xuất file cho MISA' },
+    { key: 'reports.export', label: 'Xuất báo cáo ra Excel, bản in' },
+    { key: 'exports.write', label: 'Xuất file cho MISA, danh sách đơn và khách' },
+    { key: 'audit.read', label: 'Xem nhật ký thao tác' },
   ] },
 ];
 /** Ai xử lý hoặc theo dõi tiền thì xem được trang hoàn tiền; chỉ xem đơn (như kho) thì không. */
@@ -37,6 +41,7 @@ export const INVOICE_EDIT = ['orders.write', 'debts.write'];
 export const NEEDS: Record<string, string> = {
   'orders.write': 'orders.read', 'refunds.write': 'orders.read', 'payments.read': 'orders.read', 'shipments.write': 'orders.read',
   'customers.write': 'customers.read', 'debts.write': 'debts.read', 'products.write': 'products.read', 'inventory.write': 'inventory.read', 'warranty.write': 'warranty.read',
+  'dealers.approve': 'customers.read', 'groups.write': 'customers.read', 'reports.export': 'reports.read',
 };
 export const withRequiredReads = (perms: string[]) => [...new Set(perms.flatMap((p) => (NEEDS[p] ? [p, NEEDS[p]] : [p])))];
 export const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
