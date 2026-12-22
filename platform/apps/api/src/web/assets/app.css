@@ -318,3 +318,6 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
 }
 
 .order-states{display:flex;flex-wrap:wrap;gap:8px 20px}
+
+/* Nút Tra cứu (đơn hàng, bảo hành) nằm bên phải, cùng quy ước với trang quản trị */
+[data-track-form] button[type=submit],[data-warranty-form] button[type=submit]{display:flex;width:fit-content;margin-left:auto}

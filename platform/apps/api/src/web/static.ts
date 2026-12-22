@@ -13,6 +13,8 @@ import orderNewJs from './assets/order-new.client.js';
 import scanCss from './assets/scan.css';
 import scanJs from './assets/scan.client.js';
 import zxingJs from '@zxing/library/umd/index.min.js';
+import stockCss from './assets/admin-stock.css';
+import stockJs from './assets/admin-stock.client.js';
 import productJs from './assets/product-form.client.js';
 import warrantyScanJs from './assets/warranty-scan.client.js';
 import webpJs from './assets/webp.client.js';
@@ -40,6 +42,8 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'scan.js': { body: scanJs, type: 'text/javascript; charset=utf-8' },
   // Chỉ tải khi trình duyệt không có sẵn bộ đọc mã vạch (iPhone, máy tính)
   'zxing.js': { body: zxingJs, type: 'text/javascript; charset=utf-8' },
+  'admin-stock.css': { body: stockCss, type: 'text/css; charset=utf-8' },
+  'admin-stock.js': { body: stockJs, type: 'text/javascript; charset=utf-8' },
   'product-form.js': { body: productJs, type: 'text/javascript; charset=utf-8' },
   'warranty-scan.js': { body: warrantyScanJs, type: 'text/javascript; charset=utf-8' },
   'webp.js': { body: webpJs, type: 'text/javascript; charset=utf-8' },

@@ -7,7 +7,7 @@ import { can } from './auth';
 import { PAY_FILTER_LABEL, PAY_FILTERS, PAY_STATE_LABEL, payStateOf, type PayFilter } from '../data/pay-state';
 import { avatarUrl } from '../data/staff-avatar';
 import type { AdminOrderRow } from '../data/admin-orders';
-import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
+import type { AdminCategory, AdminProduct } from '../data/admin-catalog';
 import type { NotifRow } from '../data/notifications';
 import type { AccountFilter, AccountRow } from '../data/dealers';
 import type { Dashboard } from '../data/dashboard';
@@ -40,11 +40,11 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=14" />
+        <link rel="stylesheet" href="/assets/admin.css?v=20" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=1" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=4" defer></script>
+        <script src="/assets/admin.js?v=20" defer></script>
       </head>
       <body>
         {staff ? (
@@ -434,7 +434,7 @@ const Pager = ({ base, q, extra, page, pages }: { base: string; q?: string; extr
   const href = (p: number) => `${base}?${new URLSearchParams({ ...extra, ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
   return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
 };
-const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
+export const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
 
 export function CategoriesPage({ staff, rows, flash, siteOrigin }: { staff: Staff; rows: AdminCategory[]; flash?: Flash; siteOrigin?: string }) {
   const w = can(staff, 'products.write');
@@ -725,48 +725,6 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
   );
 }
 
-export function StockPage({ staff, rows, warehouse, total, page, pages, q, flash }: { staff: Staff; rows: StockRow[]; warehouse: { name: string } | null | undefined; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
-  const w = can(staff, 'inventory.write');
-  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
-  return (
-    <AdminLayout title="Tồn kho" staff={staff} nav="stock">
-      <h1>Tồn kho <small>({total} phiên bản · {warehouse?.name ?? 'chưa có kho'})</small></h1>
-      <FlashMsg f={flash} />
-      <p class="muted">"Chưa theo dõi" nghĩa là chưa nhập tồn: hệ thống không chặn bán và không trừ kho. Nhập số lượng để bắt đầu theo dõi.</p>
-      <Search action="/quan-tri/ton-kho" q={q} placeholder="Tìm tên, mã SKU" />
-      <div class="table-wrap"><table>
-        <thead><tr><th>Sản phẩm</th><th class="num">Tồn</th><th class="num">Đang giữ</th><th class="num">Có thể bán</th>{w && <th>Nhập thêm</th>}{w && <th>Kiểm kê</th>}<th></th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr>
-            <td>{r.name}<br /><span class="muted">{r.sku}{r.on_hand != null && r.allow_backorder ? ' · đang cho đặt khi hết hàng' : ''}</span></td>
-            <td class="num">{r.on_hand ?? <span class="muted">Chưa theo dõi</span>}</td>
-            <td class="num">{r.reserved ?? ''}</td>
-            <td class="num">{r.on_hand == null ? '' : r.on_hand - (r.reserved ?? 0)}</td>
-            {w && <td><form method="post" action={`/quan-tri/ton-kho/${r.variant_id}/nhap`} class="inline">{csrf}<input name="qty" type="number" min="1" max="100000" style="width:80px" required /><button class="btn sm">Nhập</button></form></td>}
-            {w && <td><form method="post" action={`/quan-tri/ton-kho/${r.variant_id}/kiem-ke`} class="inline">{csrf}<input name="qty" type="number" min="0" style="width:80px" required /><button class="btn sm">Đặt</button></form></td>}
-            <td><a href={`/quan-tri/ton-kho/${r.variant_id}`}>Lịch sử</a></td>
-          </tr>
-        ))}</tbody>
-      </table></div>
-      <Pager base="/quan-tri/ton-kho" q={q} page={page} pages={pages} />
-    </AdminLayout>
-  );
-}
-
-const REASON_VI: Record<string, string> = { receipt: 'Nhập kho', stocktake: 'Kiểm kê', order_reserve: 'Giữ hàng cho đơn', order_release: 'Trả hàng giữ', order_deduct: 'Xuất bán', order_restock: 'Nhận hàng hoàn', adjustment: 'Điều chỉnh', issue: 'Xuất kho' };
-export function StockHistoryPage({ staff, h }: { staff: Staff; h: { variant: { sku: string; name: string }; rows: { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null }[] } }) {
-  return (
-    <AdminLayout title="Lịch sử tồn kho" staff={staff} nav="stock">
-      <p><a href="/quan-tri/ton-kho">← Tồn kho</a></p>
-      <h1>{h.variant.name} <small>({h.variant.sku})</small></h1>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Lúc</th><th>Nội dung</th><th class="num">Thay đổi tồn</th><th class="num">Thay đổi giữ</th><th>Người làm</th></tr></thead>
-        <tbody>{h.rows.map((r) => <tr><td>{fmtTime(r.created_at)}</td><td>{REASON_VI[r.reason] ?? r.reason}</td><td class="num">{r.delta_on_hand || ''}</td><td class="num">{r.delta_reserved || ''}</td><td>{r.staff_name ?? 'Hệ thống'}</td></tr>)}</tbody>
-      </table></div>
-    </AdminLayout>
-  );
-}
-
 export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: AuditRow[]; total: number; page: number; pages: number; q?: string }) {
   return (
     <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
@@ -882,7 +840,7 @@ export function ExportPage({ staff, flash }: { staff: Staff; flash?: Flash }) {
           <label>Loại file<select name="type"><option value="ban-hang">Bán hàng (từng dòng hàng)</option><option value="khach-hang">Khách hàng</option><option value="hang-hoa">Danh mục hàng hoá</option></select></label>
           <label>Từ ngày<input name="from" type="date" value={first} required /></label>
           <label>Đến ngày<input name="to" type="date" value={today} required /></label>
-          <button class="btn">Tải file</button>
+          <button class="btn primary">Tải file</button>
         </form>
       </section>
     </AdminLayout>
@@ -1409,7 +1367,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
     ] satisfies Todo[] : []),
     ...(can(staff, REFUND_VIEW) ? [['Yêu cầu hoàn tiền', todo.refunds, '/quan-tri/hoan-tien'] satisfies Todo] : []),
     ...(can(staff, 'warranty.read') ? [['Kích hoạt bảo hành chờ duyệt', todo.activations, '/quan-tri/bao-hanh/cho-duyet'] satisfies Todo, ['Yêu cầu bảo hành', todo.claims, '/quan-tri/bao-hanh/yeu-cau'] satisfies Todo] : []),
-    ...(can(staff, 'inventory.read') ? [['Sắp hết hàng', todo.lowStock, '/quan-tri/ton-kho'] satisfies Todo] : []),
+    ...(can(staff, 'inventory.read') ? [['Sắp hết hàng', todo.lowStock, '/quan-tri/ton-kho?loc=can-nhap'] satisfies Todo] : []),
   ] : [];
   const max = Math.max(1, ...(d.sales?.days.map((x) => x.revenue) ?? [0]));
   return (
