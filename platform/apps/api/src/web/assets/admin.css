@@ -303,3 +303,8 @@ td .st[class*=pay-]{margin-top:4px}
 
 .es-icon{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:#f4f6f9;color:#566276;margin-bottom:10px}
 .empty-state ol{display:inline-block;text-align:left;color:#566276}
+/* Nhóm khách: thẻ nhóm và pop up tạo, sửa */
+.group-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.group-cards>.ad-card{display:flex;flex-direction:column;margin:0}.group-cards .lines{margin-bottom:12px}
+.group-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:auto}
+.group-dialog{width:min(680px,calc(100vw - 24px))}.group-form h3{margin:16px 0 8px;font-size:11px;text-transform:uppercase;color:#566276}.group-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}.group-form input:not([type=checkbox]),.group-form select{width:100%;min-width:0;box-sizing:border-box}.group-form select{display:block;margin-top:4px}.group-form p{margin:4px 0 8px;font-size:12px}.group-form .group-foot{margin-top:14px}
+@media(max-width:640px){.group-form .two{grid-template-columns:minmax(0,1fr)}.group-cards{grid-template-columns:minmax(0,1fr)}}
