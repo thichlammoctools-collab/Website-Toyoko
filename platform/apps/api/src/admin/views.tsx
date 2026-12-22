@@ -1,3 +1,4 @@
+import { SaleName } from './sales-assign-views';
 import { ZaloButton } from './zalo';
 import { mediaUrl } from '../web/format';
 import { vnMonthStart } from '../data/dashboard';
@@ -16,7 +17,7 @@ import type { AdminCategory, AdminProduct } from '../data/admin-catalog';
 import type { AccountFilter, AccountRow } from '../data/dealers';
 import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
-import { DEALER_TABS, inTab, termOver, termSoon, type DealerFilter, type DealerRow, type DealerTab, type RankResult } from '../data/dealer-stats';
+import { DEALER_TABS, inTab, termOver, termSoon, type DealerFilter, type DealerRow, type DealerSale, type DealerTab, type RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
 import type { ClaimRow, DealerOption, SkuOption, WarrantyRow } from '../data/admin-extra';
 import type { WarrantyRequestRow } from '../data/warranty-requests';
@@ -50,7 +51,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=42" />
+        <link rel="stylesheet" href="/assets/admin.css?v=43" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=5" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -97,7 +98,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
   );
 }
 
-type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
+type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
 const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit', 'cfg-shipping', 'cfg-payment'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
@@ -127,6 +128,7 @@ function navGroups(staff: Staff): NavGroup[] {
     { title: 'Đại lý', items: [
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
       { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
+      { key: 'sales', path: 'phan-cong-sale', label: 'Phân công sale', icon: 'person', show: can(staff, 'customers.read') },
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
     ] },
     { title: 'Báo cáo', items: [
@@ -793,7 +795,7 @@ const FilterSelect = ({ name, label, value, options }: { name: string; label: st
 const ORDER_FILTER: [string, string][] = [['co', 'Đã có đơn'], ['chua', 'Chưa có đơn']];
 const JOINED_FILTER: [string, string][] = [['30', '30 ngày qua'], ['90', '90 ngày qua'], ['365', '1 năm qua']];
 /** Khách chưa có ảnh: chữ cái đầu của tên trên nền màu, mỗi người giữ một màu cố định. */
-const Initial = ({ name }: { name: string }) => <span class={`ini ini-${[...name].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % 6}`} aria-hidden="true">{[...name.trim().split(/\s+/).pop()!][0]?.toUpperCase() ?? '?'}</span>;
+export const Initial = ({ name }: { name: string }) => <span class={`ini ini-${[...name].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % 6}`} aria-hidden="true">{[...name.trim().split(/\s+/).pop()!][0]?.toUpperCase() ?? '?'}</span>;
 
 const activeParams = (o: Record<string, string | undefined>) => Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => !!e[1]));
 
@@ -1192,11 +1194,12 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
   const done = rows.reduce((s, r) => s + r.orders, 0);
   const never = rows.filter((r) => r.all_orders === 0).length;
   const buying = rows.filter((r) => r.orders > 0).length;
-  const active = activeParams({ don: filter.orders, 'tham-gia': filter.joined, nhom: filter.group, han: filter.term });
+  const active = activeParams({ don: filter.orders, 'tham-gia': filter.joined, nhom: filter.group, sale: filter.sale, han: filter.term });
   // Mục lọc nhanh đếm theo từ khoá và ô chọn đang dùng, nên bấm vào luôn ra đúng số đã ghi.
   const shown = filter.tab ? matched.filter((r) => inTab(r, filter.tab!)) : matched;
   const tabs = DEALER_TABS.map((k) => ({ k, n: matched.filter((r) => inTab(r, k)).length })).filter((t) => t.k !== 'het-han' || t.n > 0 || filter.tab === 'het-han');
   const href = (tab?: string) => { const u = new URLSearchParams({ ...(tab ? { loc: tab } : {}), ...(q ? { q } : {}), ...active }).toString(); return `/quan-tri/dai-ly${u ? '?' + u : ''}`; };
+  const sales = [...new Map(rows.filter((r) => r.sales_staff_id).map((r): [string, string] => [r.sales_staff_id!, r.sales_name!]))].sort((a, b) => a[1].localeCompare(b[1], 'vi'));
   const owes = new Map(debts?.map((d) => [d.id, d]));
   const owed = debts?.reduce((s, d) => s + d.owed, 0) ?? 0; const late = debts?.reduce((s, d) => s + d.overdue, 0) ?? 0;
   const at = form && editId ? shown.findIndex((r) => r.id === editId) : -1;
@@ -1239,6 +1242,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
             <label for="dlr-more" class="btn">Bộ lọc</label>
             <div class="filters">
               <FilterSelect name="nhom" label="Nhóm" value={filter.group} options={[['none', 'Chưa có nhóm'], ...groups.map((g): [string, string] => [g.id, g.name])]} />
+              <FilterSelect name="sale" label="Sale" value={filter.sale} options={[['none', 'Chưa có sale'], ...sales]} />
               <FilterSelect name="tham-gia" label="Tham gia" value={filter.joined} options={JOINED_FILTER} />
               {Object.keys(active).length > 0 && <a href={`/quan-tri/dai-ly${q ? `?q=${encodeURIComponent(q)}` : ''}`}>Xoá bộ lọc</a>}
             </div>
@@ -1254,7 +1258,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
         : <EmptyList title="Chưa có đại lý" text={canEdit ? 'Bấm "+ Thêm đại lý" để tạo đại lý đầu tiên.' : undefined} />)}
       {shown.length > 0 && (
         <div class={debts ? 'dlr-list' : 'dlr-list no-debt'}>
-          <div class="dlr dlr-head" aria-hidden="true"><span>Đại lý</span><span>Liên hệ</span><span>Nhóm giá</span><span>Doanh số 12 tháng</span>{debts && <span class="num">Còn nợ</span>}<span /></div>
+          <div class="dlr dlr-head" aria-hidden="true"><span>Đại lý</span><span>Liên hệ</span><span>Nhóm giá</span><span>Doanh số 12 tháng</span>{debts && <span class="num">Còn nợ</span>}<span>Sale phụ trách</span><span /></div>
           {pg.rows.map((r) => {
             const title = titleOf(r);
             const person = r.contact_name || (title !== r.name ? r.name : null);
@@ -1271,6 +1275,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
                     : next ? <><span class="meter" aria-hidden="true"><i style={`width:${Math.floor((r.sales / (r.sales + missing)) * 100)}%`} /></span><small class="muted">Còn {formatVnd(missing)} lên {next.name}</small></>
                     : current && <small class="muted">Đang ở hạng cao nhất</small>}</div>
                 {debts && <div class="d-debt">{debt ? <a href={`/quan-tri/cong-no/${r.id}`} aria-label={`Công nợ của ${title}: ${formatVnd(debt.owed)}`}><span class="narrow-only">Nợ </span>{formatVnd(debt.owed)}</a> : <span class="muted">Không nợ</span>}{debt && debt.overdue > 0 && <small class="err">Quá hạn {formatVnd(debt.overdue)}</small>}</div>}
+                <div class="d-sale"><span class="narrow-only muted">Sale phụ trách</span><SaleName r={r} /></div>
                 <div class="d-act">
                   {r.contact_phone && <a class="btn narrow-only" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}`}>Gọi</a>}
                   <span class="narrow-only"><ZaloButton phone={r.zalo_phone} name={title} /></span>
@@ -1387,7 +1392,7 @@ function DealerCharts({ id, c }: { id: string; c: DealerChartData }) {
   );
 }
 
-export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; zalo_phone?: string | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
+export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: DealerSale & { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; zalo_phone?: string | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
   return (
     <AdminLayout title="Chi tiết đại lý" staff={staff} nav="dealers" parent={DEALERS}>
       <PageHead title={d.acc.company_name || d.acc.name || d.acc.email} back={DEALERS} sub={d.acc.email}><ZaloButton phone={d.acc.zalo_phone} name={d.acc.company_name || d.acc.name || d.acc.email} />{can(staff, 'customers.write') && <a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(d.acc.email)}`}>Sửa hồ sơ</a>}</PageHead>
@@ -1402,6 +1407,7 @@ export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerCh
         <h2>Thông tin đại lý</h2>
         <dl class="facts">
           <div><dt>Nhóm</dt><dd>{d.acc.group_name ?? 'Chưa có'}{d.acc.group_starts_at ? <small class="muted"> từ {vnDay(d.acc.group_starts_at)}{d.acc.group_ends_at ? ` đến ${vnDay(d.acc.group_ends_at)}` : ', không giới hạn'}</small> : null}</dd></div>
+          <div><dt>Sale phụ trách</dt><dd><SaleName r={d.acc} /></dd></div>
           {(d.acc.contact_name || d.acc.contact_phone) && <div><dt>Người liên hệ</dt><dd>{d.acc.contact_name}{d.acc.contact_name && d.acc.contact_phone && ' · '}{d.acc.contact_phone && <a href={`tel:${d.acc.contact_phone}`}>{d.acc.contact_phone}</a>}</dd></div>}
           {d.acc.address && <div><dt>Địa chỉ</dt><dd>{d.acc.address}</dd></div>}
           {d.acc.tax_code && <div><dt>Mã số thuế</dt><dd>{d.acc.tax_code}</dd></div>}

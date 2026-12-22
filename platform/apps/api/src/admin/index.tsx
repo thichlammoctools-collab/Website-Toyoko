@@ -35,6 +35,7 @@ import { activeGhn } from '../data/integrations';
 import { getShopSettings } from '../data/shop-config';
 import { shopConfig } from './shop-config';
 import { siteOrigin } from '../lib/site-origin';
+import { salesAssign } from './sales-assign';
 import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
 import { orderCodeFromQr, orderPath, safeReturnPath } from '../data/order-link';
@@ -468,6 +469,7 @@ const stockAct = (path: string, ok: (qty: number) => string, fn: (c: Context<App
 stockAct('/ton-kho/:id/nhap', (n) => `đã nhập thêm ${n}`, (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 stockAct('/ton-kho/:id/kiem-ke', () => 'đã lưu số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 
+admin.route('/phan-cong-sale', salesAssign);
 admin.route('/', promo);
 admin.route('/', shopConfig);
 
