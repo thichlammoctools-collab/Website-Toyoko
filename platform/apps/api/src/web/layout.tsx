@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { Category, SiteConfig } from '../data/catalog';
+import { Icon } from './icons';
 import { DEFAULT_PHONE, SITE_NAME, telHref, zaloHref } from './format';
 
 export interface Seo {
@@ -29,9 +30,11 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
   const path = seo.canonical.split('?')[0]!;
   // Trang sản phẩm có thanh mua cố định, trang thanh toán cần tập trung: không hiện thanh điều hướng dưới.
   const tabs = !path.startsWith('/san-pham/') && path !== '/thanh-toan';
-  // Máy tính chỉ gợi ý 6 danh mục nhiều sản phẩm nhất; điện thoại vẫn vuốt ngang được tất cả.
+  const home = path === '/';
   const shownCats = categories.filter((c) => (c.product_count ?? 1) > 0);
-  const quick = new Set([...shownCats].sort((a, b) => (b.product_count ?? 0) - (a.product_count ?? 0)).slice(0, 6).map((c) => c.id));
+  // Chân trang do admin nhập: bỏ emoji ghim vì thiết kế dùng mũi tên sau liên kết; trụ sở và kho ngăn bằng dấu |.
+  const footDesc = (site.footer?.desc || 'Công ty TNHH Quang Phú – nhà sản xuất và phân phối thương hiệu Toyoko tại Việt Nam.').replace(/📍\s*/gu, '');
+  const addresses = (site.footer?.address ?? '').split(/\s*\|\s*/).filter(Boolean);
   const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
   const ogImage = abs(seo.image) || origin + '/assets/logo-512.png';
   const org = {
@@ -67,72 +70,64 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <meta name="twitter:title" content={seo.title} />
         {seo.description && <meta name="twitter:description" content={seo.description} />}
         <meta name="twitter:image" content={ogImage} />
-        <meta name="theme-color" content="#d70000" />
+        <meta name="theme-color" content="#c9131c" />
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=23" />
+        <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
+        <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
+        <link rel="stylesheet" href="/assets/app.css?v=24" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
       </head>
-      <body class={[tabs && 'has-tabs', path === '/' && 'home'].filter(Boolean).join(' ')} data-web>
+      <body class={[tabs && 'has-tabs', home && 'home'].filter(Boolean).join(' ')} data-web>
         <a class="skip" href="#main">Bỏ qua tới nội dung</a>
         <header class="hdr">
           <div class="wrap hdr-row">
             <a href="/" class="logo" aria-label="Trang chủ Toyoko Quang Phú">
-              <img src="/assets/logo.png" alt="Toyoko" width="44" height="44" />
               <span>TOYOKO<small>Quang Phú</small></span>
             </a>
             <form class="search" action="/tim-kiem" method="get" role="search">
+              <button type="submit" aria-label="Tìm"><Icon name="search" /></button>
               <input type="search" name="q" value={props.q ?? ''} placeholder="Tìm sản phẩm" aria-label="Tìm sản phẩm" autocomplete="off" />
-              <button type="submit" aria-label="Tìm">
-                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10 4a6 6 0 1 0 3.7 10.7l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z" /></svg>
-              </button>
             </form>
-            <a href={telHref(phone)} class="hdr-call">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
-              <span>{phone}</span>
-            </a>
-            <a href="/tra-cuu-don" class="hdr-link d-only" aria-label="Tra cứu đơn" title="Tra cứu đơn">
-              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.3v9.4L12 21l-8-4.3V7.3zM4 7.3l8 4.4 8-4.4M12 11.7V21" /></svg>
-              <span>Tra cứu đơn</span>
-            </a>
-            <a href="/tai-khoan" class="hdr-link d-only" aria-label="Tài khoản" title="Tài khoản">
-              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5z" /></svg>
-              <span>Tài khoản</span>
-            </a>
-            <a href="/gio-hang" class="cart-btn" aria-label="Giỏ hàng">
-              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.9 2H21l-3.4 7.1c-.3.6-1 .9-1.6.9H8.1l-.9 1.6V16H19v2H7c-1.5 0-2.4-1.6-1.7-2.9L6.6 13 3 4H1V2h3.3l.9 2z" /></svg>
-              <span class="cart-count" data-cart-count hidden>0</span>
+            <a href={telHref(phone)} class="hdr-link hdr-call d-only" aria-label={`Gọi ${phone}`}><Icon name="phone" /><span>{phone}</span></a>
+            <a href="/tra-cuu-don" class="hdr-link d-only" title="Tra cứu đơn"><Icon name="box" /><span>Tra cứu đơn</span></a>
+            <a href="/tai-khoan" class="hdr-link hdr-user" title="Tài khoản"><Icon name="user" /><span>Tài khoản</span></a>
+            <a href="/gio-hang" class="hdr-link cart-btn" title="Giỏ hàng">
+              <Icon name="cart" /><span>Giỏ hàng</span>
+              <b class="cart-count" data-cart-count hidden>0</b>
             </a>
           </div>
         </header>
+        {home && (
+          <div class="hdr-quick m-only">
+            <a href={telHref(phone)} class="hdr-call"><Icon name="phone" />{phone}</a>
+            <a href="/tra-cuu-don"><Icon name="box" />Tra cứu đơn</a>
+          </div>
+        )}
         <nav class="cats" aria-label="Danh mục sản phẩm">
           <div class="wrap cats-row">
-            <span class="cats-label d-only">Gợi ý tìm nhanh:</span>
-            <a href="/san-pham" class="m-only">Tất cả</a>
-            {shownCats.map((c) => <a href={`/danh-muc/${c.slug}`} class={quick.has(c.id) ? undefined : 'm-only'}>{c.name}</a>)}
-            <a href="/san-pham" class="cats-more d-only">Tất cả sản phẩm ›</a>
+            <a href="/san-pham" class="cats-all">Tất cả sản phẩm</a>
+            {shownCats.map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}
           </div>
         </nav>
         <main id="main">{props.children}</main>
         <footer class="ftr">
           <div class="wrap ftr-grid">
             <div class="ftr-about">
-              <div class="logo logo-light"><img src="/assets/logo.png" alt="" width="40" height="40" /><span>TOYOKO<small>Quang Phú</small></span></div>
+              <div class="logo logo-light"><span>TOYOKO<small>Quang Phú</small></span></div>
               {/* Nội dung chân trang do admin nhập, cho phép HTML cơ bản (liên kết, xuống dòng) */}
-              <p>{raw(site.footer?.desc || 'Công ty TNHH Quang Phú – nhà sản xuất và phân phối thương hiệu Toyoko tại Việt Nam.')}</p>
+              <p>{raw(footDesc)}</p>
             </div>
             <div class="ftr-sec">
-              <input type="checkbox" id="ftr-sp" aria-label="Mở nhóm Sản phẩm" />
-              <h2><label for="ftr-sp">Sản phẩm</label></h2>
+              <h2>Sản phẩm</h2>
               <ul>{categories.slice(0, 6).map((c) => <li><a href={`/danh-muc/${c.slug}`}>{c.name}</a></li>)}</ul>
             </div>
             <div class="ftr-sec">
-              <input type="checkbox" id="ftr-ht" aria-label="Mở nhóm Hỗ trợ" />
-              <h2><label for="ftr-ht">Hỗ trợ</label></h2>
+              <h2>Hỗ trợ</h2>
               <ul>
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
@@ -142,13 +137,13 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
                 <li><a href="/chinh-sach/van-chuyen">Chính sách vận chuyển</a></li>
               </ul>
             </div>
-            <div>
+            <div class="ftr-contact">
               <h2>Liên hệ</h2>
-              <ul class="contact">
-                <li><a href={telHref(phone)}>📞 {phone}</a></li>
-                {site.footer?.email && <li><a href={`mailto:${site.footer.email}`}>✉️ {site.footer.email}</a></li>}
-                {site.footer?.address && <li>📍 {raw(site.footer.address)}</li>}
-                {site.footer?.hours && <li>🕒 {site.footer.hours}</li>}
+              <ul>
+                <li class="ftr-hot"><a href={telHref(phone)}>{phone}</a> · <a href={zaloHref(phone)} target="_blank" rel="noopener">Zalo</a></li>
+                {site.footer?.email && <li><a href={`mailto:${site.footer.email}`}>{site.footer.email}</a></li>}
+                {addresses.length > 0 && <li>{addresses.map((x) => <div>{raw(x)}</div>)}</li>}
+                {site.footer?.hours && <li class="ftr-hours">{site.footer.hours}</li>}
               </ul>
             </div>
           </div>

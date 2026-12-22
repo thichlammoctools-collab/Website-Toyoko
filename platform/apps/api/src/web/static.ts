@@ -30,6 +30,8 @@ import favicon from './assets/favicon.svg';
 import placeholder from './assets/placeholder.svg';
 import logo from './assets/logo.png';
 import logo512 from './assets/logo-512.png';
+import interLatin from './assets/inter-latin.woff2';
+import interVietnamese from './assets/inter-vietnamese.woff2';
 
 const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'app.css': { body: appCss, type: 'text/css; charset=utf-8' },
@@ -61,6 +63,9 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },
+  // Phông Inter (giấy phép SIL OFL, xem assets/inter-LICENSE.txt), chỉ gồm chữ Latin và tiếng Việt
+  'inter-latin.woff2': { body: interLatin, type: 'font/woff2' },
+  'inter-vietnamese.woff2': { body: interVietnamese, type: 'font/woff2' },
   'logo.png': { body: logo, type: 'image/png' },
   'logo-512.png': { body: logo512, type: 'image/png' },
 };

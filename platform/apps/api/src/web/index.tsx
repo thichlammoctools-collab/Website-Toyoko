@@ -72,11 +72,11 @@ web.use('*', async (c, next) => {
 web.get('/', async (c) => {
   const [site, { data: newest, total }, categories, covers] = await Promise.all([
     getSite(c.env.DB),
-    listProducts(c.env.DB, productListQuerySchema.parse({ limit: 12 })),
+    listProducts(c.env.DB, productListQuerySchema.parse({ limit: 10 })),
     listCategories(c.env.DB),
     listCategoryCovers(c.env.DB),
   ]);
-  const rows = await homeRows(c.env.DB, categories, newest.slice(0, 10));
+  const rows = await homeRows(c.env.DB, categories, newest);
   const origin = new URL(c.req.url).origin;
   return render(c, {
     title: 'Toyoko Quang Phú – Máy khoan, máy mài, máy cầm tay chính hãng',
@@ -86,7 +86,7 @@ web.get('/', async (c) => {
   }, <HomePage site={site} categories={categories} covers={covers} newest={newest} rows={rows} total={total} />);
 });
 
-/** Các hàng theo danh mục trên trang chủ máy tính: ba danh mục nhiều sản phẩm nhất, bỏ món đã có ở "Sản phẩm mới". */
+/** Các hàng theo danh mục trên trang chủ: ba danh mục nhiều sản phẩm nhất, bỏ món đã có ở "Sản phẩm mới". */
 async function homeRows(db: D1Database, categories: Category[], shown: ProductCard[]) {
   const seen = new Set(shown.map((p) => p.id));
   const top = categories.filter((c) => (c.product_count ?? 0) >= 5)
@@ -348,7 +348,7 @@ web.get('/llms.txt', async (c) => {
 });
 
 web.get('/manifest.webmanifest', (c) => c.json({
-  name: 'Toyoko Quang Phú', short_name: 'Toyoko', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
+  name: 'Toyoko Quang Phú', short_name: 'Toyoko', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#c9131c', lang: 'vi',
   id: '/', scope: '/', description: 'Dụng cụ và máy công cụ Toyoko chính hãng, giao hàng toàn quốc',
   icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
 }, 200, { 'Cache-Control': 'public, max-age=86400' }));
