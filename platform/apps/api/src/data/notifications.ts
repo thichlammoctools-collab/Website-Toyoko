@@ -100,6 +100,15 @@ export async function adminRecipients(db: D1Database, env: Env): Promise<string[
   const list = [...new Set([...adminEmails(env), ...(await getNotifyEmails(db))])];
   return list.length ? list : [DEFAULT_ADMIN_EMAIL];
 }
+/** Lệnh xếp hàng một thông báo cho cửa hàng theo các kênh đang bật (đăng ký đại lý, yêu cầu đặt trước). */
+export async function adminNotices(db: D1Database, env: Env, key: string, subject: string, body: string, now: number): Promise<D1PreparedStatement[]> {
+  const targets = [
+    ...(emailEnabled(env) ? (await adminRecipients(db, env)).map((recipient) => ({ channel: 'email', recipient })) : []),
+    ...(telegramEnabled(env) ? [{ channel: 'telegram', recipient: 'telegram' }] : []),
+  ];
+  return targets.map((t) => db.prepare("INSERT INTO notifications (id, dedupe_key, audience, channel, recipient, subject, body, next_try_at, created_at) VALUES (?, ?, 'admin', ?, ?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), `${key}:${t.channel}:${t.recipient}`, t.channel, t.recipient, subject, body, now, now));
+}
 export async function setNotifyEmails(db: D1Database, actor: string, raw: string, now = Date.now()) {
   const emails = [...new Set(raw.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
   if (emails.length > 10) throw new ApiError(422, 'too_many', 'Tối đa 10 email nhận thông báo');

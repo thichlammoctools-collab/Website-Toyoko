@@ -1,9 +1,19 @@
 import type { SkuOption } from '../data/admin-extra';
 import { raw } from 'hono/html';
 import type { Category, ProductCard, ProductDetail, SiteConfig } from '../data/catalog';
-import { Breadcrumbs, Grid, Pagination } from './components';
+import { isPreorder } from '../data/preorders';
+import { Breadcrumbs, Grid, Pagination, splitName } from './components';
+import { Icon, emojiIcon, type IconName } from './icons';
 import { PromoNote } from './promo';
 import { legacyImage, mediaUrl, telHref, vnd, zaloHref, DEFAULT_PHONE } from './format';
+
+const COMMITMENTS: { icon: IconName; title: string; note: string }[] = [
+  { icon: 'shield', title: 'Hàng Toyoko chính hãng', note: 'Nhập khẩu trực tiếp' },
+  { icon: 'truck', title: 'Giao hàng toàn quốc', note: 'TP.HCM giao trong ngày' },
+  { icon: 'box', title: 'Bảo hành 6 tháng', note: 'Hỗ trợ kỹ thuật qua Zalo và điện thoại' },
+  { icon: 'phone', title: 'Hơn 400 đại lý', note: 'Có mặt trên toàn quốc' },
+];
+const FIGURES = [['10+', 'năm kinh nghiệm'], ['400+', 'đại lý toàn quốc'], ['50+', 'dòng sản phẩm'], ['6 tháng', 'bảo hành']];
 
 export function HomePage({ site, categories, covers, newest, rows, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; rows: { category: Category; products: ProductCard[] }[]; total: number }) {
   const h = site.hero ?? {};
@@ -12,6 +22,8 @@ export function HomePage({ site, categories, covers, newest, rows, total }: { si
   // Số cột trên máy tính sao cho hàng cuối (kể cả ô "Tất cả sản phẩm") ít bị trống nhất.
   const gap = (cols: number) => (cols - ((cats.length + 1) % cols)) % cols;
   const catCols = [7, 8, 6].reduce((best, n) => (gap(n) < gap(best) ? n : best));
+  // Điện thoại 3 cột, máy tính bảng 4 cột: ô "Tất cả sản phẩm" lấp hết phần còn lại của hàng cuối.
+  const fill = (cols: number) => cols - (cats.length % cols);
   const why = site.why?.cards ?? [
     { icon: '🏆', title: 'Chính hãng 100%', description: 'Nhập khẩu và phân phối trực tiếp thương hiệu Toyoko.' },
     { icon: '🚚', title: 'Giao hàng toàn quốc', description: 'Hơn 400 đại lý, giao nhanh, theo dõi đơn trực tuyến.' },
@@ -23,72 +35,86 @@ export function HomePage({ site, categories, covers, newest, rows, total }: { si
       <section class="hero">
         <div class="wrap hero-row">
           <div class="hero-text">
-            {h.badge && <span class="pill">{h.badge}</span>}
-            <h1><span class="brand">{h.titlePrefix || 'TOYOKO'}</span> {h.titleRest || 'Máy cầm tay chính hãng cho thợ Việt'}</h1>
+            {h.badge && <span class="hero-tag">{h.badge}</span>}
+            <h1><span class="sr">{h.titlePrefix || 'TOYOKO'} </span>{h.titleRest || <>Máy cầm tay<br />chính hãng <br class="d-only" />cho thợ Việt</>}</h1>
             {h.description && <p>{h.description}</p>}
             <div class="hero-cta">
-              <a href="/san-pham" class="btn btn-primary">Xem sản phẩm</a>
-              <a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Kích hoạt bảo hành</a>
+              <a href="/san-pham" class="btn btn-primary">Xem sản phẩm<Icon name="arrow" /></a>
+              <a href="/bao-hanh/kich-hoat" class="btn btn-line">Kích hoạt bảo hành</a>
             </div>
           </div>
-          {h.image && <img class="hero-img" src={legacyImage(h.image)} alt={h.imageAlt || 'Máy cầm tay Toyoko'} width="560" height="420" fetchpriority="high" />}
+          {h.image && <img class="hero-img" src={legacyImage(h.image)} alt={h.imageAlt || 'Máy cầm tay Toyoko'} width="728" height="453" fetchpriority="high" />}
         </div>
       </section>
 
-      <section class="wrap sec sec-cats">
-        <div class="sec-head"><h2 class="sec-title">Danh mục sản phẩm</h2><a href="/san-pham" class="m-only">Tất cả ›</a></div>
-        <div class="cat-grid" style={`--cols:${catCols}`}>
-          {cats.map((c) => (
-            <a href={`/danh-muc/${c.slug}`} class="cat-tile">
-              <img src={mediaUrl(c.image_key || covers[c.id])} alt="" loading="lazy" decoding="async" width="64" height="64" />
-              <span>{c.name}</span><small>{c.product_count} sản phẩm</small>
-            </a>
-          ))}
-          <a href="/san-pham" class="cat-tile cat-all d-only"><span>Tất cả sản phẩm</span><small>{total} sản phẩm ›</small></a>
-        </div>
-      </section>
+      {/* Máy tính: cam kết nằm trên danh mục. Điện thoại: danh mục lên trước (đảo thứ tự bằng CSS). */}
+      <div class="home-top">
+        <section class="commit" aria-label="Cam kết mua hàng">
+          <div class="wrap commit-row">
+            {COMMITMENTS.map((x) => <div class="commit-item"><span class="ico-box"><Icon name={x.icon} /></span><div><strong>{x.title}</strong><small>{x.note}</small></div></div>)}
+          </div>
+        </section>
+        <section class="wrap sec sec-cats">
+          <div class="sec-head"><h2 class="sec-title">Danh mục sản phẩm</h2><span class="sec-count">{total} sản phẩm</span></div>
+          <div class="cat-grid" style={`--cols:${catCols};--fill3:${fill(3)};--fill4:${fill(4)}`}>
+            {cats.map((c) => (
+              <a href={`/danh-muc/${c.slug}`} class="cat-tile">
+                <img src={mediaUrl(c.image_key || covers[c.id])} alt="" loading="lazy" decoding="async" width="91" height="72" />
+                <span>{c.name}</span><small>{c.product_count} sản phẩm</small>
+              </a>
+            ))}
+            <a href="/san-pham" class="cat-tile cat-all"><Icon name="grid" /><span>Tất cả sản phẩm</span><small>Xem danh mục <Icon name="arrow" size={12} /></small></a>
+          </div>
+        </section>
+      </div>
 
       {/* pwa.js chèn lời mời cài ứng dụng vào đây, không che nội dung */}
       <div class="wrap" data-pwa-slot hidden></div>
 
       <section class="wrap sec sec-new">
-        <div class="sec-head"><h2 class="sec-title">Sản phẩm mới</h2><a href="/san-pham">Xem tất cả ›</a></div>
-        <Grid products={newest} eagerFirst={2} />
-        <a href="/san-pham" class="btn btn-ghost btn-block m-only more">Xem tất cả {total} sản phẩm</a>
+        <div class="sec-head"><h2 class="sec-title">Sản phẩm mới</h2><a href="/san-pham" class="sec-more">Xem tất cả<Icon name="arrow" size={14} /></a></div>
+        <Grid products={newest} />
       </section>
 
-      {/* Từ đây tới phần lợi ích chỉ hiện trên máy tính; ảnh tải lười nên điện thoại không tải thêm */}
       {rows.map(({ category, products }) => (
-        <section class="wrap sec home-row d-only">
-          <div class="sec-head"><h2 class="sec-title">{category.name}</h2><a href={`/danh-muc/${category.slug}`}>Xem tất cả {category.product_count} sản phẩm ›</a></div>
+        <section class="wrap sec home-row">
+          <div class="sec-head"><h2 class="sec-title">{category.name}</h2><a href={`/danh-muc/${category.slug}`} class="sec-more">Xem tất cả {category.product_count} sản phẩm<Icon name="arrow" size={14} /></a></div>
           <Grid products={products} />
         </section>
       ))}
 
-      <section class="wrap sec panels d-only">
+      <section class="wrap sec panels">
         <div class="panel panel-dealer">
+          <div class="panel-tag"><Icon name="store" />Hợp tác</div>
           <h2>Trở thành đại lý Toyoko</h2>
           <p>Chính sách đại lý hấp dẫn, hỗ trợ trưng bày và marketing.</p>
-          <a href="/dai-ly" class="btn">Đăng ký đại lý</a>
+          <div class="panel-cta"><a href="/dai-ly" class="btn">Đăng ký đại lý</a></div>
         </div>
         <div class="panel">
+          <div class="panel-tag"><Icon name="shield" size={18} />Hậu mãi</div>
           <h2>Bảo hành điện tử</h2>
           <p>Kích hoạt và tra cứu bảo hành bằng số điện thoại.</p>
-          <div class="hero-cta"><a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành</a><a href="/bao-hanh" class="btn btn-line">Tra cứu bảo hành</a></div>
+          <div class="panel-cta"><a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành</a><a href="/bao-hanh" class="btn btn-line">Tra cứu bảo hành</a></div>
         </div>
       </section>
 
       {about?.title && (
-        <section class="about d-only">
-          <div class="wrap about-row">
-            {about.image && <img src={legacyImage(about.image)} alt={about.imageAlt || about.title} loading="lazy" decoding="async" width="560" height="560" />}
-            <div>
-              <h2>{about.title}</h2>
-              {/* Nội dung do admin nhập, cho phép HTML cơ bản như phần chân trang */}
-              {about.description1 && <p>{raw(about.description1)}</p>}
-              {about.description2 && <p>{raw(about.description2)}</p>}
-              <a href="/lien-he" class="btn btn-ghost">Liên hệ Quang Phú</a>
+        <section class="about">
+          <div class="wrap">
+            <div class="about-row">
+              {/* Ảnh kho hiện tại là áp phích vuông có sẵn chữ: chỉ lấy phần ảnh chụp như thiết kế. Ảnh khác thì cắt giữa. */}
+              {about.image && <div class={about.image.includes('kho-toyoko-quang-phu-pro') ? 'about-img about-kho' : 'about-img'}><img src={legacyImage(about.image)} alt={about.imageAlt || about.title} loading="lazy" decoding="async" width="508" height="318" /></div>}
+              <div>
+                <div class="about-tag">Về Toyoko Quang Phú</div>
+                {/* Nhãn phía trên đã có tên thương hiệu nên bỏ phần "Toyoko –" ở đầu tiêu đề */}
+                <h2>{about.title.replace(/^toyoko\s*[–-]\s*/i, '')}</h2>
+                {/* Nội dung do admin nhập, cho phép HTML cơ bản như phần chân trang */}
+                {about.description1 && <p>{raw(about.description1)}</p>}
+                {about.description2 && <p>{raw(about.description2)}</p>}
+                <a href="/lien-he" class="about-more">Liên hệ Quang Phú<Icon name="arrow" size={14} /></a>
+              </div>
             </div>
+            <div class="figures">{FIGURES.map(([n, label]) => <div><strong>{n}</strong><span>{label}</span></div>)}</div>
           </div>
         </section>
       )}
@@ -96,7 +122,12 @@ export function HomePage({ site, categories, covers, newest, rows, total }: { si
       <section class="why">
         <div class="wrap">
           <h2 class="sec-title">{site.why?.title || 'Vì sao chọn Toyoko Quang Phú'}</h2>
-          <div class="why-grid">{why.slice(0, 6).map((w) => <div class="why-card"><span>{w.icon}</span><div><h3>{w.title}</h3><p>{w.description}</p></div></div>)}</div>
+          <div class="why-grid">
+            {why.slice(0, 6).map((w) => {
+              const icon = emojiIcon(w.icon);
+              return <div class="why-card"><span class="ico-box">{icon ? <Icon name={icon} size={20} /> : w.icon}</span><div><h3>{w.title}</h3><p>{w.description}</p></div></div>;
+            })}
+          </div>
         </div>
       </section>
     </>
@@ -109,14 +140,13 @@ export function ListingPage(props: {
 }) {
   const sorts = [['newest', 'Mới nhất'], ['price_asc', 'Giá tăng dần'], ['price_desc', 'Giá giảm dần'], ['name', 'Tên A–Z']];
   return (
-    <div class="wrap sec">
+    <div class="wrap sec list">
       <Breadcrumbs items={props.crumbs} />
+      <h1 class="page-title">{props.title}</h1>
       <div class="list-head">
-        <div>
-          <h1 class="page-title">{props.title}</h1>
-          <p class="muted">{props.total} sản phẩm{props.intro ? ` · ${props.intro}` : ''}</p>
-        </div>
+        <p class="muted">{props.total} sản phẩm{props.intro ? ` · ${props.intro}` : ''}</p>
         <nav class="sorts" aria-label="Sắp xếp">
+          <em class="d-only">Sắp xếp:</em>
           {sorts.map(([v, label]) => (v === props.sort ? <span aria-current="true">{label}</span> : <a href={props.base({ sort: v!, page: 1 })} rel="nofollow">{label}</a>))}
         </nav>
       </div>
@@ -126,29 +156,56 @@ export function ListingPage(props: {
   );
 }
 
+/** Dòng rác từ dữ liệu cũ ("Thông số: Giá trị" là tiêu đề bảng bị nhập nhầm thành thông số). */
+const realSpecs = (p: ProductDetail) => p.specs.filter((x) => !(x.name.trim().toLowerCase() === 'thông số' && x.value.trim().toLowerCase() === 'giá trị'));
+
 export function ProductPage({ p, related, site, sku }: { p: ProductDetail; related: ProductCard[]; site: SiteConfig; sku?: string }) {
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const phone = site.footer?.phone || DEFAULT_PHONE;
+  const { title, spec } = splitName(p.name);
   const crumbs = [
     { name: 'Trang chủ', href: '/' },
-    { name: 'Sản phẩm', href: '/san-pham' },
-    ...(p.category_slug ? [{ name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` }] : []),
-    { name: p.name },
+    p.category_slug ? { name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` } : { name: 'Sản phẩm', href: '/san-pham' },
+    { name: v?.sku ?? title },
   ];
   const canBuy = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
+  const preorder = isPreorder(v);
   // Giới hạn số lượng đặt được: còn tồn thì không quá tồn, nhận đặt trước thì tối đa 99 như giỏ hàng.
   const maxQty = v && v.allow_backorder !== 1 ? Math.max(1, Math.min(99, v.available)) : 99;
   const stockText = !v || v.price_retail <= 0 ? null
     : v.available > 0 ? 'Còn hàng'
-    : v.allow_backorder === 1 ? 'Nhận đặt hàng trước'
+    : v.allow_backorder === 1 ? 'Nhận đặt trước'
     : 'Tạm hết hàng';
+  const stock = stockText && <span class={canBuy ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key), maxQty }) : '';
   const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
+  // "Thông số sản phẩm:" là tiêu đề còn sót trong mô tả ngắn cũ, không có nội dung.
+  const short = p.short_description && !/^thông số( sản phẩm)?:?$/i.test(p.short_description.trim()) ? p.short_description : '';
+  const specs = realSpecs(p);
+  const has = (re: RegExp) => specs.some((x) => re.test(x.name.trim()));
+  const rows = [
+    ...(v && !has(/^(mã|mã sản phẩm|model)$/i) ? [{ name: 'Mã sản phẩm', value: v.sku }] : []),
+    ...specs,
+    ...(specs.length ? [] : [...(p.category_name ? [{ name: 'Danh mục', value: p.category_name }] : []), ...(spec ? [{ name: 'Thông số', value: spec }] : [])]),
+    ...(has(/^thương hiệu$/i) ? [] : [{ name: 'Thương hiệu', value: p.brand }]),
+  ];
+  const addButton = <button type="button" class="btn btn-ghost pd-add" data-add-to-cart={cartItem}><Icon name="cartAdd" />Thêm vào giỏ</button>;
+  const qty = (
+    <div class="pd-qty">
+      <label for="pd-qty">Số lượng</label>
+      <div class="qty" data-qty>
+        <button type="button" data-qty-dec aria-label="Giảm">−</button>
+        <input id="pd-qty" type="number" name="sl" min="1" max={maxQty} value="1" data-qty-input data-max-qty={maxQty} />
+        <button type="button" data-qty-inc aria-label="Tăng">+</button>
+      </div>
+    </div>
+  );
   return (
-    <div class="wrap sec">
+    <div class="wrap pdp">
       <Breadcrumbs items={crumbs} />
       <div class="pd">
-        <div class="pd-gallery" data-gallery>
+        <div class="pd-box pd-gallery" data-gallery>
+          <div class="pd-top"><span>Ảnh sản phẩm</span>{v && <b>{v.sku}</b>}</div>
           <img class="pd-main" src={mediaUrl(p.images[0]?.r2_key)} alt={mainAlt} width="600" height="600" fetchpriority="high" data-gallery-main />
           {p.images.length > 1 && (
             <div class="pd-thumbs">
@@ -163,22 +220,25 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
             </div>
           )}
         </div>
-        <div class="pd-info">
-          <h1>{p.name}</h1>
-          <div class="pd-meta">
-            {v && <span>Mã: <b>{v.sku}</b></span>}
-            {p.category_slug && <span>Danh mục: <a href={`/danh-muc/${p.category_slug}`}><b>{p.category_name}</b></a></span>}
-            <span>Thương hiệu: <b>{p.brand}</b></span>
-            <span>Bảo hành: <b>{p.warranty_months} tháng</b></span>
+        <div class="pd-box pd-info">
+          <div class="pd-tags">
+            {p.category_slug && <a href={`/danh-muc/${p.category_slug}`}>{p.category_name}</a>}
+            {stock && <span class="d-only">{stock}</span>}
+          </div>
+          <div class="pd-name">
+            <h1>{title}</h1>
+            {spec && <p>{spec}</p>}
           </div>
           <div class="pd-price">
-            <strong>{vnd(v?.price_retail ?? 0)}</strong>
-            {v?.price_compare && v.price_compare > v.price_retail && <s>{vnd(v.price_compare)}</s>}
-            {v && <span class="unit">/ {v.unit}</span>}
+            <div>
+              <strong>{vnd(v?.price_retail ?? 0)}</strong>
+              {v?.price_compare && v.price_compare > v.price_retail && <s>{vnd(v.price_compare)}</s>}
+            </div>
+            {stock && <span class="m-only">{stock}</span>}
           </div>
           {v?.promotion && <PromoNote p={v.promotion} />}
           {p.variants.length > 1 && (
-            <div class="pd-variants" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
+            <div class="pd-variants">
               {p.variants.map((vr) => (
                 <a href={`/san-pham/${p.slug}?sku=${encodeURIComponent(vr.sku)}`} class={vr.id === v?.id ? 'btn btn-primary' : 'btn btn-ghost'}>
                   {vr.name ? `${vr.name} (${vr.sku})` : vr.sku}
@@ -186,55 +246,46 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
               ))}
             </div>
           )}
-          {p.short_description && <p class="pd-short">{p.short_description}</p>}
-          {stockText && <p class={canBuy ? 'stock in' : 'stock oos'} data-stock-status>{stockText}</p>}
-          {canBuy ? (
-            <>
-            <div class="pd-buy">
-              <div class="qty" data-qty>
-                <button type="button" data-qty-dec aria-label="Giảm">−</button>
-                <input type="number" min="1" max={maxQty} value="1" aria-label="Số lượng" data-qty-input data-max-qty={maxQty} />
-                <button type="button" data-qty-inc aria-label="Tăng">+</button>
-              </div>
-              <button type="button" class="btn btn-ghost" data-add-to-cart={cartItem}>Thêm vào giỏ</button>
-              <button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay</button>
+          {short && <p class="pd-short">{short}</p>}
+          <hr />
+          {preorder ? (
+            <form class="pd-order" action={`/dat-truoc/${p.slug}`} method="get">
+              <input type="hidden" name="sku" value={v.sku} />
+              {qty}
+              <div class="pd-buy">{addButton}<button type="submit" class="btn btn-primary">Đặt trước ngay<Icon name="arrow" /></button></div>
+            </form>
+          ) : canBuy ? (
+            <div class="pd-order">
+              {qty}
+              <div class="pd-buy">{addButton}<button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay<Icon name="arrow" /></button></div>
             </div>
-            <p class="error" data-qty-error role="alert" hidden></p>
-            </>
           ) : (
             <div class="pd-buy"><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Liên hệ đặt hàng qua Zalo</a></div>
           )}
-          <ul class="pd-perks">
-            <li>✔ Hàng chính hãng Toyoko, xuất hoá đơn VAT theo yêu cầu</li>
-            <li>✔ Giao hàng toàn quốc, thanh toán khi nhận hàng</li>
-            <li>✔ Bảo hành điện tử {p.warranty_months} tháng, tra cứu bằng số điện thoại</li>
-            <li>✔ Tư vấn kỹ thuật: <a href={telHref(phone)}>{phone}</a></li>
-          </ul>
+          {canBuy && <p class="error" data-qty-error role="alert" hidden></p>}
+          <p class="pd-help">{preorder ? 'Tư vấn đặt trước' : 'Tư vấn mua hàng'}: <a href={telHref(phone)}>{phone}</a></p>
         </div>
+        <section class="pd-box pd-specs">
+          <h2>Thông tin sản phẩm</h2>
+          <table class="specs"><tbody>{rows.map((x) => <tr><th scope="row">{x.name}</th><td>{x.value}</td></tr>)}</tbody></table>
+        </section>
+        <section class="pd-warranty">
+          <span class="pd-wtag"><Icon name="shield" size={15} />Bảo hành điện tử</span>
+          <h2>Bảo hành {p.warranty_months} tháng</h2>
+          <p>Kích hoạt và tra cứu bảo hành bằng số điện thoại.</p>
+          <div class="pd-wcta"><a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành</a><a href="/bao-hanh" class="btn btn-line">Tra cứu bảo hành</a></div>
+          <small>Hỗ trợ kỹ thuật qua Zalo và điện thoại: <a href={telHref(phone)}>{phone}</a></small>
+        </section>
       </div>
 
-      {p.specs.length > 0 && (
-        <section class="pd-sec">
-          <h2>Thông số kỹ thuật</h2>
-          <table class="specs"><tbody>{p.specs.map((s) => <tr><th scope="row">{s.name}</th><td>{s.value}</td></tr>)}</tbody></table>
-        </section>
-      )}
-      {p.description_html && <section class="pd-sec prose"><h2>Mô tả sản phẩm</h2>{raw(p.description_html)}</section>}
+      {p.description_html && <section class="pd-box pd-sec prose"><h2>Mô tả sản phẩm</h2>{raw(p.description_html)}</section>}
       {p.faqs.length > 0 && (
-        <section class="pd-sec">
+        <section class="pd-box pd-sec">
           <h2>Câu hỏi thường gặp</h2>
           {p.faqs.map((f) => <details class="faq"><summary>{f.question}</summary><p>{f.answer}</p></details>)}
         </section>
       )}
-      {related.length > 0 && (
-        <section class="pd-sec"><h2>Sản phẩm cùng loại</h2><Grid products={related} /></section>
-      )}
-      {canBuy && (
-        <div class="sticky-buy">
-          <strong>{vnd(v!.price_retail)}</strong>
-          <button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay</button>
-        </div>
-      )}
+      {related.length > 0 && <section class="pd-related"><h2>Sản phẩm cùng loại</h2><Grid products={related} /></section>}
     </div>
   );
 }

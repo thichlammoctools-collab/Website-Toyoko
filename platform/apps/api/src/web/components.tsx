@@ -1,8 +1,19 @@
 import type { ProductCard as Card } from '../data/catalog';
+import { Icon } from './icons';
 import { mediaUrl, vnd } from './format';
+
+/** Tên sản phẩm có dạng "Tên và mã – thông số (đi kèm)": thẻ hiện tên ở trên, thông số ở dòng nhỏ bên dưới. */
+export function splitName(name: string): { title: string; spec: string } {
+  const at = name.indexOf(' – ');
+  if (at < 0) return { title: name, spec: '' };
+  // Dấu phẩy trong số thập phân ("1,2m") không có dấu cách theo sau nên không bị tách.
+  const spec = name.slice(at + 3).replace(/\s*\(([^)]*)\)\s*$/, ', $1').replace(/^, /, '').split(/, /).join(' · ');
+  return { title: name.slice(0, at), spec: spec.charAt(0).toUpperCase() + spec.slice(1) };
+}
 
 export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: boolean; priority?: boolean; heading?: 'h2' | 'h3' }) {
   const off = p.price_compare && p.price_compare > p.price_min ? Math.round((1 - p.price_min / p.price_compare) * 100) : 0;
+  const { title, spec } = splitName(p.name);
   const canQuickAdd = (p.in_stock || p.allow_backorder === 1) && p.price_min > 0 && !!p.variant_id;
   const cartItem = canQuickAdd
     ? JSON.stringify({ variantId: p.variant_id, slug: p.slug, name: p.name, sku: p.variant_sku, price: p.price_min, image: mediaUrl(p.image_key), maxQty: p.allow_backorder === 1 ? 99 : Math.max(1, Math.min(99, p.available)) })
@@ -16,22 +27,21 @@ export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; e
       <div class="card-body">
         {p.category_name && <div class="card-cat">{p.category_name}</div>}
         {heading === 'h2'
-          ? <h2 class="card-title"><a href={`/san-pham/${p.slug}`}>{p.name}</a></h2>
-          : <h3 class="card-title"><a href={`/san-pham/${p.slug}`}>{p.name}</a></h3>}
+          ? <h2 class="card-title"><a href={`/san-pham/${p.slug}`}>{title}</a></h2>
+          : <h3 class="card-title"><a href={`/san-pham/${p.slug}`}>{title}</a></h3>}
+        {spec && <p class="card-spec">{spec}</p>}
         <div class="card-price">
           <strong>{vnd(p.price_min)}</strong>
           {off > 0 && <s>{vnd(p.price_compare!)}</s>}
+          {p.in_stock
+            ? <span class="stock in">Còn hàng</span>
+            : p.allow_backorder === 1
+              ? <span class="stock in">Nhận đặt trước</span>
+              : <span class="stock oos">Tạm hết hàng</span>}
         </div>
-        {p.in_stock
-          ? <div class="stock in">Còn hàng</div>
-          : p.allow_backorder === 1
-            ? <div class="stock in">Nhận đặt hàng trước</div>
-            : <div class="stock oos">Tạm hết hàng</div>}
         {canQuickAdd && (
           <div class="card-buy">
-            <button type="button" class="btn btn-ghost card-add" data-add-to-cart={cartItem} aria-label={`Thêm vào giỏ: ${p.name}`} title="Thêm vào giỏ">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M2.5 4h2.3l2.4 11h10.3l2-7.5M9 19.7h.01M16 19.7h.01M12.7 4v7M9.2 7.5h7" /></svg>
-            </button>
+            <button type="button" class="btn btn-ghost card-add" data-add-to-cart={cartItem} aria-label={`Thêm vào giỏ: ${p.name}`} title="Thêm vào giỏ"><Icon name="cartAdd" /></button>
             <button type="button" class="btn btn-primary card-now" data-buy-now={cartItem} aria-label={`Mua ngay: ${p.name}`}>Mua ngay</button>
           </div>
         )}

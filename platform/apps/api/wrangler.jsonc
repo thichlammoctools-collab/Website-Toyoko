@@ -9,7 +9,7 @@
   // Tệp tĩnh nhỏ (CSS, JS, logo) được đóng gói vào Worker, không cần upload assets riêng.
   "rules": [
     { "type": "Text", "globs": ["**/*.css", "**/*.svg", "**/*.client.js", "**/umd/index.min.js"], "fallthrough": true },
-    { "type": "Data", "globs": ["**/*.png"], "fallthrough": true }
+    { "type": "Data", "globs": ["**/*.png", "**/*.woff2"], "fallthrough": true }
   ],
   "vars": { "APP_ENV": "local", "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:8081" },
   "d1_databases": [

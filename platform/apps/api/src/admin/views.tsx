@@ -5,6 +5,7 @@ import { formatVnd, ORDER_STATUS_LABEL, ORDER_STATUSES, type OrderStatus } from 
 import type { Staff } from './auth';
 import { can } from './auth';
 import { shortVnd } from './format';
+import { Ic, type AdminIcon } from './icons';
 import { PAY_FILTER_LABEL, PAY_FILTERS, PAY_STATE_LABEL, payStateOf, type PayFilter } from '../data/pay-state';
 import { avatarUrl } from '../data/staff-avatar';
 import type { AdminOrderRow } from '../data/admin-orders';
@@ -41,7 +42,9 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=22" />
+        <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
+        <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
+        <link rel="stylesheet" href="/assets/admin.css?v=23" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=2" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -57,7 +60,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
             </header>
             <label for="ad-menu" class="ad-scrim"></label>
             <aside class="ad-side">
-              <div class="ad-brand">Quản trị Toyoko</div>
+              <a href="/quan-tri/tong-quan" class="ad-brand"><i aria-hidden="true">T</i><span>TOYOKO<small>Quản trị</small></span></a>
               <nav aria-label="Menu quản trị">
                 {navGroups(staff).filter((g) => !g.settings).map((g) => (
                   <div class="ad-group">
@@ -68,7 +71,13 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
               </nav>
               <AccountMenu staff={staff} nav={nav} />
             </aside>
-            <div class="ad-content"><main class="ad-main">{children}</main></div>
+            <div class="ad-content">
+              <div class="ad-bar">
+                <p><a href="/quan-tri/tong-quan">Quản trị Toyoko</a><Ic name="chev" size={13} /><b>{title}</b></p>
+                <span><Ic name="calendar" size={15} />{new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+              </div>
+              <main class="ad-main">{children}</main>
+            </div>
           </div>
         ) : (
           <main class="ad-main">{children}</main>
@@ -78,52 +87,53 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
   );
 }
 
-type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
+type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles';
 const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit'];
-interface NavItem { key: NavKey; path: string; label: string; icon: string; show: boolean }
+interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 interface NavGroup { title: string; items: NavItem[]; settings?: boolean }
 function navGroups(staff: Staff): NavGroup[] {
   const owner = can(staff, '*');
   const groups: NavGroup[] = [
     { title: '', items: [
-      { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: '🏠', show: true },
+      { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: 'grid', show: true },
     ] },
     { title: 'Bán hàng', items: [
-      { key: 'orders-retail', path: 'don-le', label: 'Đơn lẻ', icon: '🧾', show: can(staff, 'orders.read') },
-      { key: 'orders-dealer', path: 'don-dai-ly', label: 'Đơn đại lý', icon: '📋', show: can(staff, 'orders.read') },
-      { key: 'refunds', path: 'hoan-tien', label: 'Hoàn tiền', icon: '↩️', show: can(staff, REFUND_VIEW) },
-      { key: 'coupons', path: 'ma-giam-gia', label: 'Khuyến mãi', icon: '🏷️', show: can(staff, 'coupons.write') },
+      { key: 'orders-retail', path: 'don-le', label: 'Đơn lẻ', icon: 'doc', show: can(staff, 'orders.read') },
+      { key: 'orders-dealer', path: 'don-dai-ly', label: 'Đơn đại lý', icon: 'copy', show: can(staff, 'orders.read') },
+      { key: 'preorders', path: 'dat-truoc', label: 'Đặt trước', icon: 'clock', show: can(staff, 'orders.read') },
+      { key: 'refunds', path: 'hoan-tien', label: 'Hoàn tiền', icon: 'back', show: can(staff, REFUND_VIEW) },
+      { key: 'coupons', path: 'ma-giam-gia', label: 'Khuyến mãi', icon: 'tag', show: can(staff, 'coupons.write') },
     ] },
     { title: 'Sản phẩm và kho', items: [
-      { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: '📦', show: can(staff, 'products.read') },
-      { key: 'stock', path: 'ton-kho', label: 'Tồn kho', icon: '🏬', show: can(staff, 'inventory.read') },
-      { key: 'warranty', path: 'bao-hanh', label: 'Bảo hành', icon: '🛠️', show: can(staff, 'warranty.read') },
+      { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: 'box', show: can(staff, 'products.read') },
+      { key: 'stock', path: 'ton-kho', label: 'Tồn kho', icon: 'stack', show: can(staff, 'inventory.read') },
+      { key: 'warranty', path: 'bao-hanh', label: 'Bảo hành', icon: 'shield', show: can(staff, 'warranty.read') },
     ] },
     { title: 'Khách hàng và công nợ', items: [
-      { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: '👤', show: can(staff, 'customers.read') },
-      { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: '💳', show: can(staff, 'debts.read') },
-      { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: '🤝', show: can(staff, 'customers.read') },
+      { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: 'person', show: can(staff, 'customers.read') },
+      { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
+      { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
     ] },
     { title: 'Báo cáo', items: [
-      { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: '🛍️', show: can(staff, 'reports.read') },
-      { key: 'report', path: 'bao-cao', label: 'Báo cáo', icon: '📊', show: can(staff, 'reports.read') },
-      { key: 'export', path: 'xuat-misa', label: 'Xuất MISA', icon: '📤', show: can(staff, 'exports.write') },
+      { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: 'bag', show: can(staff, 'reports.read') },
+      { key: 'report', path: 'bao-cao', label: 'Báo cáo', icon: 'chart', show: can(staff, 'reports.read') },
+      { key: 'export', path: 'xuat-misa', label: 'Xuất MISA', icon: 'out', show: can(staff, 'exports.write') },
     ] },
     // Ít dùng: nằm trong menu tài khoản ở đáy, không lẫn với việc hằng ngày.
     { title: 'Cài đặt', settings: true, items: [
-      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: '🗂️', show: can(staff, 'products.write') },
-      { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: '👥', show: can(staff, 'customers.read') },
-      { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: '🔔', show: owner },
-      { key: 'staff', path: 'nhan-vien', label: 'Nhân viên', icon: '🧑‍💼', show: owner },
-      { key: 'roles', path: 'phan-quyen', label: 'Phân quyền', icon: '🔐', show: owner },
-      { key: 'audit', path: 'nhat-ky', label: 'Nhật ký', icon: '📜', show: owner },
+      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: 'grid', show: can(staff, 'products.write') },
+      { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: 'person', show: can(staff, 'customers.read') },
+      { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: 'bell', show: owner },
+      { key: 'staff', path: 'nhan-vien', label: 'Nhân viên', icon: 'person', show: owner },
+      { key: 'roles', path: 'phan-quyen', label: 'Phân quyền', icon: 'lock', show: owner },
+      { key: 'audit', path: 'nhat-ky', label: 'Nhật ký', icon: 'doc', show: owner },
     ] },
   ];
   return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
 }
 
-const NavLink = ({ i, nav }: { i: NavItem; nav?: NavKey }) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''} aria-current={nav === i.key ? 'page' : undefined}><span class="ic" aria-hidden="true">{i.icon}</span>{i.label}</a>;
+const NavLink = ({ i, nav }: { i: NavItem; nav?: NavKey }) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''} aria-current={nav === i.key ? 'page' : undefined}><Ic name={i.icon} />{i.label}</a>;
 
 /** Ảnh đại diện nhân viên; chưa có ảnh thì hiện chữ cái đầu của tên. */
 export const Avatar = ({ name, avatar }: { name: string; avatar: string | null }) => (avatar
@@ -140,9 +150,9 @@ const AccountMenu = ({ staff, nav }: { staff: Staff; nav?: NavKey }) => {
         <span class="who">{staff.name}<small>{staff.role}</small></span>
       </summary>
       <div class="ad-pop">
-        <nav aria-label="Tài khoản"><NavLink i={{ key: 'account', path: 'tai-khoan', label: 'Tài khoản của tôi', icon: '🙂', show: true }} nav={nav} /></nav>
+        <nav aria-label="Tài khoản"><NavLink i={{ key: 'account', path: 'tai-khoan', label: 'Tài khoản của tôi', icon: 'person', show: true }} nav={nav} /></nav>
         {g && <nav aria-label="Cài đặt"><div class="ad-gt">{g.title}</div>{g.items.map((i) => <NavLink i={i} nav={nav} />)}</nav>}
-        <form method="post" action="/quan-tri/dang-xuat"><input type="hidden" name="_csrf" value={staff.csrf} /><button><span class="ic" aria-hidden="true">🚪</span>Đăng xuất</button></form>
+        <form method="post" action="/quan-tri/dang-xuat"><input type="hidden" name="_csrf" value={staff.csrf} /><button><Ic name="exit" />Đăng xuất</button></form>
       </div>
     </details>
   );
@@ -1389,66 +1399,115 @@ export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: 
 
 const pct = (now: number, before: number) => (before > 0 ? `${now >= before ? '+' : '−'}${Math.round((Math.abs(now - before) / before) * 100)}%` : now > 0 ? 'mới' : '—');
 
+const Kpi = ({ label, icon, value, note, hot, bad }: { label: string; icon: AdminIcon; value: string; note: string; hot?: boolean; bad?: boolean }) => (
+  <div class={hot ? 'kpi hot' : 'kpi'}>
+    <span>{label}<Ic name={icon} size={16} /></span>
+    <strong class={value.length > 11 ? 'long' : ''}>{value}</strong>
+    <small class={bad ? 'err' : ''}>{note}</small>
+  </div>
+);
+const Empty = ({ icon, text }: { icon: AdminIcon; text: string }) => <p class="empty"><Ic name={icon} />{text}</p>;
+
 export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
   const todo = d.todo;
-  type Todo = [string, number, string];
+  /** `icon` là việc cửa hàng phải làm: có việc thì lên hàng nổi bật. Không có `icon` chỉ là số để theo dõi. */
+  interface Todo { label: string; n: number; href: string; icon?: AdminIcon }
   const items: Todo[] = todo ? [
     ...(can(staff, 'orders.read') ? [
-      ['Chờ xác nhận', todo.pendingConfirm, '/quan-tri/don-hang?status=pending_confirm'], ['Mới đặt', todo.pendingPayment, '/quan-tri/don-hang?status=pending_payment'],
-      ['Cần đóng gói', todo.packing, '/quan-tri/don-hang?status=confirmed,packing'], ['Đang giao', todo.inTransit, '/quan-tri/don-hang?status=handed_over,shipping'], ['Đang hoàn hàng', todo.returning, '/quan-tri/don-hang?status=returning'],
+      { label: 'Chờ xác nhận', n: todo.pendingConfirm, href: '/quan-tri/don-hang?status=pending_confirm', icon: 'clock' },
+      { label: 'Cần đóng gói', n: todo.packing, href: '/quan-tri/don-hang?status=confirmed,packing', icon: 'box' },
+      { label: 'Yêu cầu đặt trước', n: todo.preorders, href: '/quan-tri/dat-truoc', icon: 'bag' },
+      { label: 'Mới đặt', n: todo.pendingPayment, href: '/quan-tri/don-hang?status=pending_payment' },
+      { label: 'Đang giao', n: todo.inTransit, href: '/quan-tri/don-hang?status=handed_over,shipping' },
+      { label: 'Đang hoàn hàng', n: todo.returning, href: '/quan-tri/don-hang?status=returning' },
     ] satisfies Todo[] : []),
-    ...(can(staff, REFUND_VIEW) ? [['Yêu cầu hoàn tiền', todo.refunds, '/quan-tri/hoan-tien'] satisfies Todo] : []),
-    ...(can(staff, 'warranty.read') ? [['Kích hoạt bảo hành chờ duyệt', todo.activations, '/quan-tri/bao-hanh/cho-duyet'] satisfies Todo, ['Yêu cầu bảo hành', todo.claims, '/quan-tri/bao-hanh/yeu-cau'] satisfies Todo] : []),
-    ...(can(staff, 'inventory.read') ? [['Sắp hết hàng', todo.lowStock, '/quan-tri/ton-kho?loc=can-nhap'] satisfies Todo] : []),
+    ...(can(staff, REFUND_VIEW) ? [{ label: 'Yêu cầu hoàn tiền', n: todo.refunds, href: '/quan-tri/hoan-tien', icon: 'back' } satisfies Todo] : []),
+    ...(can(staff, 'warranty.read') ? [
+      { label: 'Kích hoạt bảo hành chờ duyệt', n: todo.activations, href: '/quan-tri/bao-hanh/cho-duyet', icon: 'shield' },
+      { label: 'Yêu cầu bảo hành', n: todo.claims, href: '/quan-tri/bao-hanh/yeu-cau', icon: 'shield' },
+    ] satisfies Todo[] : []),
+    ...(can(staff, 'inventory.read') ? [{ label: 'Sắp hết hàng', n: todo.lowStock, href: '/quan-tri/ton-kho?loc=can-nhap' } satisfies Todo] : []),
   ] : [];
-  const max = Math.max(1, ...(d.sales?.days.map((x) => x.revenue) ?? [0]));
+  const hot = items.filter((i) => i.icon && i.n > 0);
+  const rest = items.filter((i) => !hot.includes(i));
+  const days = d.sales?.days ?? [];
+  const total = days.reduce((n, x) => n + x.revenue, 0);
+  const max = Math.max(1, ...days.map((x) => x.revenue));
+  const newOrders = d.orders && <Kpi label="Đơn mới hôm nay" icon="bag" value={String(d.orders.today)} note={`Tháng này ${d.orders.month} đơn`} hot={d.orders.today > 0} />;
   return (
     <AdminLayout title="Tổng quan" staff={staff} nav="home">
-      <h1>Tổng quan</h1>
-      {!d.todo && !d.sales && !d.debts && !d.dealers && <p class="muted">Tài khoản của bạn chưa được cấp quyền xem số liệu. Mở menu để vào phần việc của bạn.</p>}
-      {d.sales && (
-        <div class="kpis">
-          <div class="kpi"><span>Doanh thu hôm nay</span><strong>{formatVnd(d.sales.today)}</strong><small>Hôm qua {formatVnd(d.sales.yesterday)} ({pct(d.sales.today, d.sales.yesterday)})</small></div>
-          <div class="kpi"><span>Doanh thu tháng này</span><strong>{formatVnd(d.sales.month)}</strong><small>Cùng kỳ tháng trước {formatVnd(d.sales.lastMonthSamePeriod)} ({pct(d.sales.month, d.sales.lastMonthSamePeriod)})</small></div>
-          <div class="kpi"><span>Cả tháng trước</span><strong>{formatVnd(d.sales.lastMonth)}</strong><small>Tính theo ngày giao, không gồm ship</small></div>
-          {d.orders && <div class="kpi"><span>Đơn mới hôm nay</span><strong>{d.orders.today}</strong><small>Tháng này {d.orders.month} đơn</small></div>}
-          {d.debts && <div class="kpi"><span>Công nợ phải thu</span><strong>{formatVnd(d.debts.owed)}</strong><small class={d.debts.overdue ? 'err' : ''}>{d.debts.overdue ? `Quá hạn ${formatVnd(d.debts.overdue)} (${d.debts.overdueCustomers} khách)` : `${d.debts.customers} khách đang nợ, chưa quá hạn`}</small></div>}
-        </div>
-      )}
-      {!d.sales && d.orders && <div class="kpis"><div class="kpi"><span>Đơn mới hôm nay</span><strong>{d.orders.today}</strong><small>Tháng này {d.orders.month} đơn</small></div></div>}
-      {todo && (
-        <section class="ad-card">
-          <h2>Việc cần xử lý</h2>
-          <div class="todo">{items.map(([label, n, href]) => <a href={href} class={n ? 'hot' : ''}><strong>{n}</strong><span>{label}</span></a>)}</div>
-        </section>
-      )}
-      {d.sales && (
-        <section class="ad-card">
-          <h2>Doanh thu 14 ngày gần nhất</h2>
-          <div class="bars">{d.sales.days.map((x) => <div class="bar" title={`${x.day}: ${formatVnd(x.revenue)} (${x.orders} đơn)`}><i style={`height:${Math.round((x.revenue / max) * 100)}%`}></i><span>{x.day.slice(8)}</span></div>)}</div>
-        </section>
-      )}
-      <div class="grid2">
-        {d.orders && (
+      <div class="dash">
+        <header>
+          <h1>Tổng quan</h1>
+          <p>Theo dõi doanh thu, đơn hàng và các việc cần xử lý.</p>
+        </header>
+        {!d.todo && !d.sales && !d.debts && !d.dealers && <p class="muted">Tài khoản của bạn chưa được cấp quyền xem số liệu. Mở menu để vào phần việc của bạn.</p>}
+        {(d.sales || d.orders || d.debts) && (
+          <div class="kpis">
+            {d.sales && <Kpi label="Doanh thu hôm nay" icon="chart" value={formatVnd(d.sales.today)} note={`Hôm qua ${formatVnd(d.sales.yesterday)} (${pct(d.sales.today, d.sales.yesterday)})`} />}
+            {d.sales && <Kpi label="Doanh thu tháng này" icon="calendar" value={formatVnd(d.sales.month)} note={`Cùng kỳ tháng trước ${formatVnd(d.sales.lastMonthSamePeriod)} (${pct(d.sales.month, d.sales.lastMonthSamePeriod)})`} />}
+            {d.sales && <Kpi label="Cả tháng trước" icon="chart" value={formatVnd(d.sales.lastMonth)} note="Tính theo ngày giao, không gồm ship" />}
+            {newOrders}
+            {d.debts && <Kpi label="Công nợ phải thu" icon="card" value={formatVnd(d.debts.owed)} bad={d.debts.overdue > 0} note={d.debts.overdue ? `Quá hạn ${formatVnd(d.debts.overdue)} (${d.debts.overdueCustomers} khách)` : `${d.debts.customers} khách đang nợ, chưa quá hạn`} />}
+          </div>
+        )}
+        {items.length > 0 && (
           <section class="ad-card">
-            <h2>Đơn mới nhất</h2>
-            <div class="table-wrap"><table><tbody>{d.orders.latest.length === 0 && <tr><td class="muted">Chưa có đơn.</td></tr>}{d.orders.latest.map((o) => (
-              <tr><td><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a>{o.customer_type === 'dealer' ? ' · Đại lý' : ''}<br /><span class="muted">{o.customer_name} · {fmtTime(o.created_at)}</span></td><td class="num">{formatVnd(o.total)}<br /><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status as keyof typeof ORDER_STATUS_LABEL] ?? o.status}</span></td></tr>
-            ))}</tbody></table></div>
+            <div class="dash-h"><h2>Việc cần xử lý</h2>{hot.length > 0 && <span class="pill">{hot.length} việc ưu tiên</span>}</div>
+            {hot.length > 0 && <div class="todo-hot">{hot.map((i) => <a href={i.href}><i><Ic name={i.icon!} /></i><strong>{i.n}</strong><span>{i.label}</span><Ic name="arr" size={16} /></a>)}</div>}
+            <div class="todo-rest">{rest.map((i) => <a href={i.href}><strong>{i.n}</strong><span>{i.label}</span></a>)}</div>
           </section>
         )}
-        {d.sales && (
-          <section class="ad-card">
-            <h2>Bán chạy tháng này</h2>
-            <div class="table-wrap"><table><tbody>{d.sales.top.length === 0 && <tr><td class="muted">Chưa có đơn đã giao trong tháng.</td></tr>}{d.sales.top.map((t) => <tr><td>{t.name}<br /><span class="muted">{t.sku} · {t.quantity} cái</span></td><td class="num">{formatVnd(t.revenue)}</td></tr>)}</tbody></table></div>
-          </section>
+        {(d.sales || d.orders) && (
+          <div class={d.sales && d.orders ? 'dash-2 wide' : 'dash-2 one'}>
+            {d.sales && (
+              <section class="ad-card">
+                <h2>Doanh thu 14 ngày gần nhất</h2>
+                <p class="dash-sum"><strong>{formatVnd(total)}</strong><span>Theo ngày giao · Không gồm ship</span></p>
+                <div class={total > 0 ? 'days' : 'days none'}>
+                  {total === 0 && <p>Chưa ghi nhận doanh thu trong giai đoạn này.</p>}
+                  <div>{days.map((x) => <div title={`${x.day}: ${formatVnd(x.revenue)} (${x.orders} đơn)`}>{total > 0 && <i style={`height:${Math.round((x.revenue / max) * 100)}%`}></i>}</div>)}</div>
+                  <div class="axis">{days.map((x) => <span>{x.day.slice(8)}</span>)}</div>
+                </div>
+              </section>
+            )}
+            {d.orders && (
+              <section class="ad-card">
+                <div class="dash-h"><h2>Đơn mới nhất</h2>{can(staff, 'orders.read') && <a href="/quan-tri/don-hang">Xem tất cả đơn →</a>}</div>
+                {d.orders.latest.length === 0 ? <Empty icon="doc" text="Chưa có đơn." /> : (
+                  <>
+                    <p class="dash-cols"><span>Mã đơn / Khách hàng</span><span>Giá trị / Trạng thái</span></p>
+                    <ul>{d.orders.latest.map((o) => (
+                      <li>
+                        <div><a href={`/quan-tri/don-hang/${o.code}`}><b>{o.code}</b></a>{o.customer_type === 'dealer' && <em> · Đại lý</em>}<small>{o.customer_name} · {fmtTime(o.created_at)}</small></div>
+                        <div><b>{formatVnd(o.total)}</b><span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status as keyof typeof ORDER_STATUS_LABEL] ?? o.status}</span></div>
+                      </li>
+                    ))}</ul>
+                  </>
+                )}
+              </section>
+            )}
+          </div>
         )}
-        {d.dealers && (
-          <section class="ad-card">
-            <h2>Đại lý nổi bật (12 tháng)</h2>
-            <div class="table-wrap"><table><tbody>{d.dealers.length === 0 && <tr><td class="muted">Chưa có doanh số đại lý.</td></tr>}{d.dealers.map((x) => <tr><td><a href={`/quan-tri/dai-ly/${x.id}`}>{x.label}</a><br /><span class="muted">{x.group ?? 'Chưa có nhóm'}</span></td><td class="num">{formatVnd(x.sales)}</td></tr>)}</tbody></table></div>
-            <p><a href="/quan-tri/dai-ly">Xem tất cả đại lý →</a></p>
-          </section>
+        {(d.sales || d.dealers) && (
+          <div class={d.sales && d.dealers ? 'dash-2' : 'dash-2 one'}>
+            {d.sales && (
+              <section class="ad-card">
+                <h2>Bán chạy tháng này</h2>
+                {d.sales.top.length === 0 ? <Empty icon="chart" text="Chưa có đơn đã giao trong tháng." /> : (
+                  <ul>{d.sales.top.map((t) => <li><div>{t.name}<small>{t.sku} · {t.quantity} cái</small></div><div><b>{formatVnd(t.revenue)}</b></div></li>)}</ul>
+                )}
+              </section>
+            )}
+            {d.dealers && (
+              <section class="ad-card">
+                <div class="dash-h"><h2>Đại lý nổi bật (12 tháng)</h2><a href="/quan-tri/dai-ly">Xem tất cả đại lý →</a></div>
+                {d.dealers.length === 0 ? <Empty icon="store" text="Chưa có doanh số đại lý." /> : (
+                  <ul>{d.dealers.map((x) => <li><div><a href={`/quan-tri/dai-ly/${x.id}`}>{x.label}</a><small>{x.group ?? 'Chưa có nhóm'}</small></div><div><b>{formatVnd(x.sales)}</b></div></li>)}</ul>
+                )}
+              </section>
+            )}
+          </div>
         )}
       </div>
     </AdminLayout>

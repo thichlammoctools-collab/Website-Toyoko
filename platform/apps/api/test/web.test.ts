@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
+import { splitName } from '../src/web/components';
 
 const get = (path: string) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual' });
 const now = Date.now();
@@ -42,20 +43,20 @@ describe('trang web khách', () => {
     expect(html).toContain('"@type":"WebSite"');
     expect(html).toContain('SearchAction');
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
-    // Gợi ý tìm nhanh ở đầu trang: tối đa 6 danh mục hiện trên máy tính
+    // Thanh danh mục ở đầu trang: "Tất cả sản phẩm" rồi tới mọi danh mục có sản phẩm
     const nav = html.split('<div class="wrap cats-row">')[1]!.split('</nav>')[0]!;
-    expect([...nav.matchAll(/<a href="\/danh-muc\/[^"]+">/g)].length).toBeLessThanOrEqual(6);
+    expect(nav).toContain('class="cats-all">Tất cả sản phẩm</a>');
     expect(nav).toContain('/danh-muc/may-mai"');
     // Danh mục chưa có ảnh riêng thì dùng ảnh sản phẩm
     expect(html).toMatch(/class="cat-tile"><img src="\/media\/products\/t100\.webp"/);
     // Thanh điều hướng dưới: có ở trang chủ, không có ở trang sản phẩm và thanh toán
     expect(html).toContain('class="tabbar"');
-    expect(await (await get('/san-pham/may-mai-t100')).text()).not.toContain('class="tabbar"');
+    expect(await (await get('/san-pham/may-mai-t100')).text()).toContain('class="tabbar"');
     expect(await (await get('/thanh-toan')).text()).not.toContain('class="tabbar"');
   });
 
-  it('trang chủ máy tính: hàng theo danh mục chỉ hiện khi đủ 5 món chưa có ở Sản phẩm mới', async () => {
-    const row = '<section class="wrap sec home-row d-only">';
+  it('trang chủ: hàng theo danh mục chỉ hiện khi đủ 5 món chưa có ở Sản phẩm mới', async () => {
+    const row = '<section class="wrap sec home-row">';
     expect(await (await get('/')).text()).not.toContain(row);
     const old = now - 1e9;
     await env.DB.batch([
@@ -92,7 +93,7 @@ describe('trang web khách', () => {
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).not.toContain('. .');
     expect(html).not.toContain('T100 <b>');
-    expect(html).toContain('Bảo hành: <b>12 tháng</b>');
+    expect(html).toContain('Bảo hành 12 tháng');
     expect(html).toContain('href="/danh-muc/may-mai"');
 
     const multiHtml = await (await get('/san-pham/may-mai-multi')).text();
@@ -189,6 +190,9 @@ describe('tệp tĩnh', () => {
     expect(jsText).toContain('Số lượng phải từ 1 trở lên');
     expect(jsText).toContain('data-coupon-msg');
     expect((await get('/assets/logo.png')).headers.get('content-type')).toBe('image/png');
+    const font = await get('/assets/inter-vietnamese.woff2');
+    expect(font.headers.get('content-type')).toBe('font/woff2');
+    expect(new Uint8Array(await font.arrayBuffer()).slice(0, 4)).toEqual(new TextEncoder().encode('wOF2'));
     expect((await get('/assets/khong.css')).status).toBe(404);
   });
 
@@ -243,5 +247,13 @@ describe('tách tên miền quản trị', () => {
     expect(b.headers.get('location')).toBe('/quan-tri');
     expect((await call('https://admin.shop.test/gio-hang')).status).toBe(404);
     expect((await call('https://admin.shop.test/assets/admin.css')).status).toBe(200);
+  });
+});
+
+describe('thẻ sản phẩm', () => {
+  it('tách tên và thông số, giữ số thập phân có dấu phẩy', () => {
+    expect(splitName('Pin Toyoko PIN001 – 21V, 5 cell')).toEqual({ title: 'Pin Toyoko PIN001', spec: '21V · 5 cell' });
+    expect(splitName('Máy cân mực laser Toyoko TYK5LP – 5 tia xanh (kèm chân 1,2m, 2 pin + sạc)').spec).toBe('5 tia xanh · kèm chân 1,2m · 2 pin + sạc');
+    expect(splitName('Sạc pin 1.3A Toyoko C1300')).toEqual({ title: 'Sạc pin 1.3A Toyoko C1300', spec: '' });
   });
 });
