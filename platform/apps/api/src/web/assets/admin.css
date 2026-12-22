@@ -411,3 +411,8 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
 .dc-meter{display:block;height:7px;margin:5px 0 3px;border-radius:4px;background:#eef0f3;overflow:hidden}.dc-meter i{display:block;height:100%;background:#c9131c}
 .dc-none{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:160px;margin-top:12px;padding:12px;background:#fafbfc;border-radius:8px}.dc-none span{color:#566276;font-size:.9rem}
 @media(min-width:1100px){.dc{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}}
+
+/* Nút nhắn Zalo dùng chung (admin/zalo.tsx) */
+.btn.zalo{border-color:#b9d4fb;background:#eef5ff;color:#0b57c2;text-decoration:none;white-space:nowrap;min-height:34px;display:inline-flex;align-items:center;justify-content:center}.btn.zalo:hover{background:#dfecff}
+.who-ava>.zalo{margin-left:auto;flex:none}.who-ava>span:nth-of-type(2){display:block;flex:1;min-width:0;overflow-wrap:anywhere}.who-ava>.zalo:last-child{display:inline-flex}.dealer .acts>.zalo{min-height:0}.debt .d-act{display:flex;gap:6px;justify-content:flex-end}
+@media(min-width:960px){.debt{grid-template-columns:minmax(0,1.5fr) minmax(0,.85fr) minmax(0,1.1fr) minmax(0,.75fr) 100px 184px}}

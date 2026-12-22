@@ -1,3 +1,4 @@
+import { ZaloButton } from './zalo';
 import { mediaUrl } from '../web/format';
 import { vnMonthStart } from '../data/dashboard';
 import { Pager, paginate, PER_PAGE, splitName } from './pager';
@@ -49,7 +50,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=39" />
+        <link rel="stylesheet" href="/assets/admin.css?v=40" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=5" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -825,7 +826,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
             const title = a.name || a.email;
             return (
               <tr>
-                <td class="c-who"><span class="who-ava"><Initial name={title} /><span><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</span></span></td>
+                <td class="c-who"><span class="who-ava"><Initial name={title} /><span><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</span><ZaloButton phone={a.zalo_phone} name={title} /></span></td>
                 <td class="c-info c-company">{a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
                 <td class="c-info c-contact">{a.address && <p class="muted c-addr">{a.address}</p>}</td>
                 <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
@@ -952,7 +953,7 @@ export function GroupsPage({ staff, rows, flash, q, state, form, editId }: { sta
   );
 }
 
-type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null; dueSoon: number; committed: number; limit: number };
+type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null; dueSoon: number; committed: number; limit: number; zalo_phone: string | null };
 const daysPast = (due: number) => Math.max(1, Math.ceil((Date.now() - due) / 86_400_000));
 const daysLeft = (due: number) => Math.max(0, Math.ceil((due - Date.now()) / 86_400_000));
 type Collections = Awaited<ReturnType<typeof import('../data/groups').debtCollections>>;
@@ -1025,7 +1026,7 @@ export function DebtsPage({ staff, rows, pending, collected, q, loc, page }: { p
                     <span class="d-due">{r.overdue > 0
                       ? <span class="st st-cancelled">Trễ {daysPast(r.overdueSince!)} ngày</span>
                       : r.nextDue ? <span class={r.dueSoon > 0 ? 'st st-pending_payment' : 'st'}>{r.dueSoon > 0 ? `Còn ${daysLeft(r.nextDue)} ngày` : fmtDay(r.nextDue)}</span> : null}</span>
-                    <span class="d-act">{pay
+                    <span class="d-act"><ZaloButton phone={r.zalo_phone} name={dealerName(r)} />{pay
                       ? <a class="btn sm" href={`/quan-tri/cong-no/${r.id}?thu=all`}>Ghi thu tiền</a>
                       : <a class="btn sm" href={`/quan-tri/cong-no/${r.id}`}>Xem</a>}</span>
                   </div>
@@ -1242,6 +1243,7 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, page, flash
               )}
               <div class="acts">
                 {canEdit && r.suggest && <form method="post" action={`/quan-tri/dai-ly/${r.id}/ap-dung-hang`}>{csrf}<input type="hidden" name="group_id" value={r.suggest.id} /><button class="btn primary">Áp dụng hạng {r.suggest.name}</button></form>}
+                <ZaloButton phone={r.zalo_phone} name={title} />
                 {canEdit && <button type="button" class="btn" data-dialog={`dealer-${r.id}`}>Sửa hồ sơ</button>}
                 {can(staff, 'debts.read') && <a class="btn" href={`/quan-tri/cong-no/${r.id}`}>Công nợ</a>}
                 <a class="btn" href={`/quan-tri/dai-ly/${r.id}`}>Chi tiết</a>
@@ -1350,10 +1352,10 @@ function DealerCharts({ id, c }: { id: string; c: DealerChartData }) {
   );
 }
 
-export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
+export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; zalo_phone?: string | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
   return (
     <AdminLayout title="Chi tiết đại lý" staff={staff} nav="dealers" parent={DEALERS}>
-      <PageHead title={d.acc.company_name || d.acc.name || d.acc.email} back={DEALERS} sub={d.acc.email}>{can(staff, 'customers.write') && <a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(d.acc.email)}`}>Sửa hồ sơ</a>}</PageHead>
+      <PageHead title={d.acc.company_name || d.acc.name || d.acc.email} back={DEALERS} sub={d.acc.email}><ZaloButton phone={d.acc.zalo_phone} name={d.acc.company_name || d.acc.name || d.acc.email} />{can(staff, 'customers.write') && <a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(d.acc.email)}`}>Sửa hồ sơ</a>}</PageHead>
       <FlashMsg f={flash} />
       <div class="kpis">
         <div class="kpi"><span>Doanh số 12 tháng</span><strong>{formatVnd(d.sales)}</strong><small>{d.orders} đơn đã giao</small></div>

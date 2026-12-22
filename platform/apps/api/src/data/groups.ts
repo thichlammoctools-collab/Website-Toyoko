@@ -1,3 +1,4 @@
+import { ACCOUNT_PHONE } from './contact-phone';
 import { vnMonthStart } from './dashboard';
 import { formatVnd } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
@@ -73,7 +74,7 @@ export async function outstandingFor(db: D1Database, email: string): Promise<num
 }
 
 export async function accountLedger(db: D1Database, accountId: string, now = Date.now()) {
-  const acc = await db.prepare('SELECT id, email, name, company_name FROM customer_accounts WHERE id = ?').bind(accountId).first<{ id: string; email: string; name: string | null; company_name: string | null }>();
+  const acc = await db.prepare(`SELECT a.id, a.email, a.name, a.company_name, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.id = ?`).bind(accountId).first<{ id: string; email: string; name: string | null; company_name: string | null; zalo_phone: string | null }>();
   if (!acc) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const [orders, pays] = await Promise.all([
     db.prepare("SELECT code, status, total, delivered_at, debt_days, debt_mode, invoice_no, invoice_date FROM orders WHERE on_credit = 1 AND lower(customer_email) = ? AND status NOT IN ('cancelled','returned') ORDER BY created_at").bind(acc.email).all<DebtOrder & { status: string }>(),
