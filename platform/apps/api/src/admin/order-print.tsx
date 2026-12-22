@@ -125,7 +125,7 @@ function PrintPage({ kind, paper, code, warn, children }: { kind: Kind; paper: (
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
         <title>{`${TITLE[kind]} ${code}`}</title>
-        <link rel="stylesheet" href="/assets/order-print.css?v=1" />
+        <link rel="stylesheet" href="/assets/order-print.css?v=2" />
         <style>{raw(`@page{${paper.page}}`)}</style>
         <script src="/assets/order-print.js?v=1" defer></script>
       </head>
