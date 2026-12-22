@@ -34,7 +34,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
-        <link rel="stylesheet" href="/assets/admin.css?v=10" />
+        <link rel="stylesheet" href="/assets/admin.css?v=14" />
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/admin.js?v=3" defer></script>
       </head>
@@ -180,13 +180,15 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
   return (
     <AdminLayout title={list ? list.title : 'Tất cả đơn hàng'} staff={p.staff} nav={list?.nav}>
       {p.pendingRefunds > 0 && can(p.staff, REFUND_VIEW) && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
-      <h1>{list ? list.title : 'Tất cả đơn hàng'} <small>({p.total})</small></h1>
-      {(canCreate('retail') || canCreate('dealer')) && (
-        <div class="actions">
-          {canCreate('retail') && <a class="btn primary" href={ORDER_LIST.retail.create}>+ Tạo đơn lẻ</a>}
-          {canCreate('dealer') && <a class="btn primary" href={ORDER_LIST.dealer.create}>+ Tạo đơn đại lý</a>}
-        </div>
-      )}
+      <div class="ad-head">
+        <h1>{list ? list.title : 'Tất cả đơn hàng'} <small>({p.total})</small></h1>
+        {(canCreate('retail') || canCreate('dealer')) && (
+          <div class="actions">
+            {canCreate('retail') && <a class="btn primary" href={ORDER_LIST.retail.create}>+ Tạo đơn lẻ</a>}
+            {canCreate('dealer') && <a class="btn primary" href={ORDER_LIST.dealer.create}>+ Tạo đơn đại lý</a>}
+          </div>
+        )}
+      </div>
       <form class="ad-search" method="get">
         {p.status && <input type="hidden" name="status" value={p.status} />}
         <input name="q" value={p.q ?? ''} placeholder={p.type === 'dealer' ? 'Mã đơn, số điện thoại, tên đại lý' : 'Mã đơn, số điện thoại, tên khách'} aria-label="Tìm đơn" />
