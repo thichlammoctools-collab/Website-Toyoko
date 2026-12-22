@@ -25,11 +25,11 @@ function StockState({ r }: { r: StockRow }) {
   return n <= LOW_STOCK ? <span class="sk-tag low">Sắp hết</span> : <span class="sk-tag good">Đủ hàng</span>;
 }
 const Thumb = ({ r }: { r: StockRow }) => <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="56" height="56" />;
-const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=1" /><script src="/assets/admin-stock.js?v=1" defer></script></>;
+const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=2" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
 
 /** Nút mở hộp nhập số ngay tại danh sách; không có JavaScript thì dẫn tới biểu mẫu ở trang chi tiết. */
 const ActionButton = ({ r, mode, label, primary }: { r: StockRow; mode: 'nhap' | 'kiem-ke'; label: string; primary?: boolean }) => (
-  <a class={primary ? 'btn primary' : 'btn'} href={`${BASE}/${r.variant_id}#${mode}`} data-stock={mode} data-id={r.variant_id} data-sku={r.sku} data-name={r.name} data-on-hand={r.on_hand ?? ''} aria-label={`${label} ${r.sku}`}>{label}</a>
+  <a class={primary ? 'btn primary' : 'btn'} href={`${BASE}/${r.variant_id}#${mode}`} data-stock={mode} data-id={r.variant_id} data-sku={r.sku} data-name={r.name} data-on-hand={r.on_hand ?? ''} data-reserved={r.reserved ?? 0} data-transit={r.in_transit} aria-label={`${label} ${r.sku}`}>{label}</a>
 );
 
 export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }: Awaited<ReturnType<typeof listStock>> & { staff: Staff; view: View; flash?: Flash }) {
@@ -60,12 +60,11 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
                 <a class="sk-name" href={`${BASE}/${r.variant_id}`} title={r.name}>{r.name}</a>
                 <div class="sk-meta"><strong>{r.sku}</strong>{r.variant_name && <span>{r.variant_name}</span>}<StockState r={r} />{r.status !== 'active' && <span class="sk-tag">{STATUS_VI[r.status] ?? r.status}</span>}</div>
               </div>
-              {r.on_hand != null && (
-                <div class="sk-qty">
-                  <strong class={available(r) <= 0 ? 'out' : ''}>{available(r)}</strong><span>có thể bán</span>
-                  <small>Tồn {r.on_hand}{r.reserved ? `, đang giữ ${r.reserved}` : ''}</small>
-                </div>
-              )}
+              <dl class="sk-qty">
+                <div><dt>Tồn kho</dt><dd>{r.on_hand ?? <span class="none">Chưa nhập</span>}</dd></div>
+                <div><dt>Luân chuyển</dt><dd>{r.in_transit}</dd></div>
+                {r.on_hand != null && <div><dt>Có thể bán</dt><dd class={available(r) <= 0 ? 'out' : ''}>{available(r)}</dd>{!!r.reserved && <small>Đang giữ {r.reserved}</small>}</div>}
+              </dl>
               <div class="sk-act">
                 {!w ? <a class="btn" href={`${BASE}/${r.variant_id}`} aria-label={`Lịch sử ${r.sku}`}>Lịch sử</a>
                   : r.on_hand == null ? <ActionButton r={r} mode="kiem-ke" label="Nhập tồn" primary />
@@ -88,6 +87,7 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
             <input type="hidden" name="_csrf" value={staff.csrf} />
             <h2 id="sk-dialog-title"></h2>
             <p class="sk-dialog-name"></p>
+            <dl class="sk-now"><div><dt>Tồn kho</dt><dd data-now="onHand"></dd></div><div><dt>Đang giữ</dt><dd data-now="reserved"></dd></div><div><dt>Luân chuyển</dt><dd data-now="transit"></dd></div></dl>
             <label><span data-label></span><input name="qty" type="number" inputmode="numeric" step="1" autocomplete="off" required /></label>
             <div class="sk-quick" data-quick>{[5, 10, 20, 50].map((n) => <button type="button" class="btn" data-add={n}>+{n}</button>)}</div>
             <p class="sk-after" data-after aria-live="polite"></p>
@@ -119,18 +119,17 @@ export function StockHistoryPage({ staff, h, flash }: { staff: Staff; h: { stock
       <p><a href={BASE}>← Tồn kho</a></p>
       <FlashMsg f={flash} />
       <div class="sk-head"><Thumb r={r} /><div><h1>{r.name}</h1><div class="sk-meta"><strong>{r.sku}</strong>{r.variant_name && <span>{r.variant_name}</span>}<StockState r={r} />{r.status !== 'active' && <span class="sk-tag">{STATUS_VI[r.status] ?? r.status}</span>}</div></div></div>
-      {tracked && (
-        <dl class="sk-stats">
-          <div><dt>Có thể bán</dt><dd>{available(r)}</dd></div>
-          <div><dt>Tồn trong kho</dt><dd>{r.on_hand}</dd></div>
-          <div><dt>Đang giữ cho đơn</dt><dd>{r.reserved}</dd></div>
-        </dl>
-      )}
+      <dl class="sk-stats">
+        <div><dt>Tồn kho</dt><dd>{r.on_hand ?? <span class="none">Chưa nhập</span>}</dd></div>
+        <div><dt>Luân chuyển</dt><dd>{r.in_transit}</dd></div>
+        {tracked && <><div><dt>Đang giữ cho đơn</dt><dd>{r.reserved}</dd></div><div><dt>Có thể bán</dt><dd>{available(r)}</dd></div></>}
+      </dl>
+      <p class="muted">Luân chuyển là hàng đã rời kho, đang giao cho khách hoặc đang hoàn về. Số này đã trừ khỏi tồn kho.</p>
       <p class="muted">{!tracked ? 'Chưa nhập tồn, nên hệ thống không chặn bán và không trừ kho.' : r.allow_backorder ? 'Khi hết hàng, khách vẫn đặt được mã này.' : 'Khi hết hàng, mã này ngừng nhận đơn.'}</p>
       {can(staff, 'inventory.write') && (
         <div class="grid2">
           {tracked && form('nhap', 'Nhập kho', 'Cộng thêm số hàng mới về vào tồn.', 'Nhập kho', 1, 100000)}
-          {form('kiem-ke', tracked ? 'Kiểm kê' : 'Nhập tồn', tracked ? 'Đếm hàng thực có trong kho, gồm cả hàng đang giữ cho đơn.' : 'Nhập số lượng đang có để bắt đầu theo dõi.', 'Lưu số đếm', 0, 1000000)}
+          {form('kiem-ke', tracked ? 'Kiểm kê' : 'Nhập tồn', tracked ? 'Đếm hàng thực có trong kho, gồm cả hàng đang giữ cho đơn, không tính hàng đang luân chuyển.' : 'Nhập số lượng đang có trong kho để bắt đầu theo dõi, không tính hàng đang luân chuyển.', 'Lưu số đếm', 0, 1000000)}
         </div>
       )}
       <section class="ad-card">

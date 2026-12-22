@@ -26,7 +26,8 @@
     form.action = dlg.dataset.base + '/' + encodeURIComponent(d.id) + '/' + mode + dlg.dataset.query;
     $('h2').textContent = (receive ? 'Nhập kho ' : onHand === null ? 'Nhập tồn ' : 'Kiểm kê ') + d.sku;
     $('.sk-dialog-name').textContent = d.name;
-    $('[data-label]').textContent = receive ? 'Số lượng nhập thêm' : onHand === null ? 'Số lượng đang có trong kho' : 'Số đếm được trong kho (gồm cả hàng đang giữ cho đơn)';
+    dlg.querySelectorAll('[data-now]').forEach(function (el) { el.textContent = d[el.dataset.now] || 'Chưa nhập'; el.classList.toggle('none', !d[el.dataset.now]); });
+    $('[data-label]').textContent = receive ? 'Số lượng nhập thêm' : onHand === null ? 'Số lượng đang có trong kho (không tính hàng luân chuyển)' : 'Số đếm được trong kho (gồm hàng đang giữ, không tính hàng luân chuyển)';
     $('[data-quick]').hidden = !receive;
     submit.textContent = receive ? 'Nhập kho' : 'Lưu số lượng';
     submit.disabled = false;
