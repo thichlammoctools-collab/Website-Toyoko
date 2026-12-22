@@ -278,3 +278,25 @@ document.addEventListener('click', function (e) {
     if (btn) paint(btn);
   });
 })();
+
+// Ô ảnh danh mục: xem trước ảnh vừa chọn; "Bỏ ảnh" thì quay về ảnh lấy từ sản phẩm (nếu có) và chỉ lưu khi bấm nút Lưu.
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('form[data-img-field]'), function (form) {
+      var input = form.querySelector('input[type=file]'), box = form.querySelector('[data-img-preview]');
+      var label = form.querySelector('[data-img-label]'), clear = form.querySelector('[data-img-clear]');
+      var remove = form.querySelector('[data-img-remove]'), url = null, start = box.innerHTML;
+      function img(src) { var i = new Image(); i.alt = ''; i.src = src; box.textContent = ''; box.appendChild(i); }
+      input.addEventListener('change', function () {
+        if (url) URL.revokeObjectURL(url);
+        url = input.files[0] ? URL.createObjectURL(input.files[0]) : null;
+        if (!url) { box.innerHTML = start; return; }
+        remove.value = ''; img(url); clear.hidden = false; label.textContent = 'Đổi ảnh';
+      });
+      clear.addEventListener('click', function () {
+        input.value = ''; remove.value = '1'; clear.hidden = true; label.textContent = 'Chọn ảnh';
+        if (box.dataset.fallback) img(box.dataset.fallback); else box.textContent = '';
+      });
+    });
+  });
+})();
