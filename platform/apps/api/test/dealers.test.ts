@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { createAccount, setAccountType, listAccounts } from '../src/data/dealers';
+import { dealerBoard, filterDealers } from '../src/data/dealer-stats';
 import { listOrders } from '../src/data/admin-orders';
 import { hashPassword } from '../src/lib/password';
 import { accountFromToken } from '../src/data/accounts';
@@ -75,7 +76,9 @@ describe('khách lẻ và đại lý', () => {
     const web = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
     const ck = async (e: string, p: string, ip: string) => `qp_admin=${await login(env.DB, e, p, ip, 't')}`;
     const owner = await ck('chu-dl@toyoko.vn', 'mat-khau-dai-123', '7.7.7.1'); const sales = await ck('ban-dl@toyoko.vn', 'mat-khau-ban-789', '7.7.7.2');
-    const page = await (await web('/quan-tri/khach-hang?type=dealer', { headers: { cookie: owner } })).text();
+    const moved = await web('/quan-tri/khach-hang?type=dealer&q=abc', { headers: { cookie: owner } });
+    expect(moved.headers.get('location')).toBe('/quan-tri/dai-ly?q=abc');
+    const page = await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text();
     expect(page).toContain('daily@dealer.test'); expect(page).not.toContain('le@retail.test');
     expect((await web('/quan-tri/khach-hang', { headers: { cookie: sales } })).status).toBe(200);
     const csrf = /name="_csrf" value="([^"]+)"/.exec(await (await web('/quan-tri/don-hang', { headers: { cookie: sales } })).text())![1]!;
@@ -147,7 +150,7 @@ describe('khách lẻ và đại lý', () => {
 
     // Đổi nhóm bằng pop up ngay trên danh sách
     const dl = (await env.DB.prepare("SELECT id FROM customer_accounts WHERE email = 'web-daily@test.vn'").first<{ id: string }>())!.id;
-    const setGroup = (cookie: string, csrf: string, f: Record<string, string>) => web(`/quan-tri/dai-ly/${dl}/nhom`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf, ...f }).toString() });
+    const setGroup = (cookie: string, csrf: string, f: Record<string, string>) => web(`/quan-tri/dai-ly/${dl}`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf, ...f }).toString() });
     expect((await setGroup(sales, salesCsrf, { group_id: 'g-dl-new' })).status).toBe(403);
     const badGroup = await setGroup(owner, ownerCsrf, { group_id: 'g-dl-new', starts_on: '2026-12-31', ends_on: '2026-01-01' });
     expect(badGroup.status).toBe(422); expect(await badGroup.text()).toMatch(new RegExp(`<dialog id="dealer-${dl}"[^>]* open`));
@@ -164,67 +167,64 @@ describe('khách lẻ và đại lý', () => {
     expect(badHtml).toMatch(/<dialog id="customer-new"[^>]* open/);
     expect(badHtml).toContain('Gõ Dở');
 
-    // Sửa trong pop up: lưu loại, công ty và nhóm cùng lúc; về khách lẻ thì bỏ nhóm
+    // Trang Khách hàng chỉ có khách lẻ; đại lý quản lý ở trang Đại lý
+    const read = async (path: string) => (await web(path, { headers: { cookie: owner } })).text();
+    const retailList = await read('/quan-tri/khach-hang');
+    expect(retailList).toContain('web-khach@test.vn'); expect(retailList).not.toContain('web-daily@test.vn'); expect(retailList).not.toContain('name="group_id"');
     const { id } = (await env.DB.prepare("SELECT id FROM customer_accounts WHERE email = 'web-khach@test.vn'").first<{ id: string }>())!;
-    const get = () => env.DB.prepare('SELECT type, company_name, group_id FROM customer_accounts WHERE id = ?').bind(id).first();
-    expect((await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', company_name: 'Cty Sửa', tax_code: '', group_id: 'g-dl-new', starts_on: '2026-01-01', ends_on: '' })).status).toBe(303);
-    expect(await get()).toEqual({ type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' });
-    // Người liên hệ và địa chỉ: chuẩn hoá SĐT, từ chối SĐT sai, hiện và tìm được ở danh sách
-    const contactOf = () => env.DB.prepare('SELECT contact_name, contact_phone, address FROM customer_accounts WHERE id = ?').bind(id).first();
-    const dealer = { type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' };
-    expect((await post(`/quan-tri/khach-hang/${id}`, { ...dealer, contact_name: 'Chị Liên', contact_phone: '+84 903 123 456', address: '12 Lê Lợi, TP.HCM' })).status).toBe(303);
-    const saved = { contact_name: 'Chị Liên', contact_phone: '0903123456', address: '12 Lê Lợi, TP.HCM' };
-    expect(await contactOf()).toEqual(saved);
-    expect((await post(`/quan-tri/khach-hang/${id}`, { ...dealer, contact_phone: '123' })).status).toBe(422);
-    await setAccountType(env.DB, staff!.id, id, { ...dealer });
-    expect(await contactOf()).toEqual(saved);
-    const found = await (await web('/quan-tri/khach-hang?q=0903123456', { headers: { cookie: owner } })).text();
-    expect(found).toContain('Chị Liên'); expect(found).toContain('12 Lê Lợi, TP.HCM');
-    const made = await createAccount(env.DB, staff!.id, { email: 'dl-lienhe@congty.test', type: 'dealer', contact_name: 'Anh Tư', contact_phone: '02838123456', address: 'Bình Dương' }, now);
-    expect(await env.DB.prepare('SELECT contact_name, contact_phone, address FROM customer_accounts WHERE id = ?').bind(made.id).first()).toEqual({ contact_name: 'Anh Tư', contact_phone: '02838123456', address: 'Bình Dương' });
-    // Trang Đại lý: tạo kèm người liên hệ, trang chi tiết hiện đủ
-    expect((await post('/quan-tri/dai-ly', { email: 'dl-popup@congty.test', company_name: 'Cty Pop Up', contact_name: 'Anh Năm', contact_phone: '0912 345 678', address: '5 Hai Bà Trưng' })).status).toBe(303);
-    const popup = (await env.DB.prepare("SELECT id FROM customer_accounts WHERE email = 'dl-popup@congty.test'").first<{ id: string }>())!.id;
-    const detail = await (await web(`/quan-tri/dai-ly/${popup}`, { headers: { cookie: owner } })).text();
-    for (const t of ['Anh Năm', '0912345678', '5 Hai Bà Trưng']) expect(detail).toContain(t);
-
-    const badEdit = await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', company_name: 'Khác', tax_code: 'abc', group_id: '' });
+    const row = () => env.DB.prepare('SELECT type, company_name, contact_name, contact_phone, address, group_id FROM customer_accounts WHERE id = ?').bind(id).first();
+    // Sửa khách lẻ không đổi được loại hay nhóm
+    expect((await post(`/quan-tri/khach-hang/${id}`, { type: 'dealer', group_id: 'g-dl-new', company_name: 'Cty Lẻ', tax_code: '', address: '1 Lê Lợi' })).status).toBe(303);
+    expect(await row()).toMatchObject({ type: 'retail', company_name: 'Cty Lẻ', address: '1 Lê Lợi', group_id: null });
+    // Email của khách lẻ: báo cách chuyển thành đại lý
+    expect(await (await post('/quan-tri/dai-ly', { email: 'web-khach@test.vn' })).text()).toContain('Chuyển thành đại lý');
+    // Chuyển thành đại lý giữ nguyên thông tin, sau đó form khách lẻ không hạ cấp được
+    expect((await post(`/quan-tri/khach-hang/${id}/thanh-dai-ly`, {})).headers.get('location')).toContain('/quan-tri/dai-ly?q=web-khach%40test.vn');
+    expect(await row()).toMatchObject({ type: 'dealer', company_name: 'Cty Lẻ', address: '1 Lê Lợi' });
+    expect((await post(`/quan-tri/khach-hang/${id}`, { company_name: 'X' })).status).toBe(422);
+    // Sửa hồ sơ đại lý: chuẩn hoá SĐT, từ chối SĐT sai, hiện và tìm được ở danh sách
+    const dealer = { company_name: 'Cty Sửa', contact_name: 'Chị Liên', contact_phone: '+84 903 123 456', address: '12 Lê Lợi, TP.HCM', tax_code: '', group_id: 'g-dl-new', starts_on: '2026-01-01', ends_on: '' };
+    expect((await post(`/quan-tri/dai-ly/${id}`, dealer)).status).toBe(303);
+    const saved = { type: 'dealer', company_name: 'Cty Sửa', contact_name: 'Chị Liên', contact_phone: '0903123456', address: '12 Lê Lợi, TP.HCM', group_id: 'g-dl-new' };
+    expect(await row()).toEqual(saved);
+    const badEdit = await post(`/quan-tri/dai-ly/${id}`, { ...dealer, contact_phone: '123' });
     expect(badEdit.status).toBe(422);
-    expect(await badEdit.text()).toMatch(new RegExp(`<dialog id="customer-${id}"[^>]* open`));
-    expect(await get()).toEqual({ type: 'dealer', company_name: 'Cty Sửa', group_id: 'g-dl-new' });
-    expect((await post(`/quan-tri/khach-hang/${id}`, { type: 'retail', company_name: 'Cty Sửa', group_id: 'g-dl-new' })).status).toBe(303);
-    expect(await get()).toEqual({ type: 'retail', company_name: 'Cty Sửa', group_id: null });
+    expect(await badEdit.text()).toMatch(new RegExp(`<dialog id="dealer-${id}"[^>]* open`));
+    expect(await row()).toEqual(saved);
+    const found = await read('/quan-tri/dai-ly?q=0903123456');
+    expect(found).toContain('Chị Liên'); expect(found).toContain('12 Lê Lợi, TP.HCM'); expect(found).not.toContain('web-daily@test.vn');
+    // Chuyển về khách lẻ thì bỏ nhóm, giữ công ty và địa chỉ
+    expect((await post(`/quan-tri/dai-ly/${id}/thanh-khach-le`, {})).status).toBe(303);
+    expect(await row()).toMatchObject({ type: 'retail', company_name: 'Cty Sửa', address: '12 Lê Lợi, TP.HCM', group_id: null });
 
     // Hiện diện trong cả hai danh sách
     expect(await (await web('/quan-tri/khach-hang', { headers: { cookie: owner } })).text()).toContain('web-khach@test.vn');
     expect(await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text()).toContain('web-daily@test.vn');
   });
-  it('lọc khách theo đơn hàng, ngày tham gia, nhóm và hạn nhóm', async () => {
+  it('lọc đại lý theo đơn hàng, ngày tham gia, nhóm và hạn nhóm; khách lẻ lọc riêng', async () => {
     const DAY = 86_400_000; const t = Date.now();
     await env.DB.prepare("INSERT OR IGNORE INTO customer_groups (id, name, discount_percent, debt_days, debt_mode, credit_limit, is_active, created_at) VALUES ('g-loc','Nhóm lọc',5,30,'per_order',0,1,?)").bind(t).run();
     const add = (id: string, type: string, group: string | null, ends: number | null, created: number) => env.DB.prepare('INSERT INTO customer_accounts (id, email, type, group_id, group_ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, `${id}@loc.test`, type, group, ends, created).run();
     await add('loc-con', 'dealer', 'g-loc', null, t - DAY); await add('loc-sap', 'dealer', 'g-loc', t + 10 * DAY, t - 60 * DAY);
     await add('loc-het', 'dealer', 'g-loc', t - DAY, t - 200 * DAY); await add('loc-khong', 'dealer', null, null, t - 500 * DAY); await add('loc-le', 'retail', null, null, t - DAY);
-    const ids = async (f: object) => (await listAccounts(env.DB, { q: '@loc.test', page: 1, ...f }, t)).rows.map((r) => r.id).sort();
-    const dealer = { type: 'dealer' };
-    expect(await ids({ ...dealer, group: 'g-loc' })).toEqual(['loc-con', 'loc-het', 'loc-sap']);
-    expect(await ids({ ...dealer, group: 'none' })).toEqual(['loc-khong']);
-    expect(await ids({ ...dealer, term: 'con' })).toEqual(['loc-con', 'loc-sap']);
-    expect(await ids({ ...dealer, term: 'sap' })).toEqual(['loc-sap']);
-    expect(await ids({ ...dealer, term: 'het' })).toEqual(['loc-het']);
-    expect(await ids({ joined: '30' })).toEqual(['loc-con', 'loc-le']);
-    expect(await ids({ joined: '90', ...dealer })).toEqual(['loc-con', 'loc-sap']);
-    expect(await ids({ orders: 'co' })).toEqual([]);
-    expect(await ids({ orders: 'chua' })).toHaveLength(5);
-    const withOrders = (await listAccounts(env.DB, { orders: 'co', page: 1 }, t)).rows;
-    expect(withOrders.length).toBeGreaterThan(0); expect(withOrders.every((r) => r.orders > 0)).toBe(true);
+    const board = await dealerBoard(env.DB, t);
+    const ids = (f: object) => filterDealers(board, { q: '@loc.test', ...f }, t).map((r) => r.id).sort();
+    expect(ids({})).toEqual(['loc-con', 'loc-het', 'loc-khong', 'loc-sap']);
+    expect(ids({ group: 'g-loc' })).toEqual(['loc-con', 'loc-het', 'loc-sap']);
+    expect(ids({ group: 'none' })).toEqual(['loc-khong']);
+    expect(ids({ term: 'con' })).toEqual(['loc-con', 'loc-sap']);
+    expect(ids({ term: 'sap' })).toEqual(['loc-sap']);
+    expect(ids({ term: 'het' })).toEqual(['loc-het']);
+    expect(ids({ joined: '90' })).toEqual(['loc-con', 'loc-sap']);
+    expect(ids({ orders: 'co' })).toEqual([]);
+    expect(filterDealers(board, { orders: 'co' }, t).every((r) => r.all_orders > 0)).toBe(true);
+    expect((await listAccounts(env.DB, { q: '@loc.test', type: 'retail', joined: '30', page: 1 }, t)).rows.map((r) => r.id)).toEqual(['loc-le']);
 
     const cookie = `qp_admin=${await login(env.DB, 'chu-dl@toyoko.vn', 'mat-khau-dai-123', '7.7.7.9', 't')}`;
-    const html = async (qs: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri/khach-hang?q=loc.test&${qs}`, { headers: { cookie } })).text();
-    const d = await html('type=dealer&nhom=none');
+    const html = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { headers: { cookie } })).text();
+    const d = await html('/quan-tri/dai-ly?q=loc.test&nhom=none');
     expect(d).toContain('loc-khong@loc.test'); expect(d).not.toContain('loc-con@loc.test'); expect(d).toContain('Xoá bộ lọc');
-    // Ngoài tab Đại lý thì không có và không áp dụng bộ lọc nhóm; giá trị lạ bị bỏ qua
-    const r = await html('type=retail&nhom=g-loc&don=xyz');
-    expect(r).toContain('loc-le@loc.test'); expect(r).not.toContain('name="nhom"'); expect(r).not.toContain('Xoá bộ lọc');
+    const r = await html('/quan-tri/khach-hang?q=loc.test&nhom=g-loc&don=xyz');
+    expect(r).toContain('loc-le@loc.test'); expect(r).not.toContain('loc-con@loc.test'); expect(r).not.toContain('name="nhom"'); expect(r).not.toContain('Xoá bộ lọc');
   });
 });

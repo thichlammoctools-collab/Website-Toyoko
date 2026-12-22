@@ -1,3 +1,4 @@
+import { STOCK_IN_TRANSIT } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 
 export async function audit(db: D1Database, actor: string, action: string, type: string, id: string, before: unknown, after: unknown, now: number) {
@@ -358,7 +359,7 @@ export async function deleteProduct(db: D1Database, bucket: R2Bucket, actor: str
 }
 
 // ───────────── Tồn kho ─────────────
-export interface StockRow { variant_id: string; sku: string; name: string; variant_name: string | null; image_key: string | null; status: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
+export interface StockRow { variant_id: string; sku: string; name: string; variant_name: string | null; image_key: string | null; status: string; on_hand: number | null; reserved: number | null; allow_backorder: number; in_transit: number }
 
 /** Có thể bán từ mức này trở xuống thì coi là cần nhập thêm (khớp số "Sắp hết hàng" ở Tổng quan). */
 export const LOW_STOCK = 3;
@@ -373,19 +374,28 @@ const STOCK_COLS = `v.id AS variant_id, v.sku, p.name, p.status, v.name AS varia
   (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key`;
 const STOCK_FROM = 'FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id AND i.warehouse_id = ?1';
 
+/** Số hàng đang luân chuyển theo mã, tính từ các đơn đang trên đường. Đã trừ khỏi tồn thực nên không cộng vào "có thể bán"; đếm cả mã chưa theo dõi tồn. */
+async function inTransit(db: D1Database, warehouseId = '') {
+  const { results } = await db.prepare(`SELECT oi.variant_id, SUM(oi.quantity) AS n FROM orders o JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.status IN (${STOCK_IN_TRANSIT.map((s) => `'${s}'`).join(',')}) AND oi.variant_id IS NOT NULL AND (o.warehouse_id = ? OR o.warehouse_id IS NULL) GROUP BY oi.variant_id`).bind(warehouseId).all<{ variant_id: string; n: number }>();
+  const map = new Map(results.map((r) => [r.variant_id, r.n]));
+  return (r: Omit<StockRow, 'in_transit'>): StockRow => ({ ...r, in_transit: map.get(r.variant_id) ?? 0 });
+}
+
 export async function listStock(db: D1Database, f: { q?: string; page: number; loc?: StockFilter }) {
   const like = likeOf(f.q);
   const search = like ? '(p.name LIKE ?2 OR v.sku LIKE ?2)' : '1';
   const wh = await defaultWarehouse(db);
   const args = [wh?.id ?? '', ...(like ? [like] : [])];
   const order = f.loc === 'can-nhap' ? 'i.on_hand - i.reserved, p.name, v.sku' : 'p.name, v.sku';
-  const [rows, n] = await Promise.all([
-    db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE ${search} AND ${f.loc ? STOCK_COND[f.loc] : '1'} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<StockRow>(),
+  const [rows, n, withTransit] = await Promise.all([
+    db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE ${search} AND ${f.loc ? STOCK_COND[f.loc] : '1'} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<Omit<StockRow, 'in_transit'>>(),
     db.prepare(`SELECT COUNT(*) AS "all", ${STOCK_FILTERS.map((k) => `COALESCE(SUM(${STOCK_COND[k]}), 0) AS "${k}"`).join(', ')} ${STOCK_FROM} WHERE ${search}`).bind(...args).first<Record<StockFilter | 'all', number>>(),
+    inTransit(db, wh?.id),
   ]);
   const counts = n!;
   const total = counts[f.loc ?? 'all'];
-  return { rows: rows.results, warehouse: wh, counts, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
+  return { rows: rows.results.map(withTransit), warehouse: wh, counts, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
 export async function defaultWarehouse(db: D1Database) {
@@ -431,10 +441,10 @@ export async function setStock(db: D1Database, staffId: string, variantId: strin
 export interface StockMove { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null; order_code: string | null }
 export async function stockHistory(db: D1Database, variantId: string) {
   const wh = await defaultWarehouse(db);
-  const stock = await db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE v.id = ?2`).bind(wh?.id ?? '', variantId).first<StockRow>();
+  const stock = await db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE v.id = ?2`).bind(wh?.id ?? '', variantId).first<Omit<StockRow, 'in_transit'>>();
   if (!stock) throw notFound('Không tìm thấy sản phẩm');
   const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name, o.code AS order_code FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id LEFT JOIN orders o ON m.ref_type = 'order' AND o.id = m.ref_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<StockMove>();
-  return { stock, rows: results };
+  return { stock: (await inTransit(db, wh?.id))(stock), rows: results };
 }
 
 // ───────────── Mã giảm giá ─────────────

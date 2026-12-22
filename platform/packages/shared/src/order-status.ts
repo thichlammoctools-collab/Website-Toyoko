@@ -55,6 +55,9 @@ export const STOCK_DEDUCTED: ReadonlySet<OrderStatus> = new Set([
   'returning',
 ]);
 
+/** Hàng đang luân chuyển: đã rời kho nhưng chưa tới tay khách, hoặc đang trên đường hoàn về. */
+export const STOCK_IN_TRANSIT = ['handed_over', 'shipping', 'returning'] as const satisfies readonly OrderStatus[];
+
 /** Trạng thái đang giữ hàng cho đơn (tính vào "đang giữ"). */
 export const STOCK_RESERVED: ReadonlySet<OrderStatus> = new Set([
   'pending_payment',
