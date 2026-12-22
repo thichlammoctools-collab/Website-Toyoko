@@ -33,13 +33,13 @@ export async function salesOf(db: D1Database, email: string, now = Date.now()) {
   return { sales: sum?.sales ?? 0, orders: sum?.orders ?? 0, byMonth: [...byMonth].sort((a, b) => b[0].localeCompare(a[0])).map(([month, v]) => ({ month, ...v })) };
 }
 
-export interface DealerRow { id: string; email: string; name: string | null; company_name: string | null; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; contact_name: string | null; contact_phone: string | null; address: string | null; tax_code: string | null; created_at: number; all_orders: number; zalo_phone?: string | null; sales: number; orders: number; rank: RankResult; suggest: RankGroup | null }
+export interface DealerRow { zalo_phone?: string | null; id: string; email: string; name: string | null; company_name: string | null; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; contact_name: string | null; contact_phone: string | null; address: string | null; tax_code: string | null; created_at: number; all_orders: number; sales: number; orders: number; rank: RankResult; suggest: RankGroup | null; /** Hạng đề xuất cao hơn hạng đang có (chưa có nhóm cũng tính). */ promote: boolean }
 
 /** Bảng xếp hạng đại lý theo doanh số 12 tháng gần nhất. */
 export async function dealerBoard(db: D1Database, now = Date.now()): Promise<DealerRow[]> {
   const from = now - WINDOW_DAYS * DAY;
   const [accs, sums, groups] = await Promise.all([
-    db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.group_id, a.group_starts_at, a.group_ends_at, a.contact_name, a.contact_phone, a.address, a.tax_code, a.created_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS all_orders, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.type = 'dealer'`).all<Omit<DealerRow, 'sales' | 'orders' | 'rank' | 'suggest'>>(),
+    db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.group_id, a.group_starts_at, a.group_ends_at, a.contact_name, a.contact_phone, a.address, a.tax_code, a.created_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS all_orders, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.type = 'dealer'`).all<Omit<DealerRow, 'sales' | 'orders' | 'rank' | 'suggest' | 'promote'>>(),
     db.prepare(`SELECT lower(customer_email) AS email, SUM(total - shipping_fee) AS sales, COUNT(*) AS orders FROM orders WHERE customer_type = 'dealer' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ? GROUP BY lower(customer_email)`).bind(from, now).all<{ email: string; sales: number; orders: number }>(),
     rankGroupsOf(db),
   ]);
@@ -47,7 +47,11 @@ export async function dealerBoard(db: D1Database, now = Date.now()): Promise<Dea
   return accs.results.map((a) => {
     const s = by.get(a.email) ?? { sales: 0, orders: 0 };
     const rank = rankFor(s.sales, groups);
-    return { ...a, sales: s.sales, orders: s.orders, rank, suggest: rank.current && rank.current.id !== a.group_id ? rank.current : null };
+    const suggest = rank.current && rank.current.id !== a.group_id ? rank.current : null;
+    // Nhóm không có ngưỡng doanh số là nhóm thoả thuận riêng: vẫn đề xuất nhưng không coi là lên hạng.
+    const mine = groups.find((g) => g.id === a.group_id);
+    const promote = !!suggest && (!a.group_id || (mine?.rank_min_sales != null && mine.rank_min_sales < suggest.rank_min_sales!));
+    return { ...a, sales: s.sales, orders: s.orders, rank, suggest, promote };
   }).sort((a, b) => b.sales - a.sales);
 }
 
@@ -108,15 +112,23 @@ export async function dealerDetail(db: D1Database, accountId: string, now = Date
 }
 
 /** Bộ lọc trang Đại lý: từ khoá, đơn hàng, ngày tham gia, nhóm và hạn nhóm. */
-export interface DealerFilter extends AccountFilter { group?: string; term?: 'con' | 'sap' | 'het' }
+export const DEALER_TABS = ['len-hang', 'sap-het-han', 'het-han', 'chua-nhom', 'chua-don'] as const;
+export type DealerTab = (typeof DEALER_TABS)[number];
+export interface DealerFilter extends AccountFilter { group?: string; term?: 'con' | 'sap' | 'het'; tab?: DealerTab }
 export const parseDealerFilter = (get: (k: string) => string | undefined): DealerFilter => ({
   ...parseAccountFilter(get),
   group: get('nhom')?.slice(0, 64) || undefined,
   term: oneOf(get('han'), ['con', 'sap', 'het'] as const),
+  tab: oneOf(get('loc'), DEALER_TABS),
 });
+export const termSoon = (r: DealerRow, now = Date.now()) => !!r.group_id && r.group_ends_at !== null && r.group_ends_at >= now && r.group_ends_at <= now + 30 * DAY;
+export const termOver = (r: DealerRow, now = Date.now()) => !!r.group_id && r.group_ends_at !== null && r.group_ends_at < now;
+/** Đại lý có thuộc mục lọc nhanh này không. */
+export const inTab = (r: DealerRow, tab: DealerTab, now = Date.now()) => ({ 'len-hang': r.promote, 'sap-het-han': termSoon(r, now), 'het-han': termOver(r, now), 'chua-nhom': !r.group_id, 'chua-don': r.all_orders === 0 })[tab];
 export function filterDealers(rows: DealerRow[], f: DealerFilter & { q?: string }, now = Date.now()): DealerRow[] {
   const needle = f.q?.toLocaleLowerCase('vi');
   return rows.filter((r) => {
+    if (f.tab && !inTab(r, f.tab, now)) return false;
     if (needle && ![r.company_name, r.name, r.email, r.contact_name, r.contact_phone, r.address, r.tax_code].some((x) => x?.toLocaleLowerCase('vi').includes(needle))) return false;
     if (f.orders && (f.orders === 'co') !== r.all_orders > 0) return false;
     if (f.joined && r.created_at < now - Number(f.joined) * DAY) return false;
@@ -125,7 +137,6 @@ export function filterDealers(rows: DealerRow[], f: DealerFilter & { q?: string 
     if (!r.group_id) return false;
     const ends = r.group_ends_at;
     if (f.term === 'con') return (r.group_starts_at === null || r.group_starts_at <= now) && (ends === null || ends >= now);
-    if (ends === null) return false;
-    return f.term === 'sap' ? ends >= now && ends <= now + 30 * DAY : ends < now;
+    return f.term === 'sap' ? termSoon(r, now) : termOver(r, now);
   });
 }

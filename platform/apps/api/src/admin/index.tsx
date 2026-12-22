@@ -511,8 +511,11 @@ admin.post('/khach-hang/:id/thanh-dai-ly', requireStaff('customers.write'), asyn
 // ── Đại lý: hồ sơ, doanh số và hạng ──
 const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {
   const q = qOf(c); const filter = parseDealerFilter((k) => c.req.query(k));
-  const all = await dealerBoard(c.env.DB);
-  return c.html(<DealersPage page={pageNo(c)} staff={c.get('staff')} rows={all} shown={filterDealers(all, { q, ...filter })} groups={await listGroups(c.env.DB)} q={q} filter={filter} flash={flash} form={form} editId={editId} />, status);
+  const [all, groups, debts, waiting] = await Promise.all([
+    dealerBoard(c.env.DB), listGroups(c.env.DB), can(c.get('staff'), 'debts.read') ? debtSummary(c.env.DB) : undefined,
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM dealer_applications WHERE status = 'new'").first<{ n: number }>(),
+  ]);
+  return c.html(<DealersPage page={pageNo(c)} staff={c.get('staff')} rows={all} matched={filterDealers(all, { ...filter, q, tab: undefined })} debts={debts} waiting={waiting?.n ?? 0} groups={groups} q={q} filter={filter} flash={flash} form={form} editId={editId} />, status);
 };
 admin.get('/dai-ly', requireStaff('customers.read'), (c) => dealersPage(c, flashOf(c)));
 admin.post('/dai-ly', requireStaff('customers.write'), async (c) => {

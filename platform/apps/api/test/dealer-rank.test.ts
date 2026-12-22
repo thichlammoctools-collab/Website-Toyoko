@@ -48,7 +48,7 @@ describe('doanh số và hạng đại lý', () => {
     expect(b.map((r) => r.email)).toEqual(['a@rank.test', 'b@rank.test', 'c@rank.test']);
     expect(b[0]!.rank.current!.name).toBe('Hạng Vàng'); expect(b[0]!.suggest!.name).toBe('Hạng Vàng');
     expect(b[1]!.rank.current!.name).toBe('Hạng Bạc'); expect(b[1]!.rank.next!.name).toBe('Hạng Vàng'); expect(b[1]!.rank.missing).toBe(3_800_000);
-    expect(b[2]).toMatchObject({ sales: 0, suggest: null });
+    expect(b[2]).toMatchObject({ sales: 0, suggest: null, promote: false }); expect(b[0]!.promote).toBe(true);
     const d = await dealerDetail(env.DB, 'rk1', now);
     expect(d!.orders_list.length).toBe(5); expect(d!.orders).toBe(2);
   });
@@ -69,7 +69,7 @@ describe('doanh số và hạng đại lý', () => {
     const ck = async (e: string, p: string, ip: string) => `qp_admin=${await login(env.DB, e, p, ip, 't')}`;
     const owner = await ck('chu-rk@toyoko.vn', 'mat-khau-dai-123', '9.9.9.1'); const sales = await ck('ban-rk@toyoko.vn', 'mat-khau-ban-789', '9.9.9.2');
     const html = await (await web('/quan-tri/dai-ly', { headers: { cookie: owner } })).text();
-    expect(html).toContain('a@rank.test'); expect(html).toContain('Áp dụng hạng Hạng Vàng');
+    expect(html).toContain('a@rank.test'); expect(html).toContain('Lên hạng Vàng');
     expect((await web('/quan-tri/dai-ly/rk1', { headers: { cookie: owner } })).status).toBe(200);
     expect((await web('/quan-tri/dai-ly/khong-co', { headers: { cookie: owner } })).status).toBe(404);
     const csrf = /name="_csrf" value="([^"]+)"/.exec(html)![1]!;
