@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { rankFor, rankGroupsOf, salesOf } from '../data/dealer-stats';
+import { dealerCatalog } from '../data/dealer-order';
 import { accountLedger, activeTerms } from '../data/groups';
 import { accountFromToken, bearerToken, loginWithGoogle, logoutToken, requestOtp, verifyOtp } from '../data/accounts';
 import { ApiError, notFound } from '../lib/errors';
@@ -14,6 +15,11 @@ const clientIds = (c: Context<AppEnv>) => (c.env.GOOGLE_CLIENT_IDS ?? '').split(
 export async function requireAccount(c: Context<AppEnv>) {
   const a = await accountFromToken(c.env.DB, bearer(c));
   if (!a) throw new ApiError(401, 'unauthorized', 'Vui lòng đăng nhập');
+  return a;
+}
+async function requireDealer(c: Context<AppEnv>) {
+  const a = await requireAccount(c);
+  if (a.type !== 'dealer') throw notFound('Tài khoản này không phải đại lý');
   return a;
 }
 
@@ -46,9 +52,13 @@ export const auth = new Hono<AppEnv>()
   })
 
   .post('/auth/logout', async (c) => { const t = bearer(c); if (t) await logoutToken(c.env.DB, t); return c.json({ data: { ok: true } }); })
+  .get('/me/dealer/catalog', async (c) => {
+    const a = await requireDealer(c);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ data: await dealerCatalog(c.env.DB, a) });
+  })
   .get('/me/dealer', async (c) => {
-    const a = await requireAccount(c);
-    if (a.type !== 'dealer') throw notFound('Tài khoản này không phải đại lý');
+    const a = await requireDealer(c);
     const [stats, groups, terms, debt] = await Promise.all([salesOf(c.env.DB, a.email), rankGroupsOf(c.env.DB), activeTerms(c.env.DB, a.id), accountLedger(c.env.DB, a.id)]);
     const rank = rankFor(stats.sales, groups);
     c.header('Cache-Control', 'no-store');

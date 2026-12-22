@@ -26,10 +26,12 @@ export const orders = new Hono<AppEnv>()
   })
 
   .post('/cart/quote', async (c) => {
-    await rateLimit(c.env.DB, 'quote', clientIp(c.req.raw), 120, 600);
-    const body = quoteSchema.parse(await c.req.json().catch(() => ({})));
     const buyer = await dealerOf(c, await accountOf(c));
-    const q = await quoteCart(c.env.DB, { ...body, dealer: !!buyer, terms: buyer?.terms });
+    // Đại lý sửa số lượng nhiều dòng liên tục nên có bộ đếm riêng, rộng hơn
+    if (buyer) await rateLimit(c.env.DB, 'quote-dealer', buyer.email, 600, 600);
+    else await rateLimit(c.env.DB, 'quote', clientIp(c.req.raw), 120, 600);
+    const body = quoteSchema.parse(await c.req.json().catch(() => ({})));
+    const q = await quoteCart(c.env.DB, { ...body, dealer: !!buyer, terms: buyer?.terms, reportStock: !!buyer });
     let credit: { days: number; mode: string; limit: number; remaining: number | null; group: string } | null = null;
     if (buyer?.terms && buyer.terms.debt_days > 0) {
       const t = buyer.terms;
@@ -40,7 +42,7 @@ export const orders = new Hono<AppEnv>()
       data: {
         lines: q.lines.map(({ image_key, ...l }) => ({ ...l, image: image_key ? `/media/${image_key}` : null })),
         subtotal: q.quote.subtotal, discount: q.quote.discount, shippingFee: q.quote.shippingFee, total: q.quote.total,
-        freeShippingThreshold: buyer?.terms?.free_ship_threshold ?? q.settings.shipping.freeThreshold, coupon: q.coupon, group: buyer?.terms ? { name: buyer.terms.name, discount: q.groupDiscount } : null, credit,
+        freeShippingThreshold: buyer?.terms?.free_ship_threshold ?? q.settings.shipping.freeThreshold, coupon: q.coupon, group: buyer?.terms ? { name: buyer.terms.name, discount: q.groupDiscount } : null, credit, stock: q.stock,
         paymentMethods: ['cod', ...(q.settings.bank ? ['bank_transfer'] : []), ...(payosConfig(c.env) ? ['payos'] : [])],
       },
     });
