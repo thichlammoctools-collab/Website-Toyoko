@@ -12,7 +12,7 @@ import { createAccount, listAccounts, parseAccountFilter, setAccountType } from 
 import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
-import { dealerBoard, dealerDetail, filterDealers, parseDealerFilter } from '../data/dealer-stats';
+import { dealerBoard, dealerDetail, dealerCharts, chartRange, filterDealers, parseDealerFilter } from '../data/dealer-stats';
 import { accountLedger, assignGroup, vnDay, debtSummary, debtCollections, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment, vnDayStart } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
@@ -538,7 +538,9 @@ admin.post('/dai-ly/:id/thanh-khach-le', requireStaff('customers.write'), async 
 admin.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
   const d = await dealerDetail(c.env.DB, c.req.param('id')!);
   if (!d) return c.notFound();
-  return c.html(<DealerDetailPage staff={c.get('staff')} d={d} flash={flashOf(c)} />);
+  const q = { ky: c.req.query('ky'), tu: c.req.query('tu'), den: c.req.query('den') };
+  const charts = await dealerCharts(c.env.DB, d.acc.email, chartRange(q), c.req.query('theo') === 'so-luong' ? 'so-luong' : 'tien');
+  return c.html(<DealerDetailPage staff={c.get('staff')} d={d} charts={charts} flash={flashOf(c)} />);
 });
 admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c) => {
   try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
