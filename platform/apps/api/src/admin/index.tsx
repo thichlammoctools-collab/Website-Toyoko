@@ -13,7 +13,7 @@ import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail, filterDealers, parseDealerFilter } from '../data/dealer-stats';
-import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment, vnDayStart } from '../data/groups';
+import { accountLedger, assignGroup, vnDay, debtSummary, debtCollections, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment, vnDayStart } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
 import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
@@ -47,7 +47,7 @@ import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
 import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, type CategoryForm, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, RefundsPage, SetupPage } from './views';
 import { ProductsPage } from './product-list-view';
 import { NotifyPage, NotifyPanel, type NotifyTab } from './notify-views';
 import { markFeedRead, staffFeed } from '../data/staff-feed';
@@ -351,17 +351,23 @@ const qOf = (c: Context<AppEnv>) => (c.req.query('q') ?? '').trim().slice(0, 60)
 type Flash = { ok?: string; err?: string };
 
 const siteOriginOf = (c: Context<AppEnv>) => siteOrigin(c.req.url, c.env);
-const categoriesPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} siteOrigin={siteOriginOf(c)} flash={flash} />, status);
+const categoriesPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, open?: CategoryForm) =>
+  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} siteOrigin={siteOriginOf(c)} flash={flash} open={open} />, status);
+const categoryMedia = (c: Context<AppEnv>) => ({ bucket: c.env.MEDIA, images: c.env.IMAGES });
 admin.get('/danh-muc', requireStaff('products.read'), (c) => categoriesPage(c, flashOf(c)));
 const catAct = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<unknown>) =>
   admin.post(path, requireStaff('products.write'), async (c) => {
-    try { await fn(c, await c.req.parseBody()); return c.redirect(`/quan-tri/danh-muc?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return categoriesPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+    const f = await c.req.parseBody();
+    try { await fn(c, f); return c.redirect(`/quan-tri/danh-muc?ok=${encodeURIComponent(ok)}`, 303); }
+    catch (e) {
+      // Mở lại đúng pop up vừa gửi và giữ những gì đã gõ.
+      if (e instanceof ApiError) return categoriesPage(c, { err: e.message }, e.status === 409 ? 409 : 422, path.endsWith('/xoa') ? undefined : { id: c.req.param('id') ?? 'new', values: f });
+      throw e;
+    }
   });
-catAct('/danh-muc', 'Đã tạo danh mục', (c, f) => createCategory(c.env.DB, c.get('staff').id, f));
-catAct('/danh-muc/:id', 'Đã lưu danh mục', (c, f) => updateCategory(c.env.DB, c.get('staff').id, c.req.param('id')!, f));
-catAct('/danh-muc/:id/xoa', 'Đã xoá danh mục', (c) => deleteCategory(c.env.DB, c.get('staff').id, c.req.param('id')!));
+catAct('/danh-muc', 'Đã tạo danh mục', (c, f) => createCategory(c.env.DB, c.get('staff').id, f, categoryMedia(c)));
+catAct('/danh-muc/:id', 'Đã lưu danh mục', (c, f) => updateCategory(c.env.DB, c.get('staff').id, c.req.param('id')!, f, categoryMedia(c)));
+catAct('/danh-muc/:id/xoa', 'Đã xoá danh mục', (c) => deleteCategory(c.env.DB, c.get('staff').id, c.req.param('id')!, categoryMedia(c)));
 
 admin.get('/san-pham', requireStaff('products.read'), async (c) => {
   const loc = c.req.query('loc'); const sap = c.req.query('sap') ?? '';
@@ -580,7 +586,7 @@ groupSave('/nhom-khach', () => null, 'Đã tạo nhóm');
 groupSave('/nhom-khach/:id', (c) => c.req.param('id')!, 'Đã lưu nhóm');
 
 // ── Công nợ ──
-admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage page={pageNo(c)} staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
+admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage page={pageNo(c)} staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} collected={await debtCollections(c.env.DB)} q={qOf(c)} loc={c.req.query('loc')} />));
 const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
   c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} payForm={payForm} />, status);
 admin.get('/cong-no/:id', requireStaff('debts.read'), (c) => debtDetail(c, flashOf(c)));
