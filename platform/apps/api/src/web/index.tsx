@@ -9,11 +9,13 @@ import { accountFromToken } from '../data/accounts';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts, type Category, type ProductCard } from '../data/catalog';
+import { checkContact, getPreorderSummary, preorderQty, preorderTarget, submitPreorder } from '../data/preorders';
 import { runningPromotions } from '../data/promotions';
 import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
 import { CartPage, CheckoutPage, TrackPage, ACCOUNT_VIEWS, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
+import { PreorderDonePage, PreorderPage } from './preorder';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
@@ -28,7 +30,7 @@ const LEGACY: Record<string, string> = {
 
 async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404 | 409 | 422 | 429; q?: string; private?: boolean } = {}) {
   const [site, categories, promos] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB)]);
-  if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical)) body = <><PromoStrip promos={promos} />{body}</>;
+  if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical) && !seo.canonical.startsWith('/dat-truoc/')) body = <><PromoStrip promos={promos} />{body}</>;
   const origin = new URL(c.req.url).origin;
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
   c.header('Cache-Control', opts.status === 404 || opts.private ? 'no-store' : HTML_CACHE);
@@ -206,6 +208,43 @@ web.get('/san-pham/:slug', async (c) => {
   }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
 });
 
+// ── Đặt trước: sản phẩm hết hàng nhưng còn nhận đặt, khách để lại số điện thoại ──
+type PreorderView = Omit<Parameters<typeof PreorderPage>[0], 'p' | 'v'>;
+const preorderPage = (c: Context<AppEnv>, p: Parameters<typeof PreorderPage>[0]['p'], v: Parameters<typeof PreorderPage>[0]['v'], view: PreorderView, status: 200 | 422 | 429 = 200) =>
+  render(c, { title: `Đặt trước ${p.name} | Toyoko Quang Phú`, canonical: `/dat-truoc/${p.slug}`, noindex: true }, <PreorderPage p={p} v={v} {...view} />, { private: true, status });
+const productPath = (slug: string, sku?: string) => `/san-pham/${slug}${sku ? `?sku=${encodeURIComponent(sku)}` : ''}`;
+
+web.get('/dat-truoc/da-nhan/:id', async (c) => {
+  const r = await getPreorderSummary(c.env.DB, c.req.param('id'));
+  return r ? render(c, { title: 'Đã nhận yêu cầu đặt trước | Toyoko Quang Phú', canonical: '/dat-truoc/da-nhan', noindex: true }, <PreorderDonePage r={r} />, { private: true }) : notFoundPage(c);
+});
+web.get('/dat-truoc/:slug', async (c) => {
+  const sku = c.req.query('sku');
+  const t = await preorderTarget(c.env.DB, c.req.param('slug'), sku);
+  if (!t) return notFoundPage(c);
+  // Hàng đã về hoặc mã ngừng nhận đặt: về trang sản phẩm để mua bình thường.
+  if (!t.variant) return c.redirect(productPath(t.product.slug, sku), 302);
+  return preorderPage(c, t.product, t.variant, { quantity: preorderQty(c.req.query('sl')) });
+});
+web.post('/dat-truoc/:slug', async (c) => {
+  const f = await c.req.parseBody();
+  const sku = typeof f.sku === 'string' ? f.sku : undefined;
+  const t = await preorderTarget(c.env.DB, c.req.param('slug'), sku);
+  if (!t) return notFoundPage(c);
+  if (!t.variant) return c.redirect(productPath(t.product.slug, sku), 303);
+  const quantity = preorderQty(f.sl);
+  const who = checkContact(f);
+  const form = { name: who.name, phone: who.rawPhone };
+  if (who.errors.name || who.errors.phone) return preorderPage(c, t.product, t.variant, { quantity, form, errors: who.errors }, 422);
+  try {
+    await rateLimit(c.env.DB, 'preorder', clientIp(c.req.raw), 10, 3600);
+  } catch (e) {
+    if (e instanceof ApiError) return preorderPage(c, t.product, t.variant, { quantity, form, error: 'Bạn đã gửi nhiều yêu cầu, vui lòng thử lại sau hoặc gọi hotline để được hỗ trợ ngay.' }, 429);
+    throw e;
+  }
+  return c.redirect(`/dat-truoc/da-nhan/${await submitPreorder(c.env.DB, c.env, t.product, t.variant, quantity, who)}`, 303);
+});
+
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
 
 web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} />, { private: true }));
@@ -294,7 +333,7 @@ for (const [path, title] of Object.entries(COMING)) {
 web.get('/robots.txt', (c) => {
   const origin = new URL(c.req.url).origin;
   const body = c.env.APP_ENV === 'production'
-    ? `User-agent: *\nDisallow: /quan-tri\nDisallow: /gio-hang\nDisallow: /thanh-toan\nDisallow: /tai-khoan\nDisallow: /tim-kiem\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`
+    ? `User-agent: *\nDisallow: /quan-tri\nDisallow: /gio-hang\nDisallow: /thanh-toan\nDisallow: /dat-truoc\nDisallow: /tai-khoan\nDisallow: /tim-kiem\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`
     : 'User-agent: *\nDisallow: /\n';
   return c.text(body, 200, { 'Cache-Control': 'public, max-age=3600' });
 });

@@ -13,7 +13,7 @@ export function vnMonthStart(ts: number, offset = 0): number {
 export interface Perms { orders: boolean; reports: boolean; inventory: boolean; warranty: boolean; refunds: boolean; debts: boolean; customers: boolean }
 
 export interface Dashboard {
-  todo?: { pendingConfirm: number; pendingPayment: number; packing: number; inTransit: number; returning: number; refunds: number; claims: number; activations: number; lowStock: number };
+  todo?: { preorders: number; pendingConfirm: number; pendingPayment: number; packing: number; inTransit: number; returning: number; refunds: number; claims: number; activations: number; lowStock: number };
   orders?: { today: number; month: number; latest: { code: string; status: string; total: number; customer_name: string; customer_type: string; created_at: number }[] };
   sales?: { today: number; yesterday: number; month: number; lastMonth: number; lastMonthSamePeriod: number; days: { day: string; revenue: number; orders: number }[]; top: { sku: string; name: string; quantity: number; revenue: number }[] };
   debts?: { owed: number; overdue: number; overdueCustomers: number; customers: number };
@@ -30,14 +30,14 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
 
   const jobs: Promise<void>[] = [];
   if (p.orders) jobs.push((async () => {
-    const [pc, pp, pk, it, rt, today_, month_, latest] = await Promise.all([
+    const [pc, pp, pk, it, rt, pre, today_, month_, latest] = await Promise.all([
       one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'pending_confirm'"), one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'pending_payment'"),
       one(db, "SELECT COUNT(*) AS n FROM orders WHERE status IN ('confirmed','packing')"), one(db, "SELECT COUNT(*) AS n FROM orders WHERE status IN ('handed_over','shipping')"),
-      one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'returning'"),
+      one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'returning'"), one(db, "SELECT COUNT(*) AS n FROM preorder_requests WHERE status = 'new'"),
       one(db, 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', today), one(db, 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', month),
-      db.prepare('SELECT code, status, total, customer_name, customer_type, created_at FROM orders ORDER BY created_at DESC LIMIT 8').all<NonNullable<Dashboard['orders']>['latest'][number]>(),
+      db.prepare('SELECT code, status, total, customer_name, customer_type, created_at FROM orders ORDER BY created_at DESC LIMIT 5').all<NonNullable<Dashboard['orders']>['latest'][number]>(),
     ]);
-    out.todo = { pendingConfirm: pc, pendingPayment: pp, packing: pk, inTransit: it, returning: rt, refunds: 0, claims: 0, activations: 0, lowStock: 0 };
+    out.todo = { preorders: pre, pendingConfirm: pc, pendingPayment: pp, packing: pk, inTransit: it, returning: rt, refunds: 0, claims: 0, activations: 0, lowStock: 0 };
     out.orders = { today: today_, month: month_, latest: latest.results };
   })());
   const extra = { refunds: 0, claims: 0, activations: 0, lowStock: 0 };
@@ -64,6 +64,6 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
     out.dealers = (await dealerBoard(db, now)).filter((d) => d.sales > 0).slice(0, 5).map((d) => ({ id: d.id, label: d.company_name || d.name || d.email, sales: d.sales, group: d.group_name }));
   })());
   await Promise.all(jobs);
-  if (p.orders || p.refunds || p.warranty || p.inventory) out.todo = { pendingConfirm: 0, pendingPayment: 0, packing: 0, inTransit: 0, returning: 0, ...out.todo, ...extra };
+  if (p.orders || p.refunds || p.warranty || p.inventory) out.todo = { preorders: 0, pendingConfirm: 0, pendingPayment: 0, packing: 0, inTransit: 0, returning: 0, ...out.todo, ...extra };
   return out;
 }

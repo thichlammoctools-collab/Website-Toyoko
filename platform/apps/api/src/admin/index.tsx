@@ -18,6 +18,8 @@ import { completeRefund } from '../data/payments';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
 import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
+import { listPreorders, updatePreorder } from '../data/preorders';
+import { PreordersPage } from './preorder-views';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { ReportPage } from './report-views';
 import { RolesPage, StaffPage } from './staff-views';
@@ -570,6 +572,15 @@ admin.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) =>
   const f = await c.req.parseBody();
   try { await updateClaim(c.env.DB, c.get('staff').id, c.req.param('id')!, String(f.to ?? ''), String(f.resolution ?? '')); return c.redirect(`/quan-tri/bao-hanh/yeu-cau?ok=${encodeURIComponent('Đã cập nhật yêu cầu bảo hành')}`, 303); }
   catch (e) { if (e instanceof ApiError) return claimsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+
+const preordersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<PreordersPage staff={c.get('staff')} rows={await listPreorders(c.env.DB)} flash={flash} />, status);
+admin.get('/dat-truoc', requireStaff('orders.read'), (c) => preordersPage(c, flashOf(c)));
+admin.post('/dat-truoc/:id', requireStaff('orders.write'), async (c) => {
+  const f = await c.req.parseBody();
+  try { await updatePreorder(c.env.DB, c.get('staff').id, c.req.param('id')!, String(f.to ?? ''), String(f.note ?? '')); return c.redirect(`/quan-tri/dat-truoc?ok=${encodeURIComponent('Đã cập nhật yêu cầu đặt trước')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return preordersPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
 });
 
 // ── Lỗi và đường dẫn lạ: hiện trang có menu thay vì chữ trơn hoặc JSON ──

@@ -28,9 +28,12 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
   const { seo, site, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const path = seo.canonical.split('?')[0]!;
-  // Trang sản phẩm có thanh mua cố định, trang thanh toán cần tập trung: không hiện thanh điều hướng dưới.
-  const tabs = !path.startsWith('/san-pham/') && path !== '/thanh-toan';
+  // Đặt trước và thanh toán cần tập trung: không hiện thanh điều hướng dưới. Đặt trước trên điện thoại còn ẩn cả đầu trang, chân trang.
+  const bare = path.startsWith('/dat-truoc/');
+  const tabs = !bare && path !== '/thanh-toan';
   const home = path === '/';
+  // Trang chủ và trang sản phẩm: đầu trang lớn trên điện thoại (Tài khoản, Giỏ hàng, hotline, tra cứu đơn).
+  const large = home || path.startsWith('/san-pham/');
   const shownCats = categories.filter((c) => (c.product_count ?? 1) > 0);
   // Chân trang do admin nhập: bỏ emoji ghim vì thiết kế dùng mũi tên sau liên kết; trụ sở và kho ngăn bằng dấu |.
   const footDesc = (site.footer?.desc || 'Công ty TNHH Quang Phú – nhà sản xuất và phân phối thương hiệu Toyoko tại Việt Nam.').replace(/📍\s*/gu, '');
@@ -77,12 +80,12 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <script src="/assets/pwa.js?v=2" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=25" />
+        <link rel="stylesheet" href="/assets/app.css?v=26" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
       </head>
-      <body class={[tabs && 'has-tabs', home && 'home'].filter(Boolean).join(' ')} data-web>
+      <body class={[tabs && 'has-tabs', home && 'home', large && 'hdr-lg', bare && 'bare'].filter(Boolean).join(' ')} data-web>
         <a class="skip" href="#main">Bỏ qua tới nội dung</a>
         <header class="hdr">
           <div class="wrap hdr-row">
@@ -102,7 +105,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
             </a>
           </div>
         </header>
-        {home && (
+        {large && (
           <div class="hdr-quick m-only">
             <a href={telHref(phone)} class="hdr-call"><Icon name="phone" />{phone}</a>
             <a href="/tra-cuu-don"><Icon name="box" />Tra cứu đơn</a>

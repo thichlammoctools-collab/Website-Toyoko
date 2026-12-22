@@ -51,7 +51,7 @@ describe('trang web khách', () => {
     expect(html).toMatch(/class="cat-tile"><img src="\/media\/products\/t100\.webp"/);
     // Thanh điều hướng dưới: có ở trang chủ, không có ở trang sản phẩm và thanh toán
     expect(html).toContain('class="tabbar"');
-    expect(await (await get('/san-pham/may-mai-t100')).text()).not.toContain('class="tabbar"');
+    expect(await (await get('/san-pham/may-mai-t100')).text()).toContain('class="tabbar"');
     expect(await (await get('/thanh-toan')).text()).not.toContain('class="tabbar"');
   });
 
@@ -93,7 +93,7 @@ describe('trang web khách', () => {
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).not.toContain('. .');
     expect(html).not.toContain('T100 <b>');
-    expect(html).toContain('Bảo hành: <b>12 tháng</b>');
+    expect(html).toContain('Bảo hành 12 tháng');
     expect(html).toContain('href="/danh-muc/may-mai"');
 
     const multiHtml = await (await get('/san-pham/may-mai-multi')).text();
