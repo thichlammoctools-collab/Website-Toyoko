@@ -69,7 +69,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=21" />
+        <link rel="stylesheet" href="/assets/app.css?v=23" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -156,7 +156,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
           </a>
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
-        <script src="/assets/app.js?v=20" defer></script>
+        <script src="/assets/app.js?v=21" defer></script>
+        {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=1" defer></script>}
       </body>
     </html>
   );
@@ -179,7 +180,7 @@ function TabBar({ path, phone }: { path: string; phone: string }) {
       <a href={telHref(phone)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3.6l1.6 4.4-2.1 1.7a12 12 0 0 0 5.8 5.8l1.7-2.1 4.4 1.6V19c0 .6-.4 1-1 1A15 15 0 0 1 4 5c0-.6.4-1 1-1z" /></svg>Gọi ngay
       </a>
-      <a href="/tai-khoan" aria-current={cur(path === '/tai-khoan')}>
+      <a href="/tai-khoan" aria-current={cur(path.startsWith('/tai-khoan'))}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5z" /></svg>Tài khoản
       </a>
     </nav>

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { myOrders } from '../src/data/accounts';
+import { listMyOrders } from '../src/data/customer-portal';
 import { listOrders } from '../src/data/admin-orders';
 import { getOrderView } from '../src/data/orders';
 import { payStateOf, type PayFilter } from '../src/data/pay-state';
@@ -34,7 +34,7 @@ describe('trạng thái thanh toán tách khỏi trạng thái giao hàng', () =
   });
   it('danh sách đơn trong tài khoản có cả hai nhãn', async () => {
     await env.DB.prepare("UPDATE orders SET customer_email = 'khach@pst.test' WHERE code = 'PST4'").run();
-    const [o] = await myOrders(env.DB, 'khach@pst.test');
+    const [o] = (await listMyOrders(env.DB, { id: 'chua-co', email: 'khach@pst.test', name: null, type: 'retail' })).rows;
     expect(o).toMatchObject({ code: 'PST4', status_label: 'Đã giao', payment_label: 'Ghi nợ' });
     expect(o).not.toHaveProperty('paid');
   });

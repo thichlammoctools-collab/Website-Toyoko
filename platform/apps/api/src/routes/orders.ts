@@ -6,13 +6,14 @@ import { cancelOrderByCustomer, createOrder, getOrderView, quoteCart, type Buyer
 import { notFound } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { payosConfig } from '../lib/payos';
-import { accountFromToken } from '../data/accounts';
+import { accountFromToken, bearerToken, type Account } from '../data/accounts';
+import { attachOrder } from '../data/customer-portal';
 import { activeTerms, outstandingFor } from '../data/groups';
 
-/** Đại lý đăng nhập (Bearer token khách) thì tính giá đại lý; token sai hoặc không có thì coi là khách lẻ. */
-async function dealerOf(c: { req: { header: (n: string) => string | undefined }; env: { DB: D1Database } }): Promise<Buyer | null> {
-  const t = /^Bearer ([0-9a-f]{64})$/.exec(c.req.header('authorization') ?? '')?.[1];
-  const a = await accountFromToken(c.env.DB, t);
+/** Tài khoản đang đăng nhập; token sai hoặc không có thì coi là khách vãng lai. */
+const accountOf = (c: { req: { header: (n: string) => string | undefined }; env: { DB: D1Database } }) => accountFromToken(c.env.DB, bearerToken(c.req.header('authorization')));
+/** Đại lý đăng nhập thì tính giá đại lý, còn lại là khách lẻ. */
+async function dealerOf(c: { env: { DB: D1Database } }, a: Account | null): Promise<Buyer | null> {
   return a?.type === 'dealer' ? { email: a.email, terms: await activeTerms(c.env.DB, a.id) } : null;
 }
 
@@ -27,7 +28,7 @@ export const orders = new Hono<AppEnv>()
   .post('/cart/quote', async (c) => {
     await rateLimit(c.env.DB, 'quote', clientIp(c.req.raw), 120, 600);
     const body = quoteSchema.parse(await c.req.json().catch(() => ({})));
-    const buyer = await dealerOf(c);
+    const buyer = await dealerOf(c, await accountOf(c));
     const q = await quoteCart(c.env.DB, { ...body, dealer: !!buyer, terms: buyer?.terms });
     let credit: { days: number; mode: string; limit: number; remaining: number | null; group: string } | null = null;
     if (buyer?.terms && buyer.terms.debt_days > 0) {
@@ -48,7 +49,11 @@ export const orders = new Hono<AppEnv>()
   .post('/orders', async (c) => {
     await rateLimit(c.env.DB, 'order', clientIp(c.req.raw), 10, 600);
     const input = checkoutSchema.parse(await c.req.json().catch(() => ({})));
-    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: payosConfig(c.env), origin: new URL(c.req.url).origin }, await dealerOf(c));
+    const account = await accountOf(c);
+    // Khách đăng nhập mà bỏ trống email thì gửi thông báo đơn về email tài khoản.
+    if (account) input.customer.email ??= account.email;
+    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: payosConfig(c.env), origin: new URL(c.req.url).origin }, await dealerOf(c, account));
+    if (account) await attachOrder(c.env.DB, account.id, order.code).catch((e) => console.error('attach order failed', order.code, e)); // đơn đã đặt xong, không báo lỗi cho khách
     c.header('Cache-Control', NO_STORE);
     return c.json({ data: order }, 201);
   })

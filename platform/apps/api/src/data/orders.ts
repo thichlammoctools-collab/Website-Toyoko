@@ -342,6 +342,8 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
 }
 
 // ───────────── Xem, huỷ, chuyển trạng thái ─────────────
+/** Vận đơn khách xem được: hãng, mã vận đơn, trang tra cứu của hãng và hành trình hãng báo về. */
+export interface ShipmentView { carrier: string; tracking_code: string | null; tracking_url: string | null; events: { description: string; occurred_at: number }[] }
 export interface OrderView {
   code: string; status: OrderStatus; status_label: string; payment_method: string; payment_status: string; payment_label: string;
   subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null;
@@ -349,15 +351,16 @@ export interface OrderView {
   payment_expires_at: number | null; created_at: number; can_cancel: boolean;
   items: { sku: string; name: string; unit_price: number; quantity: number }[];
   events: { to_status: OrderStatus; label: string; reason: string | null; created_at: number }[];
+  shipments: ShipmentView[];
   payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
 }
 
-interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number; on_credit: number; paid: number }
+export interface OrderRow { id: string; account_id: string | null; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number; on_credit: number; paid: number }
 
 export const bankQrUrl = (bank: BankInfo, amount: number, content: string) =>
   `https://img.vietqr.io/image/${encodeURIComponent(bank.bankId)}-${encodeURIComponent(bank.accountNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(content)}&accountName=${encodeURIComponent(bank.accountName)}`;
 
-async function findOrder(db: D1Database, code: string, phone: string): Promise<OrderRow | null> {
+export async function findOrder(db: D1Database, code: string, phone: string): Promise<OrderRow | null> {
   const p = normalizeVnPhone(phone);
   if (!p) return null;
   return db.prepare(`SELECT o.*, ${PAID_SUM} AS paid FROM orders o WHERE o.code = ? AND o.customer_phone = ?`).bind(code.trim().toUpperCase(), p).first<OrderRow>();
@@ -365,8 +368,25 @@ async function findOrder(db: D1Database, code: string, phone: string): Promise<O
 
 export async function getOrderView(db: D1Database, code: string, phone: string): Promise<OrderView | null> {
   const o = await findOrder(db, code, phone);
-  if (!o) return null;
-  const [items, events, settings] = await Promise.all([
+  return o ? orderView(db, o) : null;
+}
+
+async function shipmentViews(db: D1Database, orderId: string): Promise<ShipmentView[]> {
+  const [ships, events] = await Promise.all([
+    db.prepare("SELECT id, carrier, tracking_code FROM shipments WHERE order_id = ? AND status != 'cancelled' ORDER BY created_at").bind(orderId).all<{ id: string; carrier: string; tracking_code: string | null }>(),
+    db.prepare("SELECT e.shipment_id, e.carrier_status, e.description, e.occurred_at FROM shipment_events e JOIN shipments s ON s.id = e.shipment_id WHERE s.order_id = ? AND s.status != 'cancelled' ORDER BY e.occurred_at DESC LIMIT 50").bind(orderId).all<{ shipment_id: string; carrier_status: string; description: string | null; occurred_at: number }>(),
+  ]);
+  return ships.results.map((s) => ({
+    carrier: s.carrier === 'store' ? 'Cửa hàng giao' : s.carrier.toUpperCase(), tracking_code: s.tracking_code,
+    tracking_url: s.carrier === 'ghn' && s.tracking_code ? `https://donhang.ghn.vn/?order_code=${encodeURIComponent(s.tracking_code)}` : null,
+    events: events.results.filter((e) => e.shipment_id === s.id).map((e) => ({ description: e.description || e.carrier_status, occurred_at: e.occurred_at })),
+  }));
+}
+
+/** Nội dung đơn cho khách xem. Nơi gọi phải kiểm tra trước là người xem có quyền (đúng số điện thoại hoặc đúng tài khoản). */
+export async function orderView(db: D1Database, o: OrderRow): Promise<OrderView> {
+  const [shipments, items, events, settings] = await Promise.all([
+    shipmentViews(db, o.id),
     db.prepare('SELECT sku, name, unit_price, quantity FROM order_items WHERE order_id = ?').bind(o.id).all<OrderView['items'][number]>(),
     db.prepare('SELECT to_status, reason, created_at FROM order_events WHERE order_id = ? ORDER BY created_at, rowid').bind(o.id).all<{ to_status: OrderStatus; reason: string | null; created_at: number }>(),
     getShopSettings(db),
@@ -378,7 +398,7 @@ export async function getOrderView(db: D1Database, code: string, phone: string):
     subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shipping_fee, total: o.total, coupon_code: o.coupon_code,
     customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: JSON.parse(o.shipping_address), customer_note: o.customer_note,
     payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',
-    items: items.results,
+    items: items.results, shipments,
     events: events.results.map((e) => ({ ...e, label: ORDER_STATUS_LABEL[e.to_status] })),
     payment: o.payment_method === 'payos' && o.status === 'pending_payment' && payosLink ? { method: 'payos', checkout_url: payosLink } : showQr ? { method: 'bank_transfer', qr_url: bankQrUrl(settings.bank!, o.total, o.code), transfer_content: o.code, bank: settings.bank! } : { method: o.payment_method },
   };
@@ -418,6 +438,11 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
 export async function cancelOrderByCustomer(db: D1Database, code: string, phone: string): Promise<void> {
   const o = await findOrder(db, code, phone);
   if (!o) throw notFound('Không tìm thấy đơn hàng');
+  await cancelOrder(db, o);
+}
+
+/** Khách tự huỷ đơn chưa xử lý và chưa trả tiền. */
+export async function cancelOrder(db: D1Database, o: OrderRow): Promise<void> {
   if (o.status !== 'pending_payment' && o.status !== 'pending_confirm') throw new ApiError(409, 'cannot_cancel', 'Đơn đã được xử lý, vui lòng gọi hotline để được hỗ trợ huỷ đơn');
   const got = await db.prepare("SELECT 1 AS x FROM payments WHERE order_id = ? AND status = 'succeeded'").bind(o.id).first();
   if (o.payment_status !== 'unpaid' || got) throw new ApiError(409, 'cannot_cancel_paid', 'Đơn đã thanh toán, vui lòng gọi hotline để được huỷ và hoàn tiền');

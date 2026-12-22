@@ -206,11 +206,15 @@ describe('tệp tĩnh', () => {
   });
 
   it('trang tài khoản có khung đăng nhập, không cho Google lập chỉ mục', async () => {
-    const r = await get('/tai-khoan');
-    expect(r.status).toBe(200);
-    const html = await r.text();
-    expect(html).toContain('data-account');
-    expect(html).toContain('noindex');
+    for (const p of ['', '/giao-hang', '/thanh-toan', '/bao-hanh', '/thong-tin', '/don-hang/QP123']) {
+      const r = await get('/tai-khoan' + p);
+      expect(r.status, p).toBe(200);
+      expect(r.headers.get('cache-control')).toBe('no-store');
+      const html = await r.text();
+      expect(html).toContain('data-account=');
+      expect(html).toContain('/assets/account.js');
+      expect(html).toContain('noindex');
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import type { AppEnv } from '../env';
 import { submitDealerApplication } from '../data/dealer-applications';
 import { listWarrantySkus } from '../data/admin-extra';
 import { submitWarrantyRequest } from '../data/warranty-requests';
+import { accountFromToken } from '../data/accounts';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts, type Category, type ProductCard } from '../data/catalog';
@@ -12,7 +13,7 @@ import { runningPromotions } from '../data/promotions';
 import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
-import { CartPage, CheckoutPage, TrackPage, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
+import { CartPage, CheckoutPage, TrackPage, ACCOUNT_VIEWS, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
 import { breadcrumbLd } from './components';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
@@ -209,7 +210,9 @@ web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú'
 
 web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} />, { private: true }));
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
-web.get('/tai-khoan', (c) => render(c, { title: 'Tài khoản | Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage />, { private: true }));
+// Dữ liệu do account.js tải bằng phiên đăng nhập của khách, trang chỉ có khung.
+for (const v of ACCOUNT_VIEWS) web.get(v.path, (c) => render(c, { title: `${v.label} | Tài khoản Toyoko Quang Phú`, canonical: v.path, noindex: true }, <AccountPage view={v.key} provinces={PROVINCES} />, { private: true }));
+web.get('/tai-khoan/don-hang/:code', (c) => render(c, { title: 'Chi tiết đơn hàng | Tài khoản Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage view="orders" code={c.req.param('code').slice(0, 20)} provinces={PROVINCES} />, { private: true }));
 web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
 const activatePage = async (c: Context<AppEnv>, p: { form?: Record<string, unknown>; error?: string; sent?: boolean }, status: 200 | 409 | 422 | 429 = 200) => render(c,
   { title: 'Kích hoạt bảo hành | Toyoko Quang Phú', canonical: '/bao-hanh/kich-hoat', description: 'Quét mã QR hoặc mã vạch trên sản phẩm Toyoko để kích hoạt bảo hành điện tử.' },
@@ -219,8 +222,10 @@ web.get('/bao-hanh/kich-hoat', (c) => activatePage(c, c.req.query('ok') ? { sent
 web.post('/bao-hanh/kich-hoat', async (c) => {
   await rateLimit(c.env.DB, 'wrequest-all', clientIp(c.req.raw), 60, 3600);
   const form = await c.req.parseBody();
+  // app.js điền mã phiên khi khách đã đăng nhập, để sản phẩm vào mục Bảo hành của tài khoản.
+  const account = typeof form.account_token === 'string' ? await accountFromToken(c.env.DB, form.account_token) : null;
   try {
-    await submitWarrantyRequest(c.env.DB, { bucket: c.env.MEDIA, images: c.env.IMAGES }, form, Date.now(), () => rateLimit(c.env.DB, 'wrequest', clientIp(c.req.raw), 10, 3600));
+    await submitWarrantyRequest(c.env.DB, { bucket: c.env.MEDIA, images: c.env.IMAGES }, form, Date.now(), () => rateLimit(c.env.DB, 'wrequest', clientIp(c.req.raw), 10, 3600), account?.id);
   } catch (e) {
     if (e instanceof ApiError) return activatePage(c, { form, error: e.message }, e.status === 409 || e.status === 429 ? e.status : 422);
     throw e;
