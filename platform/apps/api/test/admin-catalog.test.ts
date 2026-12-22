@@ -65,6 +65,21 @@ describe('quản trị: tồn kho', () => {
     expect((await post('/quan-tri/ton-kho/vc1/kiem-ke', wareCk, { qty: '' })).status).toBe(422);
     expect(await onHand('vc1')).toBe(15);
   });
+  it('hàng đang luân chuyển chỉ tính đơn đã rời kho mà chưa giao xong, kể cả mã chưa theo dõi tồn', async () => {
+    await env.DB.prepare("INSERT INTO product_variants (id, product_id, sku, price_retail, created_at, updated_at) VALUES ('vtr', 'pc1', 'TRANSIT-1', 1000, ?1, ?1)").bind(now).run();
+    const qty = { packing: 1, handed_over: 2, shipping: 3, returning: 5, delivered: 10, returned: 20, cancelled: 40 };
+    for (const [status, n] of Object.entries(qty)) await env.DB.batch([
+      env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, payment_status, subtotal, total, customer_name, customer_phone, shipping_address, created_at, updated_at)
+        VALUES (?1, ?1, 'web', ?2, 'cod', 'unpaid', 1, 1, 'K', '0938895912', '{}', 1, 1)`).bind(`tr-${status}`, status),
+      env.DB.prepare("INSERT INTO order_items (id, order_id, variant_id, sku, name, unit_price, quantity) VALUES (?1, ?1, 'vtr', 'TRANSIT-1', 'M', 1, ?2)").bind(`tr-${status}`, n),
+    ]);
+    const row = async () => (await listStock(env.DB, { q: 'TRANSIT-1', page: 1 })).rows[0];
+    expect(await row()).toMatchObject({ on_hand: null, in_transit: 10 });
+    await setStock(env.DB, 'w1', 'vtr', 7);
+    expect(await row()).toMatchObject({ on_hand: 7, in_transit: 10 }); // không cộng vào tồn kho
+    const html = await (await call('/quan-tri/ton-kho/vtr', { headers: { cookie: wareCk } })).text();
+    expect(html).toContain('<dt>Luân chuyển</dt><dd>10</dd>');
+  });
   it('lọc theo tình trạng, số đếm trên từng mục và quay lại đúng bộ lọc sau khi lưu', async () => {
     const v = (id: string, sku: string) => env.DB.prepare('INSERT INTO product_variants (id, product_id, sku, price_retail, created_at, updated_at) VALUES (?, ?, ?, 1000, ?, ?)').bind(id, 'pc1', sku, now, now);
     await env.DB.batch([env.DB.prepare("UPDATE products SET status = 'active' WHERE id = 'pc1'"), v('vlow', 'KHO-LOW'), v('vout', 'KHO-OUT'), v('vnone', 'KHO-NONE')]);
