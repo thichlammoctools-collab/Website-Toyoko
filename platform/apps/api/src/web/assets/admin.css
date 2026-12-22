@@ -134,8 +134,20 @@ td .inline{margin:2px 0}
 .customer-cards .c-company div{display:block}.customer-cards .c-company div::before{content:none}
 }
 .kpis.two{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.two strong{overflow-wrap:anywhere}.kpi.bad{border-color:#c9131c;background:#fff1f2}.kpi.bad strong{color:#c9131c}
-.debt-list{display:flex;flex-direction:column;gap:8px}.debt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;background:#fff;border:1px solid #dfe4ec;border-radius:12px;padding:12px 14px;text-decoration:none;color:inherit}.debt.late{border-left:4px solid #c9131c}
-.debt .who-name,.debt .money{display:flex;flex-direction:column;gap:2px;min-width:0}.debt .who-name{overflow-wrap:anywhere}.debt .money{align-items:flex-end}.debt .note{grid-column:1/-1;font-size:.88rem}
+.debt-list{display:flex;flex-direction:column;gap:8px}.debt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;background:#fff;border:1px solid #dfe4ec;border-radius:12px;padding:12px 14px}.debt.late{border-color:#f3b4b7;border-left:4px solid #c9131c}
+.debt-head{display:none}.debt>*{min-width:0}.debt .who-ava{grid-column:1/-1;color:inherit;text-decoration:none}.debt .d-owed{font-size:1.15rem;text-align:left}.debt .d-limit{display:flex;flex-direction:column;gap:4px;grid-column:1;font-size:.85rem}
+.debt .d-over{display:none}.debt .d-due{grid-column:2;grid-row:2;justify-self:end}.debt .d-act{grid-column:2;grid-row:3;justify-self:end}.debt .d-act .btn{min-height:34px;white-space:nowrap}
+.meter{display:block;height:6px;max-width:180px;border-radius:3px;background:#eef0f3;overflow:hidden}.meter i{display:block;height:100%;background:#1f6f54}.meter i.hot{background:#c9131c}
+.debt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.debt-kpis strong{overflow-wrap:anywhere}
+.debt-recent h2{margin:0 0 6px;font-size:1rem}.debt-recent a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 0;border-top:1px solid #e9edf3;color:inherit;text-decoration:none;font-size:.9rem}.debt-recent a>*{min-width:0;overflow-wrap:anywhere}.debt-recent a>span{grid-column:1}.debt-recent .amt{grid-column:2;grid-row:1;color:#1f6f54;text-align:right}
+.debt-empty{text-align:center;padding:28px 16px}.debt-empty .tick{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#eaf6ef;color:#1f6f54;font-size:24px;font-weight:700}
+.debt-empty ol{list-style:none;counter-reset:s;padding:0;margin:12px auto;display:grid;gap:12px;max-width:780px;text-align:left}.debt-empty li{counter-increment:s;background:#f5f6fa;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}.debt-empty li::before{content:counter(s);background:#151b28;color:#fff;border-radius:12px;padding:1px 9px;font-size:12px;font-weight:700}.debt-empty li span{color:#566276;font-size:.88rem}
+.acts-mid{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+@media(min-width:700px){.debt-empty ol{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:960px){.debt-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.debt-list{gap:0;background:#fff;border:1px solid #dfe4ec;border-radius:12px}.debt{grid-template-columns:minmax(0,1.6fr) minmax(0,.9fr) minmax(0,1.2fr) minmax(0,.8fr) 110px 120px;border:0;border-bottom:1px solid #e9edf3;border-radius:0}.debt:last-child{border-bottom:0}.debt.late{border-left:0;border-color:#e9edf3}
+.debt-head{display:grid;font-size:.8rem;font-weight:600;color:#566276;background:#fafbfc;border-radius:12px 12px 0 0}.debt>*{grid-column:auto!important;grid-row:auto!important}.debt .d-owed{font-size:1rem}.debt>.num{text-align:right}.debt .d-over{display:block}.debt .d-due,.debt .d-act{justify-self:start}.debt .d-act{justify-self:end}
+.debt-recent a{grid-template-columns:90px minmax(0,1.4fr) minmax(0,1.3fr) minmax(0,1fr) 140px}.debt-recent a>*{grid-column:auto!important;grid-row:auto!important}}
 @media(max-width:640px){.ad-dialog input,.ad-dialog select{font-size:16px;min-height:44px}}
 /* Trang đại lý: mỗi đại lý một thẻ, nút thao tác ở dưới bên phải. */
 .dealer-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr))}.dealer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:8px 12px;background:#fff;border:1px solid #dfe4ec;border-radius:12px;padding:12px 14px}

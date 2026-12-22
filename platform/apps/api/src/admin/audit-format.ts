@@ -32,7 +32,7 @@ const FIELDS: Record<string, string> = {
   name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
   status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
   category_id: 'Danh mục', warranty_months: 'Bảo hành (tháng)', short_description: 'Mô tả ngắn', description_html: 'Mô tả chi tiết', description: 'Mô tả',
-  meta_title: 'Tiêu đề tìm kiếm', meta_description: 'Mô tả tìm kiếm', sort_order: 'Thứ tự', barcode: 'Mã vạch',
+  meta_title: 'Tiêu đề tìm kiếm', meta_description: 'Mô tả tìm kiếm', sort_order: 'Thứ tự', barcode: 'Mã vạch', image_key: 'Ảnh',
   price_retail: 'Giá bán lẻ', price_dealer: 'Giá đại lý', price_compare: 'Giá gạch', alt: 'Mô tả ảnh',
   kind: 'Cách giảm', value: 'Mức giảm', max_discount: 'Giảm tối đa', min_subtotal: 'Đơn tối thiểu', usage_limit: 'Số lượt dùng', per_customer_limit: 'Lượt mỗi khách',
   customer_type: 'Đối tượng khách', allow_coupon: 'Dùng chung mã giảm giá', starts: 'Bắt đầu', ends: 'Kết thúc', start: 'Bắt đầu', end: 'Kết thúc', expires: 'Hết hạn', scope: 'Phạm vi', targets: 'Áp dụng cho',

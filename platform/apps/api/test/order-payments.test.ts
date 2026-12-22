@@ -206,3 +206,16 @@ describe('đại lý trả theo đơn và theo công nợ tổng', () => {
     expect(await order('OPNO4')).toMatchObject({ status: 'delivered', payment_status: 'unpaid' });
   });
 });
+describe('trang Công nợ đại lý', () => {
+  it('cộng tiền đã thu trong tháng và đánh dấu khoản sắp đến hạn', async () => {
+    const { debtCollections, debtSummary } = await import('../src/data/groups');
+    const now = Date.now();
+    const got = await debtCollections(env.DB, now);
+    const all = await env.DB.prepare('SELECT COUNT(*) AS n FROM debt_payments WHERE voided_at IS NULL').first<{ n: number }>();
+    expect(got.month.count).toBeLessThanOrEqual(all!.n);
+    expect(got.recent.length).toBe(Math.min(5, all!.n));
+    for (const r of await debtSummary(env.DB, now)) expect(r.dueSoon + r.overdue).toBeLessThanOrEqual(r.owed);
+    const res = await (exports as { default: Fetcher }).default.fetch('https://shop.test/quan-tri/cong-no?loc=sap-den-han', { redirect: 'manual' });
+    expect(res.status).toBe(302);
+  });
+});

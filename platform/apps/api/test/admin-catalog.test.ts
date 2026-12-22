@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createCategory, updateCategory } from '../src/data/admin-catalog';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
@@ -376,5 +377,30 @@ describe('menu dọc', () => {
     expect(wh).not.toContain('Phân quyền');
     expect(wh).not.toContain('Công nợ');
     expect(wh).toContain('Tồn kho');
+  });
+});
+
+describe('ảnh danh mục', () => {
+  const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3])], 'a.png');
+  const row = () => env.DB.prepare("SELECT id, image_key FROM categories WHERE slug = 'co-anh'").first<{ id: string; image_key: string | null }>();
+
+  it('tải ảnh khi tạo, đổi, bỏ và dọn ảnh cũ; tệp sai thì không tạo', async () => {
+    const media = { bucket: env.MEDIA };
+    const bad = createCategory(env.DB, 'x', { name: 'Ảnh sai', image: new File(['abc'], 'a.txt') }, media);
+    await expect(bad).rejects.toThrow('Chỉ nhận ảnh');
+    expect(await env.DB.prepare("SELECT 1 AS x FROM categories WHERE slug = 'anh-sai'").first()).toBeNull();
+    await createCategory(env.DB, 'x', { name: 'Có ảnh', image: png() }, media);
+    const first = (await row())!;
+    expect(first.image_key).toMatch(/^categories\//);
+    expect(await env.MEDIA.head(first.image_key!)).not.toBeNull();
+    await updateCategory(env.DB, 'x', first.id, { name: 'Có ảnh', slug: 'co-anh' }, media);
+    expect((await row())!.image_key).toBe(first.image_key);
+    await updateCategory(env.DB, 'x', first.id, { name: 'Có ảnh', slug: 'co-anh', image: png() }, media);
+    const second = (await row())!.image_key!;
+    expect(second).not.toBe(first.image_key);
+    expect(await env.MEDIA.head(first.image_key!)).toBeNull();
+    await updateCategory(env.DB, 'x', first.id, { name: 'Có ảnh', slug: 'co-anh', remove_image: '1' }, media);
+    expect((await row())!.image_key).toBeNull();
+    expect(await env.MEDIA.head(second)).toBeNull();
   });
 });
