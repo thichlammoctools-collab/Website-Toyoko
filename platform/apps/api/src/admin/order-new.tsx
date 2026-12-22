@@ -1,9 +1,12 @@
 import { Hono, type Context } from 'hono';
+import type { Child } from 'hono/jsx';
 import { PROVINCES } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { can, requireStaff, type Staff } from './auth';
-import { AdminLayout, ORDER_LIST } from './views';
+import { Ic } from './icons';
+import { ORDER_LIST } from './order-views';
+import { AdminLayout } from './views';
 import { createOrder, getShopSettings, quoteCart } from '../data/orders';
 import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 
@@ -12,50 +15,60 @@ const CREATE = 'orders.write';
 /** JSON nhúng trong thẻ script: chặn "</script>" trong tên sản phẩm. */
 const embed = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
-function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: Staff; dealer: boolean; variants: PickVariant[]; dealers: { id: string; label: string; email: string }[]; hasBank: boolean }) {
+/** Một bước của biểu mẫu: số thứ tự, tên bước và câu hướng dẫn. */
+const Step = ({ n, title, sub, children }: { n: number; title: string; sub: string; children: Child }) => (
+  <section class="ad-card step"><div class="step-h"><i>{String(n).padStart(2, '0')}</i><div><h2>{title}</h2><p>{sub}</p></div></div>{children}</section>
+);
+
+function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: Staff; dealer: boolean; variants: PickVariant[]; dealers: { id: string; label: string; email: string; phone: string }[]; hasBank: boolean }) {
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
+  const kind = dealer ? 'đơn đại lý' : 'đơn khách lẻ';
   return (
-    <AdminLayout title={dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'} staff={staff} nav={list.nav}>
-      <link rel="stylesheet" href="/assets/order-new.css?v=2" />
-      <link rel="stylesheet" href="/assets/scan.css?v=1" />
-      <p><a href={list.path}>← {list.title}</a></p>
-      <h1>{dealer ? 'Tạo đơn đại lý' : 'Tạo đơn lẻ'}</h1>
+    <AdminLayout title="Tạo đơn" staff={staff} nav={list.nav} parent={list}>
+      <link rel="stylesheet" href="/assets/order-new.css?v=3" />
+      <link rel="stylesheet" href="/assets/scan.css?v=2" />
+      <div class="ad-head">
+        <h1>Tạo {kind}</h1>
+        <div class="actions"><a class="btn" href={list.path}>← Về danh sách</a></div>
+        <p class="sub">{dealer ? 'Chọn đại lý, thêm sản phẩm và kiểm tra thanh toán trước khi tạo đơn.' : 'Nhập thông tin khách, thêm sản phẩm và kiểm tra thanh toán trước khi tạo đơn.'}</p>
+      </div>
       {dealer && dealers.length === 0 ? (
         <p class="alert">Chưa có đại lý nào. <a href="/quan-tri/dai-ly">Thêm đại lý</a> trước khi tạo đơn.</p>
       ) : (
-        <form id="on-form" class="on-grid" autocomplete="off" novalidate>
+        <form id="on-form" class="cols on-grid" autocomplete="off" novalidate>
           <input type="hidden" name="_csrf" value={staff.csrf} />
           <input type="hidden" name="key" value={crypto.randomUUID()} />
           <input type="hidden" name="loai" value={dealer ? 'dai-ly' : 'le'} />
           <input type="hidden" name="items" value="[]" />
-          <div>
-            <section class="ad-card">
-              <h2>Sản phẩm</h2>
-              <div class="on-find">
-                <input id="on-search" type="search" placeholder="Tên, SKU hoặc mã vạch" aria-label="Tìm sản phẩm" />
-                <button type="button" class="btn" id="on-scan">Quét mã</button>
-              </div>
-              <div id="on-results" class="on-results" hidden></div>
-              <div id="on-lines"></div>
-              <p id="on-empty" class="muted">Chưa chọn sản phẩm nào.</p>
-            </section>
-            <section class="ad-card">
-              <h2>{dealer ? 'Đại lý' : 'Khách hàng'}</h2>
+          <div class="stackv">
+            <Step n={1} title={dealer ? 'Chọn đại lý' : 'Thông tin khách hàng'} sub={dealer ? 'Tìm theo tên, email hoặc số điện thoại của đại lý.' : 'Nhập họ tên và số điện thoại để liên hệ về đơn hàng.'}>
               {dealer && (
                 <>
-                  <label>Đại lý<select name="dealer_id"><option value="">Chọn đại lý</option>{dealers.map((d) => <option value={d.id}>{d.label === d.email ? d.email : `${d.label} (${d.email})`}</option>)}</select></label>
+                  <label class="find"><Ic name="search" /><input id="on-dealer" type="search" placeholder="Tìm đại lý" aria-label="Tìm đại lý" /></label>
+                  <div id="on-dealers" class="on-results" hidden></div>
+                  <label>Đại lý đã chọn<select name="dealer_id"><option value="">Chọn đại lý</option>{dealers.map((d) => <option value={d.id} data-phone={d.phone}>{d.label === d.email ? d.email : `${d.label} (${d.email})`}</option>)}</select></label>
                   <p id="on-terms" class="muted"></p>
                 </>
               )}
               <div class="on-two">
-                <label>{dealer ? 'Người liên hệ' : 'Tên khách hàng'}<input name="name" maxlength={100} /></label>
-                <label>Số điện thoại<input name="phone" type="tel" inputmode="tel" maxlength={20} /></label>
+                <label>{dealer ? 'Người liên hệ' : 'Họ và tên'} *<input name="name" maxlength={100} /></label>
+                <label>Số điện thoại *<input name="phone" type="tel" inputmode="tel" maxlength={20} /></label>
               </div>
               {!dealer && <label>Email (không bắt buộc, để gửi thông báo đơn)<input name="email" type="email" maxlength={255} /></label>}
-            </section>
-            <section class="ad-card">
-              <h2>Giao hàng</h2>
-              <div class="on-delivery">
+            </Step>
+            <Step n={2} title="Sản phẩm và số lượng" sub="Tìm sản phẩm, rồi kiểm tra số lượng và đơn giá.">
+              <div class="on-find">
+                <label class="find"><Ic name="search" /><input id="on-search" type="search" placeholder="Tên, SKU hoặc mã vạch" aria-label="Tìm sản phẩm" /></label>
+                <button type="button" class="btn" id="on-scan"><Ic name="scan" />Quét mã</button>
+                <button type="button" class="btn" id="on-add">+ Thêm sản phẩm</button>
+              </div>
+              <div id="on-results" class="on-results" hidden></div>
+              <div class="on-cols" id="on-cols" hidden aria-hidden="true"><span>Sản phẩm</span><span>Số lượng</span><span>Đơn giá</span><span>Thành tiền</span><span></span></div>
+              <div id="on-lines"></div>
+              <p id="on-empty" class="empty-row">Chưa chọn sản phẩm nào.</p>
+            </Step>
+            <Step n={3} title="Giao hàng" sub={dealer ? 'Mặc định giao tới địa chỉ đã đăng ký của đại lý.' : 'Chọn cách nhận hàng và nhập địa chỉ giao.'}>
+              <div class="on-pick">
                 {dealer && <label class="radio"><input type="radio" name="delivery" value="dealer" checked />Địa chỉ đại lý</label>}
                 <label class="radio"><input type="radio" name="delivery" value="ship" checked={!dealer} />{dealer ? 'Địa chỉ khác' : 'Giao tận nơi'}</label>
                 <label class="radio"><input type="radio" name="delivery" value="pickup" />{dealer ? 'Nhận tại cửa hàng' : 'Khách nhận tại cửa hàng'}</label>
@@ -72,32 +85,41 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
                 <label>Phí giao hàng (bỏ trống để tính tự động)<input name="shipping_fee" data-money inputmode="numeric" maxlength={12} placeholder="Tự động" /></label>
               </div>
               <label>Ghi chú đơn hàng (khách xem được)<textarea name="note" rows={2} maxlength={500}></textarea></label>
-            </section>
-          </div>
-          <div>
-            <section class="ad-card on-side">
-              <h2>Thanh toán</h2>
-              <label class="radio"><input type="radio" name="payment" value="cod" checked />Tiền mặt / thu khi giao (COD)</label>
-              {hasBank && <label class="radio"><input type="radio" name="payment" value="bank_transfer" />Chuyển khoản (giữ hàng 24 giờ)</label>}
-              {dealer && <label class="radio" id="on-credit" hidden><input type="radio" name="payment" value="credit" /><span></span></label>}
+            </Step>
+            <Step n={4} title="Phương thức thanh toán" sub={`Chọn cách thu tiền cho ${kind}.`}>
+              <div class="on-pick">
+                <label class="radio"><input type="radio" name="payment" value="cod" checked /><span>Thu hộ khi giao (COD)</span></label>
+                {hasBank && <label class="radio"><input type="radio" name="payment" value="bank_transfer" /><span>Chuyển khoản</span><small>Giữ hàng 24 giờ</small></label>}
+                {dealer && <label class="radio" id="on-credit" hidden><input type="radio" name="payment" value="credit" /><span></span></label>}
+              </div>
               {!hasBank && <p class="muted">Chưa nhập tài khoản ngân hàng của cửa hàng nên chưa chọn được chuyển khoản.</p>}
-              <label>Mã giảm giá<input name="couponCode" maxlength={50} autocapitalize="characters" /></label>
               <label class="radio"><input type="checkbox" name="invoice" value="1" />Xuất hoá đơn công ty</label>
               <div id="on-invoice" hidden>
-                <label>Tên công ty<input name="inv_company" maxlength={255} /></label>
-                <label>Mã số thuế<input name="inv_tax" maxlength={14} /></label>
+                <div class="on-two">
+                  <label>Tên công ty<input name="inv_company" maxlength={255} /></label>
+                  <label>Mã số thuế<input name="inv_tax" maxlength={14} /></label>
+                </div>
                 <label>Địa chỉ công ty<input name="inv_address" maxlength={255} /></label>
               </div>
-              <div id="on-totals" class="on-totals" aria-live="polite"></div>
-              <p id="on-error" class="err" role="alert"></p>
-              <button class="btn primary block" id="on-submit">Tạo đơn</button>
-            </section>
+            </Step>
           </div>
+          <section class="ad-card side">
+            <div class="list-h"><h2>Tóm tắt đơn</h2><span class="st">Chưa tạo</span></div>
+            <dl class="lines sum-rows">
+              <div><dt>{dealer ? 'Đại lý' : 'Khách hàng'}</dt><dd id="on-who">Chưa chọn</dd></div>
+              <div><dt>Tổng số lượng</dt><dd id="on-count">0 sản phẩm</dd></div>
+              <div><dt>Thanh toán</dt><dd id="on-pay">COD</dd></div>
+            </dl>
+            <label>Mã giảm giá<input name="couponCode" maxlength={50} autocapitalize="characters" /></label>
+            <div id="on-totals" class="on-totals" aria-live="polite"></div>
+            <p id="on-error" class="err" role="alert"></p>
+            <button class="btn primary block" id="on-submit">Tạo {kind}</button>
+          </section>
         </form>
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=4" defer></script>
+      <script src="/assets/order-new.js?v=5" defer></script>
     </AdminLayout>
   );
 }

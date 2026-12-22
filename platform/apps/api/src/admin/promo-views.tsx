@@ -3,7 +3,7 @@ import { formatVnd } from '@toyoko/shared';
 import type { AdminCategory, CouponRow } from '../data/admin-catalog';
 import { listOf, type getPromotion, type promotionProducts, type PromotionListRow } from '../data/promotions';
 import type { Staff } from './auth';
-import { AdminLayout, fmtDay, FlashMsg, type Flash } from './views';
+import { PageHead, AdminLayout, fmtDay, FlashMsg, type Flash } from './views';
 
 export type FormValues = Record<string, unknown>;
 const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" value={staff.csrf} />;
@@ -11,7 +11,7 @@ const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" 
 /** Khung chung: tệp CSS và JS riêng của phần khuyến mãi. */
 const Page = ({ title, staff, children }: { title: string; staff: Staff; children: Child }) => (
   <AdminLayout title={title} staff={staff} nav="coupons">
-    <link rel="stylesheet" href="/assets/admin-promo.css?v=2" />
+    <link rel="stylesheet" href="/assets/admin-promo.css?v=3" />
     <script src="/assets/admin-promo.js?v=2" defer></script>
     <div class="pm">{children}</div>
   </AdminLayout>
@@ -19,10 +19,10 @@ const Page = ({ title, staff, children }: { title: string; staff: Staff; childre
 
 const Head = ({ tab, action, label }: { tab: 'coupon' | 'promo'; action: string; label: string }) => (
   <>
-    <div class="pm-head"><h1>Khuyến mãi</h1><a class="btn primary pm-new" href={action}>{label}</a></div>
-    <nav class="pm-tabs" aria-label="Loại khuyến mãi">
-      <a href="/quan-tri/ma-giam-gia" aria-current={tab === 'coupon' ? 'page' : undefined}>Mã giảm giá</a>
-      <a href="/quan-tri/khuyen-mai" aria-current={tab === 'promo' ? 'page' : undefined}>Chương trình</a>
+    <PageHead title="Khuyến mãi" sub={tab === 'coupon' ? 'Mã khách tự nhập ở trang thanh toán.' : 'Chương trình tự giảm giá trên website, khách không cần nhập mã.'}><a class="btn primary" href={action}>+ {label}</a></PageHead>
+    <nav class="tabs" aria-label="Loại khuyến mãi">
+      <a href="/quan-tri/ma-giam-gia" class={tab === 'coupon' ? 'on' : ''} aria-current={tab === 'coupon' ? 'page' : undefined}>Mã giảm giá</a>
+      <a href="/quan-tri/khuyen-mai" class={tab === 'promo' ? 'on' : ''} aria-current={tab === 'promo' ? 'page' : undefined}>Chương trình</a>
     </nav>
   </>
 );
@@ -148,8 +148,7 @@ export function CouponFormPage({ staff, v, edit, flash }: { staff: Staff; v: For
   const back = '/quan-tri/ma-giam-gia';
   return (
     <Page title={edit ? `Sửa mã ${edit.code}` : 'Tạo mã giảm giá'} staff={staff}>
-      <a class="pm-back" href={back}>‹ Mã giảm giá</a>
-      <h1>{edit ? `Sửa mã ${edit.code}` : 'Tạo mã giảm giá'}</h1>
+      <PageHead title={edit ? `Sửa mã ${edit.code}` : 'Tạo mã giảm giá'} back={{ path: back, title: 'Mã giảm giá' }} />
       <FlashMsg f={flash} />
       <form method="post" action={edit ? `${back}/${edit.id}` : back} class="pm-form" data-pm-form>
         <Csrf staff={staff} />
@@ -203,8 +202,7 @@ export function PromotionFormPage({ staff, v, id, categories, products, flash }:
   const title = id ? 'Sửa chương trình' : 'Tạo chương trình khuyến mãi';
   return (
     <Page title={title} staff={staff}>
-      <a class="pm-back" href={back}>‹ Chương trình</a>
-      <h1>{title}</h1>
+      <PageHead title={title} back={{ path: back, title: 'Chương trình' }} />
       <FlashMsg f={flash} />
       <form method="post" action={id ? `${back}/${id}` : back} class="pm-form" data-pm-form>
         <Csrf staff={staff} />

@@ -277,36 +277,34 @@ web.get('/lien-he', async (c) => {
   const site = await getSite(c.env.DB);
   const phone = site.footer?.phone || DEFAULT_PHONE;
   return render(c, { title: 'Liên hệ | Toyoko Quang Phú', canonical: '/lien-he', description: 'Liên hệ Toyoko Quang Phú: hotline, Zalo, email, địa chỉ trụ sở và kho, giờ làm việc.' },
-    <SimplePage title="Liên hệ">
-      <p class="muted">Cần tư vấn sản phẩm, đặt hàng hoặc hỗ trợ bảo hành, anh chị liên hệ Toyoko Quang Phú theo thông tin dưới đây.</p>
-      <ul class="contact">
-        <li>Hotline: <a href={telHref(phone)}>{phone}</a></li>
-        <li>Zalo: <a href={zaloHref(phone)} target="_blank" rel="noopener">Nhắn Zalo {phone}</a></li>
-        {site.footer?.email && <li>Email: <a href={`mailto:${site.footer.email}`}>{site.footer.email}</a></li>}
-        {site.footer?.address && <li>Địa chỉ: {raw(site.footer.address)}</li>}
-        {site.footer?.hours && <li>Giờ làm việc: {site.footer.hours}</li>}
-      </ul>
-      <p><a href="/tra-cuu-don">Tra cứu đơn hàng</a> · <a href="/bao-hanh">Bảo hành điện tử</a></p>
+    <SimplePage title="Liên hệ" lead="Cần tư vấn sản phẩm, đặt hàng hoặc hỗ trợ bảo hành, anh chị liên hệ Toyoko Quang Phú theo thông tin dưới đây.">
+      <dl class="box contact">
+        <div><dt>Hotline</dt><dd><a href={telHref(phone)}>{phone}</a></dd></div>
+        <div><dt>Zalo</dt><dd><a href={zaloHref(phone)} target="_blank" rel="noopener">Nhắn Zalo {phone}</a></dd></div>
+        {site.footer?.email && <div><dt>Email</dt><dd><a href={`mailto:${site.footer.email}`}>{site.footer.email}</a></dd></div>}
+        {site.footer?.address && <div><dt>Địa chỉ</dt><dd>{raw(site.footer.address)}</dd></div>}
+        {site.footer?.hours && <div><dt>Giờ làm việc</dt><dd>{site.footer.hours}</dd></div>}
+      </dl>
+      <div class="acts"><a class="btn btn-ghost" href="/tra-cuu-don">Tra cứu đơn hàng</a><a class="btn btn-ghost" href="/bao-hanh">Bảo hành điện tử</a></div>
     </SimplePage>);
 });
 
 web.get('/dai-ly', (c) => render(c, { title: 'Đăng ký đại lý | Toyoko Quang Phú', canonical: '/dai-ly', description: 'Đăng ký trở thành đại lý Toyoko Quang Phú để được tư vấn chính sách giá và hỗ trợ bán hàng.' },
-  <SimplePage title="Đăng ký đại lý">
-    <p class="muted">Toyoko Quang Phú mời hợp tác với cửa hàng và đơn vị phân phối dụng cụ cầm tay, máy pin trên toàn quốc. Đăng ký để đội ngũ liên hệ tư vấn chính sách đại lý phù hợp với quy mô của anh chị. Bảng giá đại lý không công khai trên website.</p>
-    <ul>
+  <SimplePage title="Đăng ký đại lý" lead="Toyoko Quang Phú mời hợp tác với cửa hàng và đơn vị phân phối dụng cụ cầm tay, máy pin trên toàn quốc. Đăng ký để đội ngũ liên hệ tư vấn chính sách đại lý phù hợp với quy mô của anh chị. Bảng giá đại lý không công khai trên website.">
+    <ul class="ticks">
       <li>Sản phẩm chính hãng Toyoko, bảo hành điện tử tra cứu bằng số điện thoại.</li>
       <li>Tư vấn kỹ thuật và hỗ trợ chọn mã hàng theo nhu cầu khách tại địa phương.</li>
       <li>Chính sách giá và điều kiện hợp tác được trao đổi trực tiếp sau khi đăng ký.</li>
     </ul>
     {c.req.query('ok') && <p class="ok" role="status">Đã nhận đăng ký. Toyoko Quang Phú sẽ liên hệ lại theo số điện thoại anh chị đã để lại.</p>}
     {c.req.query('err') && <p class="error" role="alert">{c.req.query('err') === 'nhieu' ? 'Anh chị gửi quá nhiều lần, vui lòng thử lại sau ít phút.' : 'Anh chị điền họ tên và số điện thoại hợp lệ giúp nhé.'}</p>}
-    <form method="post" action="/dai-ly" class="track-form">
+    <form method="post" action="/dai-ly" class="track-form box two-col">
       <label>Họ tên *<input name="name" required maxlength={100} autocomplete="name" /></label>
       <label>Số điện thoại *<input name="phone" required maxlength={20} inputmode="tel" autocomplete="tel" /></label>
       <label>Email<input name="email" type="email" maxlength={120} autocomplete="email" /></label>
       <label>Tên cửa hàng hoặc công ty<input name="company" maxlength={150} autocomplete="organization" /></label>
       <label>Tỉnh/thành<input name="province" maxlength={80} /></label>
-      <label>Ghi chú<textarea name="note" maxlength={500} rows={3}></textarea></label>
+      <label class="full">Ghi chú<textarea name="note" maxlength={500} rows={3}></textarea></label>
       <button class="btn btn-primary" type="submit">Gửi đăng ký đại lý</button>
     </form>
   </SimplePage>));
@@ -327,7 +325,7 @@ const COMING: Record<string, string> = {
 };
 for (const [path, title] of Object.entries(COMING)) {
   web.get(path, (c) => render(c, { title: `${title} | Toyoko Quang Phú`, canonical: path, noindex: true },
-    <SimplePage title={title}><p class="muted">Trang này đang được hoàn thiện. Vui lòng gọi hotline hoặc nhắn Zalo để được hỗ trợ ngay.</p></SimplePage>));
+    <SimplePage title={title}><p class="empty">Trang này đang được hoàn thiện. Vui lòng gọi hotline hoặc nhắn Zalo để được hỗ trợ ngay.</p></SimplePage>));
 }
 
 web.get('/robots.txt', (c) => {
@@ -394,5 +392,5 @@ web.get('/manifest.webmanifest', (c) => c.json({
 
 export function notFoundPage(c: Context<AppEnv>) {
   return render(c, { title: 'Không tìm thấy trang | Toyoko Quang Phú', canonical: new URL(c.req.url).pathname, noindex: true },
-    <SimplePage title="Không tìm thấy trang"><p>Trang bạn tìm không tồn tại hoặc đã được chuyển. <a href="/san-pham">Xem tất cả sản phẩm</a>.</p></SimplePage>, { status: 404 });
+    <SimplePage title="Không tìm thấy trang"><div class="empty"><p>Trang bạn tìm không tồn tại hoặc đã được chuyển.</p><a class="btn btn-primary" href="/san-pham">Xem tất cả sản phẩm</a></div></SimplePage>, { status: 404 });
 }

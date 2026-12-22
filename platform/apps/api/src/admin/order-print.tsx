@@ -12,7 +12,8 @@ import { qrPath } from '../lib/qr';
 import { DEFAULT_PHONE } from '../web/format';
 import { can, requireStaff } from './auth';
 import { REFUND_VIEW } from './permissions';
-import { CARRIER, fmtDay, PAY_LABEL } from './views';
+import { CARRIER } from './order-views';
+import { fmtDay, PAY_LABEL } from './views';
 
 type Kind = 'don' | 'giao';
 /** Khổ giấy của từng mẫu, khổ đầu tiên là mặc định. K80 để máy in tự cắt theo độ dài nên không khai báo khổ. */

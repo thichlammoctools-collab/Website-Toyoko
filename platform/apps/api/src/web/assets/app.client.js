@@ -83,15 +83,16 @@
   function renderCart() {
     var list = document.querySelector('[data-cart-list]'); if (!list) return;
     var items = read(); var summary = document.querySelector('[data-cart-summary]');
-    if (!items.length) { list.innerHTML = '<div class="empty">Giỏ hàng đang trống. <a href="/san-pham">Xem sản phẩm</a></div>'; summary.hidden = true; return; }
+    if (!items.length) { list.innerHTML = '<div class="empty"><p>Giỏ hàng đang trống.</p><a class="btn btn-primary" href="/san-pham">Xem sản phẩm</a></div>'; summary.hidden = true; return; }
     list.innerHTML = items.map(function (i) {
       var href = '/san-pham/' + esc(i.slug) + (i.sku ? '?sku=' + encodeURIComponent(i.sku) : '');
       return '<div class="cart-item"><a href="' + href + '"><img src="' + esc(i.image) + '" alt=""></a>' +
-        '<div><h3><a href="' + href + '">' + esc(i.name) + '</a></h3><div class="price">' + fmt(i.price) + '</div>' +
+        '<div class="cart-t"><h3><a href="' + href + '">' + esc(i.name) + '</a></h3><small>' + (i.sku ? 'Mã ' + esc(i.sku) + ' · ' : '') + 'Đơn giá ' + fmt(i.price) + '</small>' +
         '<button class="rm" data-cart-remove data-id="' + esc(i.variantId) + '">Xoá</button></div>' +
-        '<div class="qty"><button data-cart-dec data-id="' + esc(i.variantId) + '" aria-label="Giảm">−</button><input type="number" min="1" max="' + cap(i) + '" value="' + i.quantity + '" data-cart-qty data-id="' + esc(i.variantId) + '" aria-label="Số lượng"><button data-cart-inc data-id="' + esc(i.variantId) + '" aria-label="Tăng">+</button></div></div>';
+        '<div class="qty"><button data-cart-dec data-id="' + esc(i.variantId) + '" aria-label="Giảm">−</button><input type="number" min="1" max="' + cap(i) + '" value="' + i.quantity + '" data-cart-qty data-id="' + esc(i.variantId) + '" aria-label="Số lượng"><button data-cart-inc data-id="' + esc(i.variantId) + '" aria-label="Tăng">+</button></div><strong class="price">' + fmt(i.price * i.quantity) + '</strong></div>';
     }).join('');
     summary.hidden = false;
+    document.querySelector('[data-cart-qty-sum]').textContent = items.reduce(function (s, i) { return s + i.quantity; }, 0) + ' sản phẩm';
     document.querySelector('[data-cart-subtotal]').textContent = fmt(items.reduce(function (s, i) { return s + i.price * i.quantity; }, 0));
   }
 
@@ -267,9 +268,10 @@
   }
 
   // Hai trạng thái riêng: đơn hàng (giao hàng) và thanh toán. Đơn đã huỷ mà chưa trả tiền thì không cần nhắc thanh toán.
+  var TONE = { delivered: 'ok', completed: 'ok', cancelled: 'off', returned: 'off', returning: 'warn' };
   var states = function (o) {
-    var pay = o.status === 'cancelled' && o.payment_status === 'unpaid' ? '' : '<span>Thanh toán <span class="order-status">' + esc(o.payment_label) + '</span></span>';
-    return '<p class="order-states"><span>Giao hàng <span class="order-status">' + esc(o.status_label) + '</span></span>' + pay + '</p>';
+    var pay = o.status === 'cancelled' && o.payment_status === 'unpaid' ? '' : '<span>Thanh toán <span class="st st-' + (o.payment_status === 'paid' ? 'ok' : o.payment_status === 'unpaid' ? 'on' : 'off') + '">' + esc(o.payment_label) + '</span></span>';
+    return '<p class="order-states"><span>Giao hàng <span class="st st-' + (TONE[o.status] || 'on') + '">' + esc(o.status_label) + '</span></span>' + pay + '</p>';
   };
   var when = function (t) { return new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }); };
   /* Các khối của trang xem đơn, dùng chung cho tra cứu và trang tài khoản. */
@@ -285,7 +287,7 @@
     return '<h2>Sản phẩm</h2>' + o.items.map(function (i) { return '<div class="co-line"><span>' + esc(i.name) + ' × ' + i.quantity + '</span><span>' + fmt(i.unit_price * i.quantity) + '</span></div>'; }).join('') +
       '<div class="co-line"><span>Vận chuyển</span><span>' + (o.shipping_fee ? fmt(o.shipping_fee) : 'Miễn phí') + '</span></div>' +
       (o.discount ? '<div class="co-line"><span>Giảm giá</span><span>-' + fmt(o.discount) + '</span></div>' : '') +
-      '<div class="co-line"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div>';
+      '<div class="co-line co-total"><strong>Tổng cộng</strong><strong>' + fmt(o.total) + '</strong></div>';
   };
   var shipBlock = function (o) {
     return o.shipments.map(function (s) {
@@ -299,7 +301,7 @@
     return '<h2>Giao đến</h2><p>' + esc(o.customer_name) + ' – ' + esc(o.customer_phone) + '<br>' + esc([a.street, a.ward, a.provinceName || a.provinceCode].filter(Boolean).join(', ')) + '</p>';
   };
   var stepsBlock = function (o) { return '<h2>Tiến trình</h2><ol>' + o.events.map(function (e) { return '<li>' + esc(e.label) + ' – ' + when(e.created_at) + '</li>'; }).join('') + '</ol>'; };
-  window.QP = { shortage: shortage, onShortage: onShortage, api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
+  window.QP = { TONE: TONE, shortage: shortage, onShortage: onShortage, api: api, postJson: postJson, putJson: putJson, token: token, TK: TK, fmt: fmt, esc: esc, when: when, states: states, payBlock: payBlock, itemsBlock: itemsBlock, shipBlock: shipBlock, addressBlock: addressBlock, stepsBlock: stepsBlock };
   /* ---- Tra cứu đơn ---- */
   var tf = $('[data-track-form]');
   if (tf) {
@@ -311,11 +313,11 @@
     };
     var render = function (o, phone, isNew) {
       var html = '';
-      if (isNew) html += '<div class="order-box"><h2>Đặt hàng thành công!</h2><p>Mã đơn của bạn: <strong>' + esc(o.code) + '</strong>. Hãy lưu lại mã này cùng số điện thoại để tra cứu.</p>' + (token() ? '' : '<p>Muốn xem mọi đơn, thanh toán và bảo hành ở một chỗ? <a href="/tai-khoan">Tạo tài khoản bằng email</a>.</p>') + '</div>';
+      if (isNew) html += '<div class="order-box box-ok" role="status"><h2>Đặt hàng thành công!</h2><p>Mã đơn của bạn: <strong>' + esc(o.code) + '</strong>. Hãy lưu lại mã này cùng số điện thoại để tra cứu.</p>' + (token() ? '' : '<p>Muốn xem mọi đơn, thanh toán và bảo hành ở một chỗ? <a href="/tai-khoan">Tạo tài khoản bằng email</a>.</p>') + '</div>';
       html += '<div class="order-box"><h2>Đơn ' + esc(o.code) + '</h2>' + states(o);
       html += payBlock(o);
       html += itemsBlock(o) + shipBlock(o) + addressBlock(o) + stepsBlock(o);
-      if (o.can_cancel) html += '<button class="btn" data-cancel-order>Huỷ đơn</button>';
+      if (o.can_cancel) html += '<button class="btn btn-ghost" data-cancel-order>Huỷ đơn</button>';
       html += '</div>';
       out.innerHTML = html;
       var cb = $('[data-cancel-order]', out);
@@ -341,9 +343,9 @@
     var wshow = function (w, serial, phone) {
       var vnDate = { timeZone: 'Asia/Ho_Chi_Minh' };
       var h = '<div class="order-box"><h2>' + esc(w.product) + '</h2><p>Mã bảo hành: <strong>' + esc(w.code) + '</strong><br>Serial: ' + esc(w.serial) + '<br>Kích hoạt: ' + new Date(w.activated_at).toLocaleDateString('vi-VN', vnDate) +
-        '<br>Hết hạn: <strong>' + new Date(w.expires_at).toLocaleDateString('vi-VN', vnDate) + '</strong> – ' + (w.active ? '<span class="order-status">Còn bảo hành</span>' : 'Đã hết hạn') + '</p>';
+        '<br>Hết hạn: <strong>' + new Date(w.expires_at).toLocaleDateString('vi-VN', vnDate) + '</strong> – ' + (w.active ? '<span class="st st-ok">Còn bảo hành</span>' : '<span class="st st-off">Đã hết hạn</span>') + '</p>';
       if (w.claims.length) h += '<h2>Yêu cầu đã gửi</h2><ul>' + w.claims.map(function (c) { return '<li>' + new Date(c.created_at).toLocaleDateString('vi-VN', vnDate) + ' – ' + esc(CL[c.status] || c.status) + ': ' + esc(c.description) + (c.resolution ? ' → ' + esc(c.resolution) : '') + '</li>'; }).join('') + '</ul>';
-      if (w.active) h += '<h2>Gửi yêu cầu bảo hành</h2><form data-claim-form><label>Mô tả lỗi<textarea name="description" rows="4" required minlength="10" maxlength="1000"></textarea></label><button class="btn btn-primary" type="submit">Gửi yêu cầu</button></form>';
+      if (w.active) h += '<h2>Gửi yêu cầu bảo hành</h2><form class="track-form" data-claim-form><label>Mô tả lỗi<textarea name="description" rows="4" required minlength="10" maxlength="1000"></textarea></label><button class="btn btn-primary" type="submit">Gửi yêu cầu</button></form>';
       wout.innerHTML = h + '</div>';
       var cf = $('[data-claim-form]', wout);
       if (cf) cf.addEventListener('submit', function (e) {

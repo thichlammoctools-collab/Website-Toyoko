@@ -1,20 +1,19 @@
 /* Các trang trong menu tài khoản (Cài đặt, Tài khoản của tôi) */
 .st-fields{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);margin:12px 0 0}.st-fields label{margin:0;min-width:0}.st-fields .right{margin:0}
 .st-cards>.ad-card{margin:12px 0}
-.cat-list{background:#fff;border:1px solid #e3e5ea;border-radius:10px;min-width:0;margin:12px 0}
-.cat-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid #eef0f3}.cat-row:last-child{border:0}
-.cat-head{display:none}.cat-name,.cat-slug{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}.cat-row>[data-l]::before{content:attr(data-l) " ";color:#777}
+.cat-list{background:#fff;border:1px solid #dfe4ec;border-radius:12px;min-width:0;margin:12px 0}
+.cat-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid #e9edf3}.cat-row:last-child{border:0}
+.cat-head{display:none}.cat-name,.cat-slug{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}.cat-row>[data-l]::before{content:attr(data-l) " ";color:#566276}
 /* Sửa, Xoá đứng yên bên phải; form sửa nằm ngoài <details> và mở thành hàng riêng bên dưới */
 .cat-act{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-left:auto}.cat-edit>summary{list-style:none}.cat-edit>summary::-webkit-details-marker{display:none}
 .cat-row>.cat-form{display:none}.cat-row:has(.cat-edit[open])>.cat-form{display:grid;flex:1 1 100%;grid-column:1/-1}
 .cat-del{margin:0}.cat-none{padding:0 14px}
 .log pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-width:520px;margin:6px 0 0}
 @media(min-width:900px){
-.ad-main{max-width:1320px;padding:20px 28px 48px}
 .st-split{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 340px;align-items:start}.st-split.rev{grid-template-columns:360px minmax(0,1fr)}.st-split>*{min-width:0}.st-side{position:sticky;top:16px}.st-split.rev h2{margin-top:12px}
 .st-fields{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}.st-fields .wide{grid-column:1/-1}
 .st-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));align-items:start;margin:12px 0}.st-cards>.ad-card{margin:0}.st-cards>.ad-card:has(.st-more[open]){grid-column:1/-1}
-.cat-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) 56px 76px 92px 104px}.cat-head{display:grid;font-size:.8rem;font-weight:600;color:#666;background:#fafbfc;border-radius:10px 10px 0 0}
+.cat-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) 56px 76px 92px 104px}.cat-head{display:grid;font-size:.8rem;font-weight:600;color:#566276;background:#fafbfc;border-radius:12px 10px 0 0}
 .cat-name,.cat-slug{grid-column:auto}.cat-row>.num{text-align:right}.cat-row>[data-l]::before{content:none}
 .log table th:first-child,.log table td:first-child{white-space:nowrap}
 .av-card{max-width:640px;padding:24px}

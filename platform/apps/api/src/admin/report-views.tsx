@@ -5,7 +5,7 @@ import { vnDay, vnDayStart } from '../data/groups';
 import { vnMonthStart } from '../data/dashboard';
 import type { Report } from '../data/reports';
 import { can, type Staff } from './auth';
-import { AdminLayout, PAY_LABEL } from './views';
+import { PageHead, AdminLayout, PAY_LABEL } from './views';
 
 const DAY = 86_400_000;
 const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
@@ -110,11 +110,11 @@ export function ReportPage({ staff, r, now = Date.now() }: { staff: Staff; r: Re
   const maxTop = Math.max(1, ...r.top.map((x) => x.revenue));
   return (
     <AdminLayout title="Báo cáo" staff={staff} nav="report">
-      <link rel="stylesheet" href="/assets/admin-report.css?v=1" />
+      <link rel="stylesheet" href="/assets/admin-report.css?v=2" />
       <div class="rp">
-        <h1>Báo cáo bán hàng</h1>
-        <nav class="rp-chips" aria-label="Chọn nhanh khoảng ngày">
-          {presets.map((p) => <a href={`/quan-tri/bao-cao?from=${p.from}&to=${p.to}`} aria-current={p === on ? 'true' : undefined}>{p.label}</a>)}
+        <PageHead title="Báo cáo bán hàng" sub="Đơn đã giao hoặc hoàn tất, tính theo ngày giao." />
+        <nav class="tabs" aria-label="Chọn nhanh khoảng ngày">
+          {presets.map((p) => <a href={`/quan-tri/bao-cao?from=${p.from}&to=${p.to}`} class={p === on ? 'on' : ''} aria-current={p === on ? 'true' : undefined}>{p.label}</a>)}
         </nav>
         <details class="rp-range" open={!on}>
           <summary><span>{r.from === r.to ? `Ngày ${dmy(r.from)}` : `${dmy(r.from)} đến ${dmy(r.to)}`}</span><span class="act">Chọn ngày</span></summary>

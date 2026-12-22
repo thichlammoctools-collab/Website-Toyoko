@@ -1,7 +1,9 @@
 import type { AvatarStaff } from '../data/staff-avatar';
 import { levelLabel } from '../data/staff-level';
 import type { Staff } from './auth';
-import { AdminLayout, Avatar, FlashMsg, type Flash } from './views';
+import { AdminLayout, Avatar, FlashMsg, PageHead, type Flash } from './views';
+
+const PEOPLE = { path: '/quan-tri/nhan-vien', title: 'Nhân viên' };
 
 /** Đổi ảnh đại diện: dùng chung cho tài khoản của mình và khi chủ cửa hàng sửa giúp nhân viên. */
 export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarStaff; flash?: Flash }) {
@@ -10,9 +12,8 @@ export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarSta
   const title = self ? 'Tài khoản của tôi' : 'Ảnh đại diện nhân viên';
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   return (
-    <AdminLayout title={title} staff={staff} nav={self ? 'account' : 'staff'}>
-      {!self && <p><a href="/quan-tri/nhan-vien">← Nhân viên</a></p>}
-      <h1>{title}</h1>
+    <AdminLayout title={title} staff={staff} nav={self ? 'account' : 'staff'} parent={self ? undefined : PEOPLE}>
+      <PageHead title={title} back={self ? undefined : PEOPLE} />
       <FlashMsg f={flash} />
       <section class="ad-card av-card">
         <Avatar name={who.name} avatar={who.avatar} />

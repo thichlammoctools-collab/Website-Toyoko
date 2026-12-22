@@ -6,7 +6,7 @@
   var BASE = '/quan-tri/don-hang/tao';
   var $ = function (id) { return document.getElementById(id); };
   var fld = form.elements;
-  var search = $('on-search'), results = $('on-results'), linesEl = $('on-lines'), errEl = $('on-error'), totals = $('on-totals'), submit = $('on-submit');
+  var search = $('on-search'), results = $('on-results'), linesEl = $('on-lines'), errEl = $('on-error'), totals = $('on-totals'), submit = $('on-submit'), submitText = submit.textContent;
   var cart = []; // [{ v, qty }]
   var quoteSeq = 0, timer = 0, sending = false;
 
@@ -79,6 +79,7 @@
       return { ok: true, text: v.name + ' × ' + add(v).qty };
     });
   });
+  $('on-add').addEventListener('click', function (e) { e.stopPropagation(); search.focus(); renderResults(); });
   search.addEventListener('input', renderResults);
   search.addEventListener('focus', renderResults);
   search.addEventListener('keydown', function (e) {
@@ -95,15 +96,16 @@
 
   function renderCart() {
     linesEl.textContent = '';
-    $('on-empty').hidden = cart.length > 0;
+    $('on-empty').hidden = cart.length > 0; $('on-cols').hidden = !cart.length;
     cart.forEach(function (l) {
       var row = el('div', 'on-line');
       var name = el('span', '', l.v.name); var info = el('small');
-      var sum = el('b');
+      var price = el('span', 'on-price'), sum = el('b');
       function total() {
         sum.textContent = '';
-        info.textContent = l.v.sku + ' · ' + vnd(base(l)) + ' · ' + stockText(l.v);
-        if (off(l)) sum.appendChild(el('s', '', vnd(base(l) * l.qty)));
+        info.textContent = 'Mã: ' + l.v.sku + ' · ' + stockText(l.v);
+        price.textContent = vnd(base(l) - off(l));
+        if (off(l)) price.insertBefore(el('s', '', vnd(base(l))), price.firstChild);
         sum.appendChild(document.createTextNode(vnd((base(l) - off(l)) * l.qty)));
       }
       var q = el('span', 'on-qty');
@@ -132,10 +134,12 @@
       note.addEventListener('input', function () { l.note = note.value; writeItems(); });
       [disc, note].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } }); });
       l.refresh = total; total();
-      var del = el('button', 'on-del', '✕'); del.type = 'button'; del.setAttribute('aria-label', 'Xoá ' + l.v.name);
+      var del = el('button', 'on-del'); del.type = 'button';
+      del.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.66602 4.66667H13.3327M3.99935 4.66667L4.66602 14H11.3327L11.9993 4.66667M6.66602 2.66667H9.33268"/></svg>'; del.setAttribute('aria-label', 'Xoá ' + l.v.name);
       del.addEventListener('click', function () { cart.splice(cart.indexOf(l), 1); renderCart(); });
-      [disc, kind, note, del].forEach(function (n) { extra.appendChild(n); });
-      [name, q, info, sum, extra].forEach(function (n) { row.appendChild(n); });
+      [disc, kind, note].forEach(function (n) { extra.appendChild(n); });
+      name.appendChild(info);
+      [name, q, price, sum, del, extra].forEach(function (n) { row.appendChild(n); });
       linesEl.appendChild(row);
     });
     sync();
@@ -143,8 +147,15 @@
 
   // ── Tính giá ──
   function writeItems() { fld.items.value = JSON.stringify(cart.map(function (l) { return { id: l.v.id, qty: l.qty, discountKind: l.kind, discount: l.discount, note: l.note }; })); }
+  /** Cột tóm tắt bên phải luôn khớp với biểu mẫu. */
+  function summary() {
+    var pick = data.dealer && fld.dealer_id.selectedOptions[0], way = form.querySelector('[name=payment]:checked + span');
+    $('on-who').textContent = data.dealer ? (fld.dealer_id.value ? pick.textContent.replace(/ \([^()]*\)$/, '') : 'Chưa chọn') : fld.name.value.trim() || 'Chưa nhập';
+    $('on-count').textContent = cart.reduce(function (n, l) { return n + l.qty; }, 0) + ' sản phẩm';
+    $('on-pay').textContent = way ? way.textContent : '';
+  }
   function sync() {
-    writeItems();
+    writeItems(); summary();
     clearTimeout(timer); timer = setTimeout(quote, 250);
   }
   function row(label, value, cls) { var d = el('div', cls); d.appendChild(el('span', '', label)); d.appendChild(el('span', '', value)); totals.appendChild(d); }
@@ -188,6 +199,26 @@
     }
   }
   if (data.dealer) {
+    // Tìm đại lý theo tên, email hoặc số điện thoại; ô chọn bên dưới giữ kết quả
+    var find = $('on-dealer'), found = $('on-dealers');
+    var options = [].slice.call(fld.dealer_id.options, 1).map(function (o) { return { o: o, key: plain(o.textContent + ' ' + o.dataset.phone) }; });
+    var showDealers = function () {
+      var words = plain(find.value.trim()).split(/\s+/).filter(Boolean);
+      found.textContent = ''; found.hidden = !words.length;
+      if (found.hidden) return;
+      var hit = options.filter(function (d) { return words.every(function (w) { return d.key.indexOf(w) >= 0; }); });
+      if (!hit.length) found.appendChild(el('p', 'muted', 'Không tìm thấy đại lý.'));
+      hit.slice(0, 20).forEach(function (d) {
+        var b = el('button', '', d.o.textContent); b.type = 'button';
+        b.addEventListener('click', function () { fld.dealer_id.value = d.o.value; find.value = ''; found.hidden = true; fld.dealer_id.dispatchEvent(new Event('change', { bubbles: true })); });
+        found.appendChild(b);
+      });
+    };
+    find.addEventListener('input', showDealers);
+    find.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') found.hidden = true;
+      if (e.key === 'Enter') { e.preventDefault(); var first = found.querySelector('button'); if (first) first.click(); }
+    });
     var was = fld.delivery.value;
     form.addEventListener('change', function (e) {
       if (e.target.name !== 'delivery') return;
@@ -229,7 +260,9 @@
   }
 
   // ── Ô phụ thuộc và gửi đơn ──
+  form.addEventListener('input', summary);
   form.addEventListener('change', function (e) {
+    summary();
     $('on-address').hidden = fld.delivery.value === 'pickup';
     $('on-invoice').hidden = !fld.invoice.checked;
     if (['delivery', 'provinceCode', 'shipping_fee', 'couponCode', 'phone'].indexOf(e.target.name) >= 0) sync();
@@ -240,7 +273,7 @@
     sending = true; submit.disabled = true; submit.textContent = 'Đang tạo đơn…'; errEl.textContent = '';
     clearTimeout(timer); quoteSeq++;
     call(BASE, new FormData(form)).then(function (o) { location.href = o.url; }, function (err) {
-      sending = false; submit.disabled = false; submit.textContent = 'Tạo đơn';
+      sending = false; submit.disabled = false; submit.textContent = submitText;
       quoteSeq++; errEl.textContent = err.message;
     });
   });

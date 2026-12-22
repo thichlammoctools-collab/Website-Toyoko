@@ -19,7 +19,7 @@ export async function pickVariants(db: D1Database, dealer: boolean, now = Date.n
 }
 
 export async function pickDealers(db: D1Database) {
-  const { results } = await db.prepare("SELECT id, COALESCE(NULLIF(company_name, ''), NULLIF(name, ''), email) AS label, email FROM customer_accounts WHERE type = 'dealer' ORDER BY label LIMIT 2000").all<{ id: string; label: string; email: string }>();
+  const { results } = await db.prepare("SELECT id, COALESCE(NULLIF(company_name, ''), NULLIF(name, ''), email) AS label, email, COALESCE(contact_phone, '') AS phone FROM customer_accounts WHERE type = 'dealer' ORDER BY label LIMIT 2000").all<{ id: string; label: string; email: string; phone: string }>();
   return results;
 }
 
