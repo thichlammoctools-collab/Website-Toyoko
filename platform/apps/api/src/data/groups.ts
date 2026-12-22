@@ -1,3 +1,4 @@
+import { vnMonthStart } from './dashboard';
 import { formatVnd } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
 import { DEBT_METHODS, lineId, parsePayForm, withReceipts, type Media } from './receipts';
@@ -121,12 +122,27 @@ export async function creditOrderState(db: D1Database, o: { code: string; custom
   return { accountId: acc.id, paid: line?.paid ?? 0, remaining: line?.remaining ?? 0, payments: payments.filter((p) => p.order_code === o.code) };
 }
 
+export const DUE_SOON_DAYS = 7;
 /** Danh sách khách đang có công nợ (đã giao, chưa trả đủ), sắp theo số tiền quá hạn. */
 export async function debtSummary(db: D1Database, now = Date.now()) {
   const { results } = await db.prepare(`SELECT DISTINCT a.id FROM customer_accounts a JOIN orders o ON lower(o.customer_email) = a.email WHERE o.on_credit = 1`).all<{ id: string }>();
   const rows = [];
-  for (const { id } of results) { const l = await accountLedger(db, id, now); if (l.ledger.owed > 0) rows.push({ ...l.account, owed: l.ledger.owed, overdue: l.ledger.overdue, nextDue: l.ledger.nextDue, overdueSince: l.ledger.lines.find((x) => x.overdue)?.due ?? null }); }
+  for (const { id } of results) { const l = await accountLedger(db, id, now); if (l.ledger.owed <= 0) continue;
+    const dueSoon = l.ledger.lines.filter((x) => !x.overdue && x.remaining > 0 && x.due < now + DUE_SOON_DAYS * 86_400_000).reduce((s, x) => s + x.remaining, 0);
+    rows.push({ ...l.account, owed: l.ledger.owed, overdue: l.ledger.overdue, nextDue: l.ledger.nextDue, overdueSince: l.ledger.lines.find((x) => x.overdue)?.due ?? null, dueSoon,
+      committed: l.committed, limit: (await activeTerms(db, id, now))?.credit_limit ?? 0 }); }
   return rows.sort((a, b) => b.overdue - a.overdue || b.owed - a.owed);
+}
+
+/** Tiền đã thu nợ từ đầu tháng (giờ Việt Nam) và vài khoản thu mới nhất, không tính khoản đã huỷ. */
+export async function debtCollections(db: D1Database, now = Date.now()) {
+  const [month, recent] = await Promise.all([
+    db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total FROM debt_payments WHERE voided_at IS NULL AND paid_at >= ?').bind(vnMonthStart(now)).first<{ count: number; total: number }>(),
+    db.prepare(`SELECT p.id, p.amount, p.method, p.reference, p.paid_at, a.id AS account_id, a.email, a.name, a.company_name, s.name AS staff_name
+      FROM debt_payments p JOIN customer_accounts a ON a.id = p.account_id LEFT JOIN staff s ON s.id = p.staff_id
+      WHERE p.voided_at IS NULL ORDER BY p.paid_at DESC, p.created_at DESC LIMIT 5`).all<{ id: string; amount: number; method: string; reference: string | null; paid_at: number; account_id: string; email: string; name: string | null; company_name: string | null; staff_name: string | null }>(),
+  ]);
+  return { month: month!, recent: recent.results };
 }
 
 /** Đơn ghi nợ đã đặt nhưng chưa giao: chưa tính vào công nợ phải thu. Trừ phần đại lý đã trả trước cho đúng đơn đó. */

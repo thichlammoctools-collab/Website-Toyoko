@@ -49,7 +49,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=37" />
+        <link rel="stylesheet" href="/assets/admin.css?v=38" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=4" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -950,67 +950,110 @@ export function GroupsPage({ staff, rows, flash, q, state, form, editId }: { sta
   );
 }
 
-type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null };
+type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null; dueSoon: number; committed: number; limit: number };
 const daysPast = (due: number) => Math.max(1, Math.ceil((Date.now() - due) / 86_400_000));
+const daysLeft = (due: number) => Math.max(0, Math.ceil((due - Date.now()) / 86_400_000));
+type Collections = Awaited<ReturnType<typeof import('../data/groups').debtCollections>>;
+const dealerName = (r: { company_name: string | null; name: string | null; email: string }) => r.company_name || r.name || r.email;
 
-export function DebtsPage({ staff, rows, pending, q, overdueOnly, page }: { page: number; staff: Staff; rows: DebtRow[]; pending: { orders: number; total: number }; q?: string; overdueOnly?: boolean }) {
-  const total = rows.reduce((s, r) => s + r.owed, 0); const over = rows.reduce((s, r) => s + r.overdue, 0);
-  const late = rows.filter((r) => r.overdue > 0).length;
+export function DebtsPage({ staff, rows, pending, collected, q, loc, page }: { page: number; staff: Staff; rows: DebtRow[]; pending: { orders: number; total: number }; collected: Collections; q?: string; loc?: string }) {
+  const sum = (k: 'owed' | 'overdue' | 'dueSoon') => rows.reduce((s, r) => s + r[k], 0);
+  const total = sum('owed'); const over = sum('overdue'); const soon = sum('dueSoon');
+  const late = rows.filter((r) => r.overdue > 0); const near = rows.filter((r) => r.dueSoon > 0);
+  const only = loc === 'qua-han' || loc === 'sap-den-han' ? loc : undefined;
   const needle = q?.toLocaleLowerCase('vi');
-  const shown = rows.filter((r) => (!overdueOnly || r.overdue > 0) && (!needle || [r.company_name, r.name, r.email].some((x) => x?.toLocaleLowerCase('vi').includes(needle))));
-  const href = (onlyLate: boolean) => { const u = new URLSearchParams({ ...(onlyLate ? { loc: 'qua-han' } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/cong-no${u ? '?' + u : ''}`; };
+  const shown = (only === 'qua-han' ? late : only === 'sap-den-han' ? near : rows).filter((r) => !needle || [r.company_name, r.name, r.email].some((x) => x?.toLocaleLowerCase('vi').includes(needle)));
+  const href = (f?: string) => { const u = new URLSearchParams({ ...(f ? { loc: f } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/cong-no${u ? '?' + u : ''}`; };
   const pg = paginate(shown, page);
+  const pay = can(staff, 'debts.write');
+  const month = <div class="kpi"><span>Đã thu tháng này</span><strong>{formatVnd(collected.month.total)}</strong><small>{collected.month.count ? `${collected.month.count} khoản thu` : 'Chưa có lần thu nào'}</small></div>;
+  const recent = collected.recent.length > 0 && (
+    <section class="ad-card debt-recent">
+      <h2>Thu gần đây</h2>
+      {collected.recent.map((p) => (
+        <a href={`/quan-tri/cong-no/${p.account_id}`}>
+          <span class="muted">{fmtDay(p.paid_at)}</span><strong>{dealerName(p)}</strong>
+          <span class="muted">{METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` · ${p.reference}` : ''}</span><span class="muted">{p.staff_name}</span>
+          <strong class="amt">{formatVnd(p.amount)}</strong>
+        </a>
+      ))}
+    </section>
+  );
+  const waiting = pending.orders > 0 && <p class="muted">Còn {pending.orders} đơn ghi nợ chưa giao ({formatVnd(pending.total)}), giao xong mới tính vào công nợ.</p>;
   return (
     <AdminLayout title="Công nợ" staff={staff} nav="debts">
-      <PageHead title="Công nợ khách hàng" sub="Số tiền đại lý còn nợ, khoản quá hạn và hạn trả gần nhất." />
-      <div class="kpis two">
-        <div class="kpi"><span>Phải thu</span><strong>{formatVnd(total)}</strong><small>{rows.length} khách đang nợ</small></div>
-        <div class={over ? 'kpi bad' : 'kpi'}><span>Quá hạn</span><strong>{formatVnd(over)}</strong><small>{late ? `${late} khách cần nhắc` : 'Không có khoản trễ'}</small></div>
-      </div>
-      {pending.orders > 0 && <p class="muted">Còn {pending.orders} đơn ghi nợ chưa giao ({formatVnd(pending.total)}), giao xong mới tính vào công nợ.</p>}
+      <PageHead title="Công nợ đại lý" count={rows.length ? `${rows.length} đại lý đang nợ` : undefined} sub="Số tiền đại lý còn nợ, khoản quá hạn và các khoản đã thu.">
+        {rows.length > 0 && can(staff, 'reports.export') && <a class="btn" href="/quan-tri/bao-cao/xuat?loai=cong-no&dang=excel">Xuất báo cáo công nợ</a>}
+      </PageHead>
       {rows.length > 0 ? (
         <>
+          <div class="kpis debt-kpis">
+            <div class="kpi"><span>Phải thu</span><strong>{formatVnd(total)}</strong><small>{rows.length} đại lý đang nợ</small></div>
+            <div class={over ? 'kpi bad' : 'kpi'}><span>Quá hạn</span><strong>{formatVnd(over)}</strong><small>{late.length ? `${late.length} đại lý cần nhắc` : 'Không có khoản trễ'}</small></div>
+            <div class="kpi"><span>Đến hạn trong 7 ngày</span><strong>{formatVnd(soon)}</strong><small>{near.length ? `${near.length} đại lý` : 'Không có khoản nào'}</small></div>
+            {month}
+          </div>
+          {waiting}
           <section class="ad-card toolbar">
             <form class="ad-search" method="get">
-              {overdueOnly && <input type="hidden" name="loc" value="qua-han" />}
+              {only && <input type="hidden" name="loc" value={only} />}
               <FindBox q={q} placeholder="Tìm tên, công ty, email" />
             </form>
             <div class="tabs">
-              <a href={href(false)} class={overdueOnly ? '' : 'on'}>Tất cả <b>{rows.length}</b></a>
-              <a href={href(true)} class={overdueOnly ? 'on' : ''}>Quá hạn <b>{late}</b></a>
+              <a href={href()} class={only ? '' : 'on'}>Tất cả <b>{rows.length}</b></a>
+              <a href={href('qua-han')} class={only === 'qua-han' ? 'on' : ''}>Quá hạn <b>{late.length}</b></a>
+              <a href={href('sap-den-han')} class={only === 'sap-den-han' ? 'on' : ''}>Sắp đến hạn <b>{near.length}</b></a>
             </div>
           </section>
-          {shown.length === 0 && (
-            <EmptyList title="Không có khách phù hợp" text={q ? 'Thử tên, công ty hoặc email khác.' : 'Chưa có khách nào quá hạn.'}>{(q || overdueOnly) && <a class="btn" href="/quan-tri/cong-no">Xem tất cả</a>}</EmptyList>
+          {shown.length === 0 ? (
+            <EmptyList title="Không có khách phù hợp" text={q ? 'Thử tên, công ty hoặc email khác.' : only === 'qua-han' ? 'Chưa có đại lý nào quá hạn.' : 'Không có khoản nào đến hạn trong 7 ngày tới.'}><a class="btn" href="/quan-tri/cong-no">Xem tất cả</a></EmptyList>
+          ) : (
+            <div class="debt-list">
+              <div class="debt debt-head" aria-hidden="true"><span>Đại lý</span><span class="num">Còn nợ</span><span>Hạn mức đã dùng</span><span class="num">Quá hạn</span><span>Hạn gần nhất</span><span /></div>
+              {pg.rows.map((r) => {
+                const pct = r.limit > 0 ? Math.round((r.committed / r.limit) * 100) : null;
+                return (
+                  <div class={r.overdue ? 'debt late' : 'debt'}>
+                    <a class="who-ava" href={`/quan-tri/cong-no/${r.id}`}><Initial name={dealerName(r)} /><span><strong>{dealerName(r)}</strong>{dealerName(r) !== r.email && <span class="muted c-mail">{r.email}</span>}</span></a>
+                    <strong class="d-owed num">{formatVnd(r.owed)}</strong>
+                    <span class="d-limit">{pct === null ? <span class="muted">Không giới hạn</span> : (
+                      <><span class="muted">{pct}% của {formatVnd(r.limit)}</span><span class="meter" aria-hidden="true"><i class={pct >= 90 ? 'hot' : ''} style={`width:${Math.min(pct, 100)}%`} /></span></>
+                    )}</span>
+                    <span class={r.overdue ? 'd-over num err' : 'd-over num muted'}>{formatVnd(r.overdue)}</span>
+                    <span class="d-due">{r.overdue > 0
+                      ? <span class="st st-cancelled">Trễ {daysPast(r.overdueSince!)} ngày</span>
+                      : r.nextDue ? <span class={r.dueSoon > 0 ? 'st st-pending_payment' : 'st'}>{r.dueSoon > 0 ? `Còn ${daysLeft(r.nextDue)} ngày` : fmtDay(r.nextDue)}</span> : null}</span>
+                    <span class="d-act">{pay
+                      ? <a class="btn sm" href={`/quan-tri/cong-no/${r.id}?thu=all`}>Ghi thu tiền</a>
+                      : <a class="btn sm" href={`/quan-tri/cong-no/${r.id}`}>Xem</a>}</span>
+                  </div>
+                );
+              })}
+            </div>
           )}
-          <div class="debt-list">
-            {pg.rows.map((r) => (
-              <a class={r.overdue ? 'debt late' : 'debt'} href={`/quan-tri/cong-no/${r.id}`}>
-                <span class="who-name"><strong>{r.company_name || r.name || r.email}</strong><span class="muted">{r.email}</span></span>
-                <span class="money"><strong>{formatVnd(r.owed)}</strong>
-                  {r.overdue > 0
-                    ? <span class="st st-cancelled">Trễ {daysPast(r.overdueSince!)} ngày</span>
-                    : r.nextDue ? <span class="st">Hạn {fmtDay(r.nextDue)}</span> : null}
-                </span>
-                {r.overdue > 0 && r.overdue < r.owed && <span class="err note">Trong đó quá hạn {formatVnd(r.overdue)}</span>}
-              </a>
-            ))}
-          </div>
-          <Pager base="/quan-tri/cong-no" q={q} extra={overdueOnly ? { loc: 'qua-han' } : undefined} page={pg.page} pages={pg.pages} total={pg.total} />
+          <Pager base="/quan-tri/cong-no" q={q} extra={only ? { loc: only } : undefined} page={pg.page} pages={pg.pages} total={pg.total} />
         </>
       ) : (
-        <section class="ad-card empty-state">
-          <span class="es-icon" aria-hidden="true"><Ic name="doc" size={22} /></span>
-          <h2>Chưa có khách nào đang nợ</h2>
-          <p>Công nợ tự xuất hiện ở đây khi:</p>
-          <ol>
-            <li>Đại lý được gán vào nhóm khách có số ngày công nợ lớn hơn 0.</li>
-            <li>Đơn của đại lý được đặt theo hình thức ghi nợ.</li>
-            <li>Đơn đã giao thành công.</li>
-          </ol>
-          {can(staff, 'customers.read') && <p class="actions"><a class="btn primary" href="/quan-tri/nhom-khach">Xem nhóm khách</a><a class="btn" href="/quan-tri/dai-ly">Xem đại lý</a></p>}
-        </section>
+        <>
+          <div class="kpis two">
+            <div class="kpi"><span>Phải thu</span><strong>{formatVnd(0)}</strong><small>Chưa có đại lý nào nợ</small></div>
+            {month}
+          </div>
+          {waiting}
+          <section class="ad-card debt-empty">
+            <span class="tick" aria-hidden="true">✓</span>
+            <h2>Không đại lý nào đang nợ</h2>
+            <p class="muted">Công nợ tự hiện ở đây sau 3 bước:</p>
+            <ol>
+              <li><strong>Chọn nhóm có công nợ</strong><span>Gán đại lý vào nhóm khách có số ngày công nợ lớn hơn 0.</span></li>
+              <li><strong>Đặt đơn ghi nợ</strong><span>Đơn của đại lý chọn hình thức ghi nợ.</span></li>
+              <li><strong>Giao thành công</strong><span>Đơn giao xong thì tính vào công nợ.</span></li>
+            </ol>
+            {can(staff, 'customers.read') && <p class="acts-mid"><a class="btn primary" href="/quan-tri/nhom-khach">Xem nhóm khách</a><a class="btn" href="/quan-tri/dai-ly">Xem đại lý</a></p>}
+          </section>
+        </>
       )}
+      {recent}
     </AdminLayout>
   );
 }

@@ -13,7 +13,7 @@ import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail, filterDealers, parseDealerFilter } from '../data/dealer-stats';
-import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment, vnDayStart } from '../data/groups';
+import { accountLedger, assignGroup, vnDay, debtSummary, debtCollections, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment, vnDayStart } from '../data/groups';
 import { completeRefund } from '../data/payments';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
 import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
@@ -587,7 +587,7 @@ groupSave('/nhom-khach', () => null, 'Đã tạo nhóm');
 groupSave('/nhom-khach/:id', (c) => c.req.param('id')!, 'Đã lưu nhóm');
 
 // ── Công nợ ──
-admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage page={pageNo(c)} staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
+admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage page={pageNo(c)} staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} collected={await debtCollections(c.env.DB)} q={qOf(c)} loc={c.req.query('loc')} />));
 const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
   c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} payForm={payForm} />, status);
 admin.get('/cong-no/:id', requireStaff('debts.read'), (c) => debtDetail(c, flashOf(c)));
