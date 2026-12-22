@@ -160,7 +160,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
         <script src="/assets/app.js?v=26" defer></script>
-        {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=5" defer></script>}
+        {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=6" defer></script>}
       </body>
     </html>
   );
