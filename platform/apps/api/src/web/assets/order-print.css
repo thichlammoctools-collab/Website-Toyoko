@@ -1,0 +1,59 @@
+/* Mẫu in đơn hàng và đơn vận chuyển. Chỉ dùng đen trắng để in rõ trên máy in nhiệt. */
+*{box-sizing:border-box}
+body{margin:0;background:#e9e9ec;color:#000;font:13px/1.4 "Segoe UI",Roboto,Arial,sans-serif}
+p,h1,ul,dl,dd{margin:0;padding:0}
+.bar{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;background:#fff;border-bottom:1px solid #ddd}
+.bar a{color:#333;text-decoration:none}
+.pick{display:flex;border:1px solid #ccc;border-radius:8px;overflow:hidden}
+.pick a{padding:6px 12px;white-space:nowrap}.pick a+a{border-left:1px solid #ccc}.pick .on{background:#333;color:#fff}
+.bar button{margin-left:auto;height:34px;padding:0 24px;border:0;border-radius:8px;background:#d70000;color:#fff;font:600 14px/1 inherit;font-family:inherit;cursor:pointer}
+.warn{margin:12px auto 0;max-width:210mm;padding:10px 14px;border-radius:8px;background:#fff3cd;color:#664d03}
+.sheet{margin:16px auto;background:#fff;box-shadow:0 1px 6px #0003}
+
+.head{display:flex;align-items:flex-start;gap:4mm}
+.head img{width:16mm;height:16mm;object-fit:contain}
+.shop{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}.shop strong{font-size:1.2em}
+.code{flex:none}.qr{display:block;width:30mm;height:30mm;fill:#000;background:#fff}
+
+/* Đơn hàng */
+.don.a4{width:210mm;min-height:297mm;padding:12mm}
+.don.a5{width:148mm;min-height:210mm;padding:8mm;font-size:11px}
+.don.k80{width:80mm;padding:3mm 4mm;font-size:11px}
+.title{text-align:center;margin:3mm 0 4mm}.title h1{font-size:1.7em;text-transform:uppercase;line-height:1.2}
+.who{display:grid;grid-template-columns:3fr 2fr;gap:1mm 6mm;margin-bottom:4mm}.who p{overflow-wrap:anywhere}
+.items{width:100%;font:inherit;border-collapse:collapse}
+.items th,.items td{border:1px solid #000;padding:1.5mm 2mm;text-align:left;vertical-align:top}
+.items tr{break-inside:avoid}.items small{display:block;color:#333}
+.items .n{text-align:right;white-space:nowrap}.items .stt{width:1%;text-align:center}
+.sums{width:min(80mm,100%);margin:3mm 0 0 auto;break-inside:avoid}
+.sums div{display:flex;justify-content:space-between;gap:4mm;padding:.6mm 0}.sums dd{white-space:nowrap}
+.sums .total,.sums .due{font-weight:700;font-size:1.15em}.sums .total{border-top:1px solid #000;margin-top:1mm;padding-top:1.5mm}
+.sign{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-weight:600;margin-top:8mm;height:26mm;break-inside:avoid}
+
+/* Cuộn 80 mm: mỗi sản phẩm hai dòng, không kẻ khung */
+.k80 .head{flex-direction:column;align-items:center;text-align:center;gap:1mm}.k80 .shop{align-items:center}.k80 .head img{display:none}
+.k80 .who{display:block}.k80 .items thead,.k80 .items .stt,.k80 .sign{display:none}
+.k80 .items tr{display:grid;grid-template-columns:auto 1fr auto;gap:0 2mm;padding:1.2mm 0;border-top:1px dashed #000}
+.k80 .items td{border:0;padding:0}.k80 .items td:nth-child(2){grid-column:1/-1}
+.k80 .items td:nth-child(3)::after{content:" ×"}.k80 .items td:nth-child(4){text-align:left}
+.k80 .sums{border-top:1px dashed #000;padding-top:1mm}
+
+/* Đơn vận chuyển */
+.giao{display:flex;flex-direction:column;padding:4mm;font-size:11px}
+.giao.tem{width:100mm;min-height:149mm}.giao.a6{width:105mm;min-height:147mm}
+.giao.a5{width:148mm;min-height:209mm;padding:8mm;font-size:15px}
+.giao .head{gap:2mm;padding-bottom:2mm}.giao .head img{width:12mm;height:12mm}.giao.a5 .qr{width:40mm;height:40mm}
+.giao section{border-top:1px solid #000;padding:2mm 0}
+.to{font-size:1.15em}.to .name,.to .phone{font-size:1.3em;font-weight:700;line-height:1.25}.to p{overflow-wrap:anywhere}
+.giao .cod{display:flex;justify-content:space-between;align-items:center;gap:3mm;border:2px solid #000;padding:2mm 3mm}.cod strong{font-size:1.6em;white-space:nowrap}
+.giao .goods{flex:1;border-top:0}.goods ul{list-style:none}
+.goods li{display:flex;justify-content:space-between;gap:3mm}.goods li span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.note{margin-top:1mm;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.recv{border-top:1px solid #000;padding-top:1.5mm;height:16mm;text-align:right}
+
+@media print{
+  body{background:none}.bar,.warn{display:none}
+  .sheet{margin:0;box-shadow:none}
+  .don.a4,.don.a5{width:auto;min-height:0;padding:0}
+}
+@media screen and (max-width:640px){.bar{gap:8px;padding:8px}.pick a{padding:6px 9px}body{overflow-x:auto}.sheet{margin:8px}}

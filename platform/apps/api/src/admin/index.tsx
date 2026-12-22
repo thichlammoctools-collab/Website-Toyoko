@@ -27,6 +27,8 @@ import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '.
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
 import { orderNew } from './order-new';
+import { orderPrint } from './order-print';
+import { orderCodeFromQr, orderPath, safeReturnPath } from '../data/order-link';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, STOCK_FILTERS, stockHistory, type StockFilter, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
 import { activateWarranty, getWarrantyImage, listAudit, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
@@ -62,7 +64,7 @@ admin.post('/dang-nhap', async (c) => {
     const token = await login(c.env.DB, String(f.email ?? ''), String(f.password ?? ''), clientIp(c.req.raw), c.req.header('user-agent') ?? '');
     if (!token) return c.html(<LoginPage error="Email hoặc mật khẩu không đúng" />, 401);
     setSessionCookie(c, token);
-    return c.redirect('/quan-tri/tong-quan', 303);
+    return c.redirect(safeReturnPath(c.req.query('ve')) ?? '/quan-tri/tong-quan', 303);
   } catch (e) {
     if (e instanceof ApiError && e.status === 429) return c.html(<LoginPage error="Thử quá nhiều lần, vui lòng đợi 15 phút rồi thử lại" />, 429);
     throw e;
@@ -102,6 +104,9 @@ admin.get('/ban-le', requireStaff('reports.read'), async (c) => c.html(<RetailPa
 
 // ── Đơn hàng ──
 const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
+  // Máy quét cầm tay gõ cả địa chỉ trong mã QR vào ô tìm: mở thẳng đơn
+  const scanned = orderCodeFromQr(c.req.query('q') ?? '');
+  if (scanned) return c.redirect(orderPath(scanned), 302);
   const status = c.req.query('status') || undefined;
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
@@ -116,6 +121,7 @@ admin.get('/don-hang', requireStaff('orders.read'), (c) => ordersList(c));
 
 // Phải đứng trước /don-hang/:code để "tao" không bị hiểu là mã đơn
 admin.route('/don-hang/tao', orderNew);
+admin.route('/don-hang', orderPrint);
 
 const flashOf = (c: Context<AppEnv>): Flash | undefined => (c.req.query('ok') ? { ok: c.req.query('ok')! } : c.req.query('err') ? { err: c.req.query('err')! } : undefined);
 const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>

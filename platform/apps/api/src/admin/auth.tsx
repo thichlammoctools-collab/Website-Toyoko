@@ -3,6 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '../lib/password';
+import { safeReturnPath } from '../data/order-link';
 import { MessagePage } from './views';
 import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 
@@ -77,7 +78,8 @@ export function sameOrigin(c: Context<AppEnv>): boolean {
 /** Bắt buộc đăng nhập (và đúng quyền nếu có). POST phải đúng nguồn gốc và có mã CSRF. */
 export const requireStaff = (perm?: string | string[]): MiddlewareHandler<AppEnv> => async (c, next) => {
   const staff = await loadStaff(c);
-  if (!staff) return c.redirect('/quan-tri/dang-nhap', 302);
+  // Quét mã QR trên phiếu in khi chưa đăng nhập: đăng nhập xong thì về đúng đơn đó
+  if (!staff) { const back = c.req.method === 'GET' ? safeReturnPath(c.req.path) : null; return c.redirect('/quan-tri/dang-nhap' + (back ? `?ve=${encodeURIComponent(back)}` : ''), 302); }
   if (perm && !can(staff, perm)) return c.html(<MessagePage staff={staff} title="Không có quyền truy cập" message={`Vai trò ${staff.role} chưa được mở phần này. Cần dùng thì nhờ chủ cửa hàng cấp thêm quyền.`} />, 403);
   if (c.req.method === 'POST') {
     if (!sameOrigin(c)) throw new ApiError(403, 'bad_origin', 'Yêu cầu không hợp lệ');
