@@ -9,7 +9,7 @@ import type { RoleRow, StaffRow } from '../data/admin-staff';
 import type { AdminCategory, AdminProduct, StockRow } from '../data/admin-catalog';
 import type { Report } from '../data/reports';
 import type { NotifRow } from '../data/notifications';
-import type { AccountRow } from '../data/dealers';
+import type { AccountFilter, AccountRow } from '../data/dealers';
 import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
 import type { DealerRow, RankResult } from '../data/dealer-stats';
@@ -465,9 +465,9 @@ export function RolesPage({ staff, roles, flash }: { staff: Staff; roles: RoleRo
 const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
   <form class="ad-search" method="get" action={action}><input name="q" value={q ?? ''} placeholder={placeholder} /><button class="btn">Tìm</button></form>
 );
-const Pager = ({ base, q, page, pages }: { base: string; q?: string; page: number; pages: number }) => {
+const Pager = ({ base, q, extra, page, pages }: { base: string; q?: string; extra?: Record<string, string>; page: number; pages: number }) => {
   if (pages <= 1) return <></>;
-  const href = (p: number) => `${base}?${new URLSearchParams({ ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
+  const href = (p: number) => `${base}?${new URLSearchParams({ ...extra, ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
   return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
 };
 const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
@@ -1030,66 +1030,126 @@ export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRo
   );
 }
 
-export function CustomersPage({ staff, rows, groups, total, page, pages, q, type, flash }: { staff: Staff; rows: AccountRow[]; groups: GroupRow[]; total: number; page: number; pages: number; q?: string; type?: string; flash?: Flash }) {
+/** Ô người liên hệ của đại lý; dùng chung cho mọi pop up tạo, sửa đại lý. */
+export const DealerContactFields = ({ v }: { v: (k: string) => string }) => (
+  <div class="two">
+    <label>Người liên hệ<input name="contact_name" value={v('contact_name')} maxlength={120} autocomplete="off" /></label>
+    <label>Số điện thoại<input name="contact_phone" type="tel" value={v('contact_phone')} maxlength={20} autocomplete="off" /></label>
+  </div>
+);
+export const AddressField = ({ v }: { v: (k: string) => string }) => (
+  <label>Địa chỉ<input name="address" value={v('address')} placeholder="Số nhà, đường, phường/xã, tỉnh/thành" maxlength={300} autocomplete="off" /></label>
+);
+
+/** Các ô chung của pop up tạo và sửa khách hàng. Ô nhóm giá chỉ hiện khi loại là Đại lý. */
+const CustomerFields = ({ v, groups }: { v: (k: string) => string; groups: GroupRow[] }) => (
+  <>
+    <label>Loại khách<select name="type"><option value="retail" selected={v('type') !== 'dealer'}>Khách lẻ</option><option value="dealer" selected={v('type') === 'dealer'}>Đại lý</option></select></label>
+    <div class="dealer-only"><DealerContactFields v={v} /></div>
+    <AddressField v={v} />
+    <label>Tên công ty (không bắt buộc)<input name="company_name" value={v('company_name')} maxlength={200} /></label>
+    <label>Mã số thuế (không bắt buộc)<input name="tax_code" value={v('tax_code')} inputmode="numeric" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
+    <div class="dealer-only">
+      <p class="muted">Đại lý đăng nhập thì thấy giá đại lý ở giỏ hàng. Giá đại lý nhập ở trang sản phẩm.</p>
+      <label>Nhóm khách<select name="group_id"><option value="">Không thuộc nhóm</option>{groups.filter((g) => g.is_active || g.id === v('group_id')).map((g) => <option value={g.id} selected={g.id === v('group_id')}>{g.name}</option>)}</select></label>
+      <div class="two">
+        <label>Vào nhóm từ<input type="date" name="starts_on" value={v('starts_on')} /></label>
+        <label>Đến ngày<input type="date" name="ends_on" value={v('ends_on')} /></label>
+      </div>
+      <p class="muted">Để trống ngày kết thúc nếu không giới hạn.</p>
+    </div>
+  </>
+);
+
+export function CustomersPage({ staff, rows, groups, total, page, pages, q, type, filter, flash, form, editId }: { staff: Staff; rows: AccountRow[]; groups: GroupRow[]; total: number; page: number; pages: number; q?: string; type?: string; filter: AccountFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
+  const typed = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
+  const newOpen = !!form && !editId;
+  // Lỗi hiện ngay trong pop up đang mở; khách đang sửa không nằm ở trang này thì hiện đầu trang.
+  const inDialog = newOpen || rows.some((a) => a.id === editId);
+  const active = Object.fromEntries(Object.entries({ don: filter.orders, 'tham-gia': filter.joined, nhom: filter.group, han: filter.term }).filter((e): e is [string, string] => !!e[1]));
+  const href = (o: Record<string, string | undefined>) => { const s = new URLSearchParams(Object.entries(o).filter((e): e is [string, string] => !!e[1])).toString(); return '/quan-tri/khach-hang' + (s ? '?' + s : ''); };
+  // Đổi tab giữ từ khoá và bộ lọc chung; bộ lọc nhóm chỉ có ở tab Đại lý.
+  const tab = (t?: string) => href({ type: t, q, don: filter.orders, 'tham-gia': filter.joined });
+  const Filter = ({ name, label, options }: { name: string; label: string; options: [string, string][] }) => (
+    <select name={name} aria-label={label} class={active[name] ? 'on' : ''}><option value="">{label}: tất cả</option>{options.map(([v, l]) => <option value={v} selected={active[name] === v}>{l}</option>)}</select>
+  );
   return (
     <AdminLayout title="Khách hàng" staff={staff} nav="customers">
-      <h1>Khách hàng có tài khoản <small>({total})</small></h1>
-      <FlashMsg f={flash} />
-      <p class="muted">Đại lý đăng nhập vào tài khoản thì thấy giá đại lý ở giỏ hàng và đơn được gắn nhãn Đại lý. Giá đại lý nhập ở trang sản phẩm.</p>
+      <div class="ad-head"><h1>Khách hàng <small>({total})</small></h1>{canEdit && <button type="button" class="btn primary" data-dialog="customer-new">+ Tạo khách hàng</button>}</div>
+      {!inDialog && <FlashMsg f={flash} />}
       {canEdit && (
-        <details class="ad-card">
-          <summary><strong>+ Thêm khách hàng / đại lý</strong></summary>
-          <form method="post" action="/quan-tri/khach-hang" class="stack">{csrf}
-            <label>Email<input name="email" type="email" required placeholder="khach@congty.vn" maxlength={255} /></label>
-            <label>Họ tên / người liên hệ<input name="name" maxlength={120} /></label>
-            <label>Loại khách<select name="type"><option value="retail" selected={type !== 'dealer'}>Khách lẻ</option><option value="dealer" selected={type === 'dealer'}>Đại lý</option></select></label>
-            <label>Tên công ty<input name="company_name" maxlength={200} /></label>
-            <label>Mã số thuế<input name="tax_code" placeholder="10 hoặc 13 chữ số" maxlength={20} /></label>
-            <label>Nhóm khách (chọn nhóm sẽ đặt là đại lý)<select name="group_id"><option value="">Không thuộc nhóm</option>{groups.filter((g) => g.is_active).map((g) => <option value={g.id}>{g.name}</option>)}</select></label>
-            <label>Ngày bắt đầu nhóm<input type="date" name="starts_on" /></label>
-            <label>Ngày kết thúc nhóm (để trống = không giới hạn)<input type="date" name="ends_on" /></label>
-            <button class="btn primary">Tạo tài khoản</button>
+        <dialog id="customer-new" class="ad-dialog" aria-labelledby="customer-new-title" open={newOpen}>
+          <div class="ad-dialog-head"><h2 id="customer-new-title">Tạo khách hàng mới</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+          {newOpen && <FlashMsg f={flash} />}
+          <form method="post" action="/quan-tri/khach-hang" class="stack customer-form">{csrf}
+            <label>Email<input name="email" type="email" value={typed('email')} required placeholder="khach@congty.vn" maxlength={255} autocomplete="off" /></label>
+            <label>Họ tên<input name="name" value={typed('name')} maxlength={120} autocomplete="off" /></label>
+            <CustomerFields v={(k) => (form ? typed(k) : k === 'type' ? type ?? '' : '')} groups={groups} />
+            <div class="ad-dialog-foot"><button class="btn primary">Tạo khách hàng</button></div>
           </form>
-        </details>
+        </dialog>
       )}
-      <form class="ad-search" method="get" action="/quan-tri/khach-hang">
-        <select name="type"><option value="">Tất cả</option><option value="dealer" selected={type === 'dealer'}>Đại lý</option><option value="retail" selected={type === 'retail'}>Khách lẻ</option></select>
-        <input name="q" value={q ?? ''} placeholder="Tìm email, tên, công ty, mã số thuế" /><button class="btn">Tìm</button>
+      <div class="tabs">
+        <a href={tab()} class={!type ? 'on' : ''}>Tất cả</a>
+        <a href={tab('retail')} class={type === 'retail' ? 'on' : ''}>Khách lẻ</a>
+        <a href={tab('dealer')} class={type === 'dealer' ? 'on' : ''}>Đại lý</a>
+      </div>
+      <form method="get" action="/quan-tri/khach-hang" class="customer-filter" data-autosubmit>
+        {type && <input type="hidden" name="type" value={type} />}
+        <div class="ad-search"><input name="q" type="search" value={q ?? ''} placeholder="Tìm tên, email, SĐT, công ty" aria-label="Tìm khách hàng" /><button class="btn">Tìm</button></div>
+        <div class="filters">
+          <Filter name="don" label="Đơn hàng" options={[['co', 'Đã có đơn'], ['chua', 'Chưa có đơn']]} />
+          <Filter name="tham-gia" label="Tham gia" options={[['30', '30 ngày qua'], ['90', '90 ngày qua'], ['365', '1 năm qua']]} />
+          {type === 'dealer' && <Filter name="nhom" label="Nhóm" options={[['none', 'Chưa có nhóm'], ...groups.map((g): [string, string] => [g.id, g.name])]} />}
+          {type === 'dealer' && <Filter name="han" label="Hạn nhóm" options={[['con', 'Còn hạn'], ['sap', 'Hết hạn trong 30 ngày'], ['het', 'Đã hết hạn']]} />}
+          {Object.keys(active).length > 0 && <a href={href({ type, q })}>Xoá bộ lọc</a>}
+        </div>
       </form>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Khách</th><th>Loại</th><th>Công ty / MST</th><th class="num">Số đơn</th><th>Tham gia</th>{canEdit && <th></th>}</tr></thead>
+      <div class="table-wrap cards customer-cards"><table>
+        <thead><tr><th>Khách</th><th>Loại</th><th>Công ty / MST</th><th>Liên hệ / địa chỉ</th><th>Nhóm</th><th class="num">Số đơn</th><th>Tham gia</th>{canEdit && <th></th>}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colspan={6} class="muted">Chưa có tài khoản.</td></tr>}
-          {rows.map((a) => (
-            <tr>
-              <td><strong>{a.name || a.email}</strong><br /><span class="muted">{a.email}</span></td>
-              <td><span class={`st ${a.type === 'dealer' ? 'st-confirmed' : ''}`}>{a.type === 'dealer' ? 'Đại lý' : 'Khách lẻ'}</span></td>
-              <td colspan={canEdit ? 1 : 1}>{canEdit ? (
-                <form method="post" action={`/quan-tri/khach-hang/${a.id}`} class="inline">{csrf}
-                  <select name="type"><option value="retail" selected={a.type === 'retail'}>Khách lẻ</option><option value="dealer" selected={a.type === 'dealer'}>Đại lý</option></select>
-                  <input name="company_name" value={a.company_name ?? ''} placeholder="Tên công ty" maxlength={200} />
-                  <input name="tax_code" value={a.tax_code ?? ''} placeholder="Mã số thuế" maxlength={20} />
-                  <button class="btn sm">Lưu</button>
-                </form>
-              ) : <>{a.company_name ?? ''} {a.tax_code ?? ''}</>}
-                {canEdit ? (
-                  <form method="post" action={`/quan-tri/khach-hang/${a.id}/nhom`} class="inline">{csrf}
-                    <select name="group_id"><option value="">Không thuộc nhóm</option>{groups.filter((g) => g.is_active || g.id === a.group_id).map((g) => <option value={g.id} selected={g.id === a.group_id}>{g.name}</option>)}</select>
-                    <input type="date" name="starts_on" value={a.group_starts_at ? vnDay(a.group_starts_at) : ''} title="Bắt đầu" />
-                    <input type="date" name="ends_on" value={a.group_ends_at ? vnDay(a.group_ends_at) : ''} title="Kết thúc (để trống = không giới hạn)" />
-                    <button class="btn sm">Lưu nhóm</button>
-                  </form>
-                ) : a.group_name ? <div class="muted">Nhóm {a.group_name}</div> : null}</td>
-              <td class="num">{a.orders}</td>
-              <td>{fmtTime(a.created_at)}</td>
-              {canEdit && <td></td>}
-            </tr>
-          ))}
+          {rows.length === 0 && <tr><td colspan={canEdit ? 8 : 7} class="muted">{q || type || Object.keys(active).length > 0 ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng.'}</td></tr>}
+          {rows.map((a) => {
+            const editing = a.id === editId;
+            const saved: Record<string, string> = { type: a.type, company_name: a.company_name ?? '', tax_code: a.tax_code ?? '', contact_name: a.contact_name ?? '', contact_phone: a.contact_phone ?? '', address: a.address ?? '', group_id: a.group_id ?? '', starts_on: a.group_starts_at ? vnDay(a.group_starts_at) : '', ends_on: a.group_ends_at ? vnDay(a.group_ends_at) : '' };
+            const dealer = a.type === 'dealer';
+            // Đại lý lấy tên công ty làm tiêu đề; người liên hệ (hoặc chủ tài khoản) nằm cạnh nút gọi.
+            const title = (dealer && a.company_name) || a.name || a.email;
+            const person = dealer ? a.contact_name || (title !== a.name ? a.name : null) : null;
+            const phone = dealer ? a.contact_phone : null;
+            return (
+              <tr class={dealer ? 'dealer' : ''}>
+                <td class="c-who"><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</td>
+                <td class="c-type"><span class={`st ${dealer ? 'st-confirmed' : ''}`}>{dealer ? 'Đại lý' : 'Khách lẻ'}</span></td>
+                <td class="c-info c-company">{a.company_name !== title && a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
+                <td class="c-info c-contact">
+                  {(person || phone) && <p class="c-person">{person && <span>{person}</span>}{phone && <a class="c-call" href={`tel:${phone}`} aria-label={`Gọi ${person || title}: ${phone}`}>📞 {phone}</a>}</p>}
+                  {a.address && <p class="muted c-addr">{a.address}</p>}
+                </td>
+                <td class="c-info c-group">{a.group_name && <span class="c-chip">{a.group_name}{a.group_ends_at && <span class="muted"> · đến {fmtDay(a.group_ends_at)}</span>}</span>}</td>
+                <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
+                <td class="c-date"><span class="m-only">Tham gia </span>{fmtDay(a.created_at)}</td>
+                {canEdit && (
+                  <td class="c-act">
+                    <button type="button" class="btn sm" data-dialog={`customer-${a.id}`} aria-label={`Sửa ${a.name || a.email}`}>Sửa</button>
+                    <dialog id={`customer-${a.id}`} class="ad-dialog" aria-label={`Sửa ${a.name || a.email}`} open={editing}>
+                      <div class="ad-dialog-head"><h2>{a.name || a.email}</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+                      {editing && <FlashMsg f={flash} />}
+                      <form method="post" action={`/quan-tri/khach-hang/${a.id}`} class="stack customer-form">{csrf}
+                        <CustomerFields v={(k) => (editing ? typed(k) : saved[k] ?? '')} groups={groups} />
+                        <div class="ad-dialog-foot"><button class="btn primary">Lưu</button></div>
+                      </form>
+                    </dialog>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </table></div>
-      <Pager base="/quan-tri/khach-hang" q={q} page={page} pages={pages} />
+      <Pager base="/quan-tri/khach-hang" q={q} extra={{ ...(type ? { type } : {}), ...active }} page={page} pages={pages} />
     </AdminLayout>
   );
 }
