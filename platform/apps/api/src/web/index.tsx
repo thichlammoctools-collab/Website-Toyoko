@@ -14,6 +14,7 @@ import { runningPromotions } from '../data/promotions';
 import { dayMonth, PromoStrip } from './promo';
 import { Layout, type Seo } from './layout';
 import { PROVINCES } from '@toyoko/shared';
+import { getShopSettings } from '../data/shop-config';
 import { CartPage, CheckoutPage, TrackPage, ACCOUNT_VIEWS, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
 import { PreorderDonePage, PreorderPage } from './preorder';
 import { breadcrumbLd } from './components';
@@ -189,6 +190,7 @@ web.get('/san-pham/:slug', async (c) => {
     getSite(c.env.DB),
     p.category_slug ? listProducts(c.env.DB, productListQuerySchema.parse({ category: p.category_slug, limit: 9 })) : Promise.resolve({ data: [] }),
   ]);
+  const { shipping } = await getShopSettings(c.env.DB);
   const origin = new URL(c.req.url).origin;
   const crumbs = [
     { name: 'Trang chủ', href: '/' },
@@ -213,7 +215,7 @@ web.get('/san-pham/:slug', async (c) => {
       currency: 'VND',
       availability: inStock ? 'in stock' : 'out of stock',
     },
-    jsonLd: [productJsonLd(origin, p, undefined, sku), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
+    jsonLd: [productJsonLd(origin, p, undefined, sku, shipping), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
   }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
 });
 
@@ -256,7 +258,7 @@ web.post('/dat-truoc/:slug', async (c) => {
 
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
 
-web.get('/thanh-toan', (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} />, { private: true }));
+web.get('/thanh-toan', async (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} settings={await getShopSettings(c.env.DB)} />, { private: true }));
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
 // Dữ liệu do account.js tải bằng phiên đăng nhập của khách, trang chỉ có khung.
 for (const v of ACCOUNT_VIEWS) web.get(v.path, (c) => render(c, { title: `${v.label} | Tài khoản Toyoko Quang Phú`, canonical: v.path, noindex: true }, <AccountPage view={v.key} provinces={PROVINCES} />, { private: true }));
@@ -424,6 +426,6 @@ export async function faultPage(c: Context<AppEnv>, code: string) {
   } catch (e) {
     console.error('Error page fallback', code, e);
     c.header('Cache-Control', 'no-store');
-    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=29" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
+    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=30" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
   }
 }

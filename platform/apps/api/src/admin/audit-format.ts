@@ -19,7 +19,7 @@ const ACTIONS: Record<string, string> = {
   'product.variant_add': 'Thêm phiên bản', 'product.variant_delete': 'Xoá phiên bản',
   'refund.request': 'Tạo yêu cầu hoàn tiền', 'refund.cancel': 'Huỷ yêu cầu hoàn tiền', 'refund.done': 'Đã hoàn tiền', 'refund.reject': 'Từ chối hoàn tiền',
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
-  'settings.notify': 'Đổi email nhận thông báo',
+  'settings.notify': 'Đổi email nhận thông báo', 'settings.shipping': 'Đổi cấu hình vận chuyển', 'settings.payment': 'Đổi cấu hình thanh toán', 'settings.keys': 'Đổi khoá kết nối', 'settings.keys_delete': 'Xoá khoá kết nối',
   'shipment.courier': 'Đổi người giao',
   'staff.create': 'Tạo tài khoản nhân viên', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
   'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
@@ -40,6 +40,8 @@ const FIELDS: Record<string, string> = {
   discount_percent: 'Chiết khấu (%)', debt_days: 'Số ngày công nợ', debt_mode: 'Cách tính hạn trả', credit_limit: 'Hạn mức công nợ', free_ship_threshold: 'Miễn phí ship từ', rank_min_sales: 'Doanh số xét hạng', note: 'Ghi chú',
   roleId: 'Vai trò', level: 'Cấp bậc', managerId: 'Quản lý trực tiếp', permissions: 'Quyền', emails: 'Email nhận',
   courier: 'Người giao', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
+  hcmFee: 'Phí giao trong TP. Hồ Chí Minh', otherFee: 'Phí giao tỉnh thành khác', freeThreshold: 'Miễn phí giao từ', store: 'Tự giao', ghn: 'Giao Hàng Nhanh (GHN)', pickup: 'Khách nhận tại cửa hàng', pickupAddress: 'Địa chỉ nhận hàng', pickupHours: 'Giờ nhận hàng',
+  cod: 'Thanh toán khi nhận hàng (COD)', bankTransfer: 'Chuyển khoản ngân hàng', payos: 'PayOS', holdWebMinutes: 'Giữ đơn khách đặt trên web (phút)', holdStaffHours: 'Giữ đơn nhân viên tạo (giờ)', provider: 'Kết nối', changed_keys: 'Khoá đã đổi',
   source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch', format: 'Dạng xuất',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.
@@ -50,9 +52,9 @@ const ALIASES: Record<string, Record<string, string>> = {
   customer_account: { group_starts_at: 'starts', group_ends_at: 'ends' },
 };
 const SKIP = new Set(['id', 'created_at', 'updated_at', 'used_count', 'imageId', 'payment']);
-const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount', 'credit_limit', 'free_ship_threshold', 'rank_min_sales', 'max_discount', 'min_subtotal']);
+const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount', 'credit_limit', 'free_ship_threshold', 'rank_min_sales', 'max_discount', 'min_subtotal', 'hcmFee', 'otherFee', 'freeThreshold']);
 const DATES = new Set(['starts', 'ends', 'start', 'end', 'expires', 'invoice_date']);
-const FLAGS = new Set(['is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon']);
+const FLAGS = new Set(['is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon', 'store', 'ghn', 'pickup', 'cod', 'bankTransfer', 'payos']);
 const WORDS: Record<string, Record<string, string>> = {
   status: { draft: 'Bản nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh', new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã đặt hàng', closed: 'Đã đóng', approved: 'Đã duyệt', rejected: 'Từ chối', received: 'Đã tiếp nhận', repairing: 'Đang sửa', done: 'Xong', pending: 'Chờ duyệt' },
   type: { retail: 'Khách lẻ', dealer: 'Đại lý' },

@@ -5,7 +5,8 @@ import type { AppEnv } from '../env';
 import { cancelOrderByCustomer, checkCartItems, createOrder, getOrderView, quoteCart, type Buyer } from '../data/orders';
 import { notFound } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
-import { payosConfig } from '../lib/payos';
+import { activePayos, loadPayos } from '../data/integrations';
+import { PICKUP_ADDRESS } from '../data/admin-order-new';
 import { accountFromToken, bearerToken, type Account } from '../data/accounts';
 import { attachOrder } from '../data/customer-portal';
 import { activeTerms, outstandingFor } from '../data/groups';
@@ -39,7 +40,8 @@ export const orders = new Hono<AppEnv>()
     if (buyer) await rateLimit(c.env.DB, 'quote-dealer', buyer.email, 600, 600);
     else await rateLimit(c.env.DB, 'quote', clientIp(c.req.raw), 120, 600);
     const body = quoteSchema.parse(await c.req.json().catch(() => ({})));
-    const q = await quoteCart(c.env.DB, { ...body, dealer: !!buyer, terms: buyer?.terms, reportStock: !!buyer });
+    const q = await quoteCart(c.env.DB, { ...body, shippingFee: body.pickup ? 0 : undefined, dealer: !!buyer, terms: buyer?.terms, reportStock: !!buyer });
+    const on = q.settings.payment;
     let credit: { days: number; mode: string; limit: number; remaining: number | null; group: string } | null = null;
     if (buyer?.terms && buyer.terms.debt_days > 0) {
       const t = buyer.terms;
@@ -51,18 +53,22 @@ export const orders = new Hono<AppEnv>()
         lines: q.lines.map(({ image_key, ...l }) => ({ ...l, image: image_key ? `/media/${image_key}` : null })),
         subtotal: q.quote.subtotal, discount: q.quote.discount, shippingFee: q.quote.shippingFee, total: q.quote.total,
         freeShippingThreshold: buyer?.terms?.free_ship_threshold ?? q.settings.shipping.freeThreshold, coupon: q.coupon, group: buyer?.terms ? { name: buyer.terms.name, discount: q.groupDiscount } : null, credit, stock: q.stock,
-        paymentMethods: ['cod', ...(q.settings.bank ? ['bank_transfer'] : []), ...(payosConfig(c.env) ? ['payos'] : [])],
+        paymentMethods: [...(on.cod ? ['cod'] : []), ...(on.bankTransfer && q.settings.bank ? ['bank_transfer'] : []), ...(on.payos && (await loadPayos(c.env)) ? ['payos'] : [])],
       },
     });
   })
 
   .post('/orders', async (c) => {
     await rateLimit(c.env.DB, 'order', clientIp(c.req.raw), 10, 600);
-    const input = checkoutSchema.parse(await c.req.json().catch(() => ({})));
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    // Nhận tại cửa hàng: khách không nhập địa chỉ, máy chủ tự điền như đơn nhân viên tạo
+    if (raw?.pickup === true) raw.shippingAddress = { ...(raw.shippingAddress as object | undefined), ...PICKUP_ADDRESS };
+    const input = checkoutSchema.parse(raw);
+    if (input.pickup) input.shippingAddress.ward = '';
     const account = await accountOf(c);
     // Khách đăng nhập mà bỏ trống email thì gửi thông báo đơn về email tài khoản.
     if (account) input.customer.email ??= account.email;
-    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: payosConfig(c.env), origin: new URL(c.req.url).origin }, await dealerOf(c, account));
+    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: input.paymentMethod === 'payos' ? await activePayos(c.env) : null, origin: new URL(c.req.url).origin }, await dealerOf(c, account));
     if (account) await attachOrder(c.env.DB, account.id, order.code).catch((e) => console.error('attach order failed', order.code, e)); // đơn đã đặt xong, không báo lỗi cho khách
     c.header('Cache-Control', NO_STORE);
     return c.json({ data: order }, 201);

@@ -37,6 +37,8 @@ export const checkoutSchema = z.object({
   }),
   shippingAddress: addressSchema,
   shippingOption: z.object({ carrier: z.enum(['ghn', 'ghtk', 'viettelpost', 'store']), serviceId: z.string().optional() }).default({ carrier: 'store' }),
+  /** Khách tới cửa hàng nhận: không tính phí giao. Máy chủ tự điền địa chỉ và kiểm tra cửa hàng có bật hay không. */
+  pickup: z.boolean().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS),
   couponCode: z.string().trim().toUpperCase().max(50).optional(),
   note: z.string().max(500).optional(),
@@ -55,6 +57,7 @@ export const quoteSchema = z.object({
   provinceCode: z.enum(PROVINCE_CODES).optional(),
   couponCode: z.string().trim().toUpperCase().max(50).optional(),
   phone: z.string().optional(),
+  pickup: z.boolean().optional(),
 });
 export type QuoteRequest = z.infer<typeof quoteSchema>;
 

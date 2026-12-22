@@ -7,7 +7,7 @@ import { REFUND_VIEW } from '../admin/permissions';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listStock, receiveStock, setStock } from '../data/admin-catalog';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
-import { ghnConfig } from '../lib/ghn';
+import { activeGhn } from '../data/integrations';
 import { completeRefund } from '../data/payments';
 import { ApiError } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
@@ -64,7 +64,7 @@ export const staffApi = new Hono<AppEnv>()
           const s = await need(c, 'shipments.write');
           const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : undefined; };
           const carrier = body.carrier === 'ghn' ? 'ghn' : 'store';
-          return createShipment(c.env.DB, ghnConfig(c.env), code, { carrier, trackingCode: String(body.trackingCode ?? ''), weightG: n(body.weightG), ghnDistrictId: n(body.ghnDistrictId), ghnWardCode: String(body.ghnWardCode ?? '').trim() || undefined }, actor(s));
+          return createShipment(c.env.DB, carrier === 'ghn' ? await activeGhn(c.env) : null, code, { carrier, trackingCode: String(body.trackingCode ?? ''), weightG: n(body.weightG), ghnDistrictId: n(body.ghnDistrictId), ghnWardCode: String(body.ghnWardCode ?? '').trim() || undefined }, actor(s));
         }
         case 'returning': { const s = await need(c, 'shipments.write'); return markReturning(c.env.DB, code, actor(s)); }
         case 'returned': { const s = await need(c, 'shipments.write'); return markReturned(c.env.DB, code, actor(s)); }

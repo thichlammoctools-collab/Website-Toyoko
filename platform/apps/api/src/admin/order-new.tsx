@@ -8,7 +8,8 @@ import { Ic } from './icons';
 import { ORDER_LIST } from './order-views';
 import { AdminLayout } from './views';
 import { findCustomers } from '../data/customer-find';
-import { createOrder, getShopSettings, quoteCart } from '../data/orders';
+import { createOrder, quoteCart } from '../data/orders';
+import { getShopSettings } from '../data/shop-config';
 import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 
 const CREATE = 'orders.write';
@@ -21,7 +22,7 @@ const Step = ({ n, title, sub, children }: { n: number; title: string; sub: stri
   <section class="ad-card step"><div class="step-h"><i>{String(n).padStart(2, '0')}</i><div><h2>{title}</h2><p>{sub}</p></div></div>{children}</section>
 );
 
-function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: Staff; dealer: boolean; variants: PickVariant[]; dealers: { id: string; label: string; email: string; phone: string }[]; hasBank: boolean }) {
+function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: { staff: Staff; dealer: boolean; variants: PickVariant[]; dealers: { id: string; label: string; email: string; phone: string }[]; hasBank: boolean; holdHours: number }) {
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
   const kind = dealer ? 'đơn đại lý' : 'đơn khách lẻ';
   const findable = !dealer && can(staff, 'customers.read');
@@ -93,7 +94,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
             <Step n={4} title="Phương thức thanh toán" sub={`Chọn cách thu tiền cho ${kind}.`}>
               <div class="on-pick">
                 <label class="radio"><input type="radio" name="payment" value="cod" checked /><span>Thu hộ khi giao (COD)</span></label>
-                {hasBank && <label class="radio"><input type="radio" name="payment" value="bank_transfer" /><span>Chuyển khoản</span><small>Giữ hàng 24 giờ</small></label>}
+                {hasBank && <label class="radio"><input type="radio" name="payment" value="bank_transfer" /><span>Chuyển khoản</span><small>Giữ hàng {holdHours} giờ</small></label>}
                 {dealer && <label class="radio" id="on-credit" hidden><input type="radio" name="payment" value="credit" /><span></span></label>}
               </div>
               {!hasBank && <p class="muted">Chưa nhập tài khoản ngân hàng của cửa hàng nên chưa chọn được chuyển khoản.</p>}
@@ -150,7 +151,7 @@ orderNew.get('/', requireStaff(CREATE), async (c) => {
   const staff = c.get('staff');
   const dealer = c.req.query('loai') === 'dai-ly' && can(staff, 'customers.read');
   const [variants, dealers, settings] = await Promise.all([pickVariants(c.env.DB, dealer), dealer ? pickDealers(c.env.DB) : [], getShopSettings(c.env.DB)]);
-  return c.html(<OrderNewPage staff={staff} dealer={dealer} variants={variants} dealers={dealers} hasBank={!!settings.bank} />);
+  return c.html(<OrderNewPage staff={staff} dealer={dealer} variants={variants} dealers={dealers} hasBank={!!settings.bank} holdHours={settings.payment.holdStaffHours} />);
 });
 
 /** Số tiền công nợ còn lại chỉ cho người được xem công nợ. */
@@ -184,7 +185,7 @@ orderNew.post('/', requireStaff(CREATE), json(async (c, f) => {
   try {
     const o = await createOrder(c.env.DB, input, 'admin', Date.now(), undefined, buyer, { staffId: staff.id, shippingFee: parseShippingFee(f), adjust: parseAdjust(f) });
     const ok = o.status === 'pending_payment'
-      ? `Đã tạo đơn ${o.code}, giữ hàng 24 giờ chờ chuyển khoản. Khách xem mã QR ở trang Tra cứu đơn bằng mã đơn và số điện thoại.`
+      ? `Đã tạo đơn ${o.code}, giữ hàng ${(await getShopSettings(c.env.DB)).payment.holdStaffHours} giờ chờ chuyển khoản. Khách xem mã QR ở trang Tra cứu đơn bằng mã đơn và số điện thoại.`
       : `Đã tạo đơn ${o.code}. In phiếu hoặc quay về danh sách ${buyer ? 'đơn đại lý' : 'đơn lẻ'}.`;
     return { code: o.code, url: `/quan-tri/don-hang/${o.code}?ok=${encodeURIComponent(ok)}` };
   } catch (e) {

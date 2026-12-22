@@ -1,8 +1,8 @@
 import { getSite } from './catalog';
 import { DEFAULT_PHONE, mediaUrl } from '../web/format';
 import {
-  assertTransition, calculateQuote, DEFAULT_SHIPPING, generateOrderCode, normalizeVnPhone, ORDER_STATUS_LABEL, provinceName,
-  shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
+  assertTransition, calculateQuote, generateOrderCode, normalizeVnPhone, ORDER_STATUS_LABEL, provinceName,
+  shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote,
 } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 import { stockFor } from './dealer-order';
@@ -11,16 +11,8 @@ import { createPayosLink, type PayosConfig } from '../lib/payos';
 import { ensureRefundRequest, PAID_SUM } from './payments';
 import { PAY_STATE_LABEL, payStateOf } from './pay-state';
 import { promotionsByIds, saleSql } from './promotions';
+import { getShopSettings, type BankInfo, type ShopSettings } from './shop-config';
 import { deductStatements, restockStatements } from './stock';
-
-export interface BankInfo { bankId: string; accountNo: string; accountName: string }
-export interface ShopSettings { shipping: ShippingConfig; bank: BankInfo | null }
-
-export async function getShopSettings(db: D1Database): Promise<ShopSettings> {
-  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('shipping','bank')").all<{ key: string; value: string }>();
-  const map = Object.fromEntries(results.map((r) => [r.key, JSON.parse(r.value)]));
-  return { shipping: { ...DEFAULT_SHIPPING, ...(map.shipping ?? {}) }, bank: map.bank ?? null };
-}
 
 // ───────────── Báo giá ─────────────
 interface VariantRow {
@@ -197,9 +189,6 @@ async function reserveStock(db: D1Database, orderId: string, lines: QuoteLineOut
 export const SUPPORTED_PAYMENT_METHODS = ['cod', 'bank_transfer', 'payos'] as const;
 
 export interface Gateways { payos: PayosConfig | null; origin: string }
-const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
-/** Đơn nhân viên tạo hộ: khách thường chuyển khoản sau, nên giữ hàng 24 giờ. */
-const STAFF_PAYMENT_WINDOW_MS = 24 * 3600 * 1000;
 
 /** Đơn do nhân viên tạo: không cần bước chờ xác nhận, ghi tên người tạo và có thể đặt phí giao riêng. */
 export interface StaffOrder { staffId: string; shippingFee?: number; adjust?: Map<string, LineAdjust> }
@@ -268,7 +257,7 @@ async function withGateway(db: D1Database, created: CreatedOrder, input: Checkou
       catch (e) { if (attempt >= 5 || !String(e).includes('provider_ref')) throw e; }
     }
     const link = await createPayosLink(gw.payos, {
-      orderCode, amount: created.total, description: created.code, expiredAt: created.expiresAt ?? now + PAYMENT_WINDOW_MS,
+      orderCode, amount: created.total, description: created.code, expiredAt: created.expiresAt ?? now + 30 * 60_000,
       returnUrl: `${gw.origin}/tra-cuu-don?${q}`, cancelUrl: `${gw.origin}/tra-cuu-don?${q}`,
       items: [{ name: `Đơn hàng ${created.code}`, quantity: 1, price: created.total }],
     });
@@ -282,7 +271,8 @@ async function withGateway(db: D1Database, created: CreatedOrder, input: Checkou
 
 async function createOrderInner(db: D1Database, input: CheckoutInput, channel: 'web' | 'app' | 'admin', now: number, dealer?: Buyer | null, staff?: StaffOrder | null): Promise<CreatedOrder> {
   const terms = dealer?.terms ?? null;
-  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone, dealer: !!dealer, terms, shippingFee: staff?.shippingFee, adjust: staff?.adjust });
+  const cart = await quoteCart(db, { items: input.items, provinceCode: input.shippingAddress.provinceCode, couponCode: input.couponCode, phone: input.customer.phone, dealer: !!dealer, terms, shippingFee: staff?.shippingFee ?? (input.pickup ? 0 : undefined), adjust: staff?.adjust });
+  if (input.pickup && !staff && !cart.settings.shipping.pickup) throw new ApiError(422, 'pickup_unavailable', 'Cửa hàng hiện không nhận đơn lấy tại cửa hàng, vui lòng chọn giao tận nơi');
   // Ghi công nợ: chỉ đại lý đang trong nhóm có công nợ, và không vượt hạn mức
   let onCredit = false;
   if (input.onCredit) {
@@ -295,6 +285,11 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
   }
   const payMethod = onCredit ? 'cod' : input.paymentMethod;
   if (input.couponCode && !cart._coupon) throw new ApiError(422, 'coupon_invalid', cart.coupon?.message ?? 'Mã giảm giá không hợp lệ');
+  // Chủ cửa hàng tắt hình thức nào thì khách trên web không đặt được bằng hình thức đó; đơn ghi công nợ không tính là COD
+  const on = cart.settings.payment;
+  if (!staff && !onCredit && ((payMethod === 'cod' && !on.cod) || (payMethod === 'bank_transfer' && !on.bankTransfer))) {
+    throw new ApiError(422, 'payment_method_unavailable', 'Hình thức thanh toán này đang tạm ngừng, vui lòng chọn hình thức khác');
+  }
   if (payMethod === 'bank_transfer' && !cart.settings.bank) {
     throw new ApiError(422, 'payment_method_unavailable', 'Cửa hàng chưa cấu hình tài khoản nhận chuyển khoản');
   }
@@ -307,7 +302,8 @@ async function createOrderInner(db: D1Database, input: CheckoutInput, channel: '
   }
   const pending = payMethod !== 'cod';
   const status: OrderStatus = pending ? 'pending_payment' : staff ? 'confirmed' : 'pending_confirm';
-  const expiresAt = pending ? now + (staff ? STAFF_PAYMENT_WINDOW_MS : PAYMENT_WINDOW_MS) : null;
+  // Đơn nhân viên tạo hộ: khách thường chuyển khoản sau, nên giữ hàng lâu hơn
+  const expiresAt = pending ? now + (staff ? on.holdStaffHours * 3_600_000 : on.holdWebMinutes * 60_000) : null;
   const addr = input.shippingAddress;
   const addressJson = JSON.stringify({ ...addr, provinceName: provinceName(addr.provinceCode) });
 
@@ -363,6 +359,8 @@ export interface OrderView {
   items: { sku: string; name: string; unit_price: number; quantity: number }[];
   events: { to_status: OrderStatus; label: string; reason: string | null; created_at: number }[];
   shipments: ShipmentView[];
+  /** Khách tới cửa hàng nhận: địa chỉ và giờ nhận đang cài đặt. */
+  pickup: { address: string; hours: string } | null;
   payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
   /** Chỉ có với đơn đã huỷ, đang hoàn hoặc đã hoàn hàng. */
   closed: { at: number | null; reason: string | null; received: number; refunded: number; pending: number } | null;
@@ -415,12 +413,13 @@ export async function orderView(db: D1Database, o: OrderRow): Promise<OrderView>
   const closing = events.results.find((e) => e.to_status === (o.status === 'cancelled' ? 'cancelled' : 'returning')) ?? events.results.find((e) => e.to_status === o.status);
   const site = await getSite(db);
   const showQr = o.payment_method === 'bank_transfer' && o.status === 'pending_payment' && settings.bank;
+  const address = JSON.parse(o.shipping_address) as Record<string, string>;
   return {
     code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status, payment_label: PAY_STATE_LABEL[payStateOf(o)],
     subtotal: o.subtotal, discount: o.discount, shipping_fee: o.shipping_fee, total: o.total, coupon_code: o.coupon_code,
-    customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: JSON.parse(o.shipping_address), customer_note: o.customer_note,
+    customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: address, customer_note: o.customer_note,
     payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',
-    items: items.results, shipments,
+    items: items.results, shipments, pickup: address.ward === '' ? { address: settings.shipping.pickupAddress, hours: settings.shipping.pickupHours } : null,
     closed: isClosed ? { at: closing?.created_at ?? null, reason: o.status === 'cancelled' ? closing?.reason ?? null : null, received: money?.received ?? 0, refunded: money?.refunded ?? 0, pending: money?.pending ?? 0 } : null,
     store_phone: site.footer?.phone || DEFAULT_PHONE,
     events: events.results.map((e) => ({ ...e, label: ORDER_STATUS_LABEL[e.to_status] })),

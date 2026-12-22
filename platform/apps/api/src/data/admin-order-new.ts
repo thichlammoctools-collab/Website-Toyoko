@@ -82,6 +82,8 @@ export function parseAdjust(f: Form): Map<string, LineAdjust> {
   return out;
 }
 
+/** Đơn khách nhận tại cửa hàng. Kiểm tra xong thì ward đổi thành '' để nhận ra đây không phải địa chỉ thật. */
+export const PICKUP_ADDRESS = { provinceCode: 'hcm', ward: 'Cửa hàng', street: 'Khách nhận tại cửa hàng' };
 export const isPickup = (f: Form) => f.delivery === 'pickup';
 
 /** Phí giao nhân viên nhập (chấp nhận "30.000"); bỏ trống thì trả về undefined để tính tự động. */
@@ -112,7 +114,7 @@ export function parseOrderForm(f: Form, dealer: boolean): CheckoutInput {
     items: parseItems(f), customer,
     shippingAddress: {
       recipientName: customer.name, phone: customer.phone,
-      ...(pickup ? { provinceCode: 'hcm', ward: 'Cửa hàng', street: 'Khách nhận tại cửa hàng' } : { provinceCode: text(f.provinceCode), ward: text(f.ward), street: text(f.street) }),
+      ...(pickup ? PICKUP_ADDRESS : { provinceCode: text(f.provinceCode), ward: text(f.ward), street: text(f.street) }),
     },
     paymentMethod: onCredit ? 'cod' : text(f.payment), onCredit: onCredit || undefined,
     couponCode: opt(f.couponCode), note: opt(f.note), idempotencyKey: text(f.key),

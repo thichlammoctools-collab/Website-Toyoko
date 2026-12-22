@@ -54,3 +54,19 @@ const BY_KEY = new Map(BANKS.flatMap(([name, , ...aliases]) => [name, ...aliases
 
 /** "vcb" → "Vietcombank". Tên không có trong danh sách giữ nguyên như đã gõ. */
 export const bankName = (s: string) => BY_KEY.get(key(s)) ?? s.trim();
+
+/** Mã BIN của Napas để tạo mã VietQR: [bin, tên trong BANKS]. */
+export const BANK_BINS: [bin: string, name: string][] = [
+  ['970436', 'Vietcombank'], ['970415', 'VietinBank'], ['970418', 'BIDV'], ['970405', 'Agribank'],
+  ['970422', 'MB Bank'], ['970407', 'Techcombank'], ['970416', 'ACB'], ['970432', 'VPBank'],
+  ['970423', 'TPBank'], ['970403', 'Sacombank'], ['970437', 'HDBank'], ['970441', 'VIB'],
+  ['970443', 'SHB'], ['970426', 'MSB'], ['970448', 'OCB'], ['970449', 'LPBank'],
+  ['970431', 'Eximbank'], ['970440', 'SeABank'], ['970428', 'Nam A Bank'], ['970425', 'ABBANK'],
+  ['970409', 'Bac A Bank'], ['970429', 'SCB'], ['970419', 'NCB'], ['970412', 'PVcomBank'],
+  ['970433', 'Vietbank'], ['970427', 'VietABank'], ['970454', 'BVBank'], ['970430', 'PGBank'],
+  ['970452', 'KienlongBank'], ['970400', 'SAIGONBANK'], ['970438', 'BAOVIET Bank'], ['970406', 'Vikki Bank'],
+  ['970414', 'MBV'], ['970444', 'VCBNeo'], ['970408', 'GPBank'], ['970446', 'Co-opBank'],
+  ['970424', 'Shinhan Bank'], ['970457', 'Woori Bank'], ['458761', 'HSBC'], ['970410', 'Standard Chartered'],
+  ['970458', 'UOB'], ['422589', 'CIMB'], ['970439', 'Public Bank'], ['970442', 'Hong Leong Bank'],
+  ['970434', 'Indovina Bank'], ['970421', 'VRB'],
+];
