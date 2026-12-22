@@ -42,7 +42,7 @@ export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; orde
             <input type="hidden" name="_csrf" value={staff.csrf} />
             <input type="hidden" name="requestId" value={v.requestId} />
             <input type="hidden" name="code" value={o.code} />
-            <label>Số tiền hoàn (đồng)<input name="amount" inputmode="numeric" autocomplete="off" value={v.amount} required /></label>
+            <label>Số tiền hoàn (đồng)<input name="amount" data-money inputmode="numeric" autocomplete="off" value={v.amount} required /></label>
             <label>Lý do<input name="reason" value={v.reason} placeholder="Ví dụ: khách trả hàng, giao thiếu hàng" required minlength={3} maxlength={300} /></label>
             <label>Tài khoản nhận tiền của khách (không bắt buộc)<input name="account" value={v.account} placeholder="Ngân hàng, số tài khoản, tên" autocomplete="off" maxlength={150} /></label>
             <p class="right"><button class="btn primary">Tạo yêu cầu</button></p>

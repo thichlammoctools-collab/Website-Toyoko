@@ -44,7 +44,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=2" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=20" defer></script>
+        <script src="/assets/admin.js?v=21" defer></script>
       </head>
       <body>
         {staff ? (
@@ -528,7 +528,7 @@ const CategoryOptions = ({ categories, value }: { categories: AdminCategory[]; v
   <><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === value}>{c.name}</option>)}</>
 );
 const StatusOptions = ({ value }: { value: string }) => <>{Object.entries(STATUS_VI).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</>;
-const ProductScript = () => <script src="/assets/product-form.js?v=1" defer></script>;
+const ProductScript = () => <script src="/assets/product-form.js?v=2" defer></script>;
 
 export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
   const vals = values ?? {};
@@ -1045,9 +1045,9 @@ export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRo
       <label>Chiết khấu (%) trên giá đang áp dụng<input name="discount_percent" type="number" min="0" max="50" value={String(g?.discount_percent ?? 0)} /></label>
       <label>Số ngày công nợ (0 = không cho ghi nợ)<input name="debt_days" type="number" min="0" max="365" value={String(g?.debt_days ?? 0)} /></label>
       <label>Cách tính công nợ<select name="debt_mode"><option value="per_order" selected={g?.debt_mode !== 'monthly'}>Theo từng đơn: hạn = ngày giao + số ngày</option><option value="monthly" selected={g?.debt_mode === 'monthly'}>Theo tháng: chốt cuối tháng, hạn = ngày chốt + số ngày</option></select></label>
-      <label>Hạn mức công nợ (đ, 0 = không giới hạn)<input name="credit_limit" inputmode="numeric" value={String(g?.credit_limit ?? 0)} /></label>
-      <label>Miễn phí ship từ (đ, để trống = theo cài đặt chung)<input name="free_ship_threshold" inputmode="numeric" value={g?.free_ship_threshold == null ? '' : String(g.free_ship_threshold)} /></label>
-      <label>Hạng: doanh số 12 tháng tối thiểu để đạt nhóm này (đ, để trống = không xét hạng)<input name="rank_min_sales" inputmode="numeric" value={g?.rank_min_sales == null ? '' : String(g.rank_min_sales)} /></label>
+      <label>Hạn mức công nợ (đ, 0 = không giới hạn)<input name="credit_limit" data-money inputmode="numeric" value={String(g?.credit_limit ?? 0)} /></label>
+      <label>Miễn phí ship từ (đ, để trống = theo cài đặt chung)<input name="free_ship_threshold" data-money inputmode="numeric" value={g?.free_ship_threshold == null ? '' : String(g.free_ship_threshold)} /></label>
+      <label>Hạng: doanh số 12 tháng tối thiểu để đạt nhóm này (đ, để trống = không xét hạng)<input name="rank_min_sales" data-money inputmode="numeric" value={g?.rank_min_sales == null ? '' : String(g.rank_min_sales)} /></label>
       <label>Ghi chú<input name="note" value={g?.note ?? ''} maxlength={300} /></label>
       <label class="radio"><input type="checkbox" name="is_active" checked={g ? !!g.is_active : true} /> Đang hoạt động</label>
       <div class="right wide"><button class="btn primary">{g ? 'Lưu nhóm' : 'Tạo nhóm'}</button></div>

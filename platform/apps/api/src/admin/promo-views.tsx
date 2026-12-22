@@ -12,7 +12,7 @@ const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" 
 const Page = ({ title, staff, children }: { title: string; staff: Staff; children: Child }) => (
   <AdminLayout title={title} staff={staff} nav="coupons">
     <link rel="stylesheet" href="/assets/admin-promo.css?v=2" />
-    <script src="/assets/admin-promo.js?v=1" defer></script>
+    <script src="/assets/admin-promo.js?v=2" defer></script>
     <div class="pm">{children}</div>
   </AdminLayout>
 );

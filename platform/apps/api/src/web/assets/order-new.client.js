@@ -122,8 +122,13 @@
       [['amount', 'đ'], ['percent', '%']].forEach(function (o) { var x = el('option', '', o[1]); x.value = o[0]; kind.appendChild(x); });
       kind.value = l.kind; kind.setAttribute('aria-label', 'Giảm theo tiền hoặc phần trăm');
       note.maxLength = 200; note.placeholder = 'Ghi chú'; note.value = l.note; note.setAttribute('aria-label', 'Ghi chú cho ' + l.v.name);
+      // Chỉ chấm hàng nghìn khi giảm theo tiền; phần trăm có thể là số lẻ như 7,5
+      function discMode() { disc.toggleAttribute('data-money', l.kind === 'amount'); if (l.kind === 'amount') window.adminMoney(disc); }
+      discMode();
       disc.addEventListener('input', function () { l.discount = disc.value; total(); sync(); });
-      kind.addEventListener('change', function () { l.kind = kind.value; total(); sync(); });
+      kind.addEventListener('change', function () {
+        if (l.kind === 'amount') disc.value = disc.value.replace(/\./g, '');
+        l.kind = kind.value; discMode(); l.discount = disc.value; total(); sync(); });
       note.addEventListener('input', function () { l.note = note.value; writeItems(); });
       [disc, note].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } }); });
       l.refresh = total; total();
