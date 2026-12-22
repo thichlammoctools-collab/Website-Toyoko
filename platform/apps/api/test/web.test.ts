@@ -42,6 +42,10 @@ describe('trang web khách', () => {
     expect(html).toContain('"@type":"WebSite"');
     expect(html).toContain('SearchAction');
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
+    // Gợi ý tìm nhanh ở đầu trang: tối đa 6 danh mục hiện trên máy tính
+    const nav = html.split('<div class="wrap cats-row">')[1]!.split('</nav>')[0]!;
+    expect([...nav.matchAll(/<a href="\/danh-muc\/[^"]+">/g)].length).toBeLessThanOrEqual(6);
+    expect(nav).toContain('/danh-muc/may-mai"');
     // Danh mục chưa có ảnh riêng thì dùng ảnh sản phẩm
     expect(html).toMatch(/class="cat-tile"><img src="\/media\/products\/t100\.webp"/);
     // Thanh điều hướng dưới: có ở trang chủ, không có ở trang sản phẩm và thanh toán

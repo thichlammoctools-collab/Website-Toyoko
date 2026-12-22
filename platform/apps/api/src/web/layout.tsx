@@ -29,6 +29,9 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
   const path = seo.canonical.split('?')[0]!;
   // Trang sản phẩm có thanh mua cố định, trang thanh toán cần tập trung: không hiện thanh điều hướng dưới.
   const tabs = !path.startsWith('/san-pham/') && path !== '/thanh-toan';
+  // Máy tính chỉ gợi ý 6 danh mục nhiều sản phẩm nhất; điện thoại vẫn vuốt ngang được tất cả.
+  const shownCats = categories.filter((c) => (c.product_count ?? 1) > 0);
+  const quick = new Set([...shownCats].sort((a, b) => (b.product_count ?? 0) - (a.product_count ?? 0)).slice(0, 6).map((c) => c.id));
   const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
   const ogImage = abs(seo.image) || origin + '/assets/logo-512.png';
   const org = {
@@ -108,8 +111,10 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         </header>
         <nav class="cats" aria-label="Danh mục sản phẩm">
           <div class="wrap cats-row">
-            <a href="/san-pham">Tất cả</a>
-            {categories.filter((c) => (c.product_count ?? 1) > 0).map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}
+            <span class="cats-label d-only">Gợi ý tìm nhanh:</span>
+            <a href="/san-pham" class="m-only">Tất cả</a>
+            {shownCats.map((c) => <a href={`/danh-muc/${c.slug}`} class={quick.has(c.id) ? undefined : 'm-only'}>{c.name}</a>)}
+            <a href="/san-pham" class="cats-more d-only">Tất cả sản phẩm ›</a>
           </div>
         </nav>
         <main id="main">{props.children}</main>
