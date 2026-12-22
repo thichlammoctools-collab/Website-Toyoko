@@ -1,6 +1,7 @@
 import type { Staff } from './auth';
 import { can } from './auth';
 import { LOW_STOCK, type listStock, type StockFilter, type StockMove, type StockRow } from '../data/admin-catalog';
+import { Pager, splitName } from './pager';
 import { EmptyList, PageHead, FindBox, AdminLayout, FlashMsg, fmtTime, STATUS_VI, type Flash } from './views';
 
 interface View { q?: string; page: number; loc?: StockFilter }
@@ -15,7 +16,7 @@ export const stockQuery = (v: Partial<View> & { ok?: string }) => {
   return s ? `?${s}` : '';
 };
 
-const FILTERS: [StockFilter | undefined, string][] = [[undefined, 'Tất cả'], ['can-nhap', 'Cần nhập'], ['du-hang', 'Đủ hàng'], ['chua-theo-doi', 'Chưa theo dõi']];
+const FILTERS: [StockFilter | undefined, string][] = [[undefined, 'Tất cả'], ['can-nhap', 'Cần nhập'], ['du-hang', 'Đủ hàng'], ['chua-theo-doi', 'Chưa theo dõi'], ['an-sap-het', 'Đang ẩn, sắp hết']];
 const available = (r: StockRow) => (r.on_hand ?? 0) - (r.reserved ?? 0);
 
 function StockState({ r }: { r: StockRow }) {
@@ -25,11 +26,11 @@ function StockState({ r }: { r: StockRow }) {
   return n <= LOW_STOCK ? <span class="sk-tag low">Sắp hết</span> : <span class="sk-tag good">Đủ hàng</span>;
 }
 const Thumb = ({ r }: { r: StockRow }) => <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="56" height="56" />;
-const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=3" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
+const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=4" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
 
 /** Nút mở hộp nhập số ngay tại danh sách; không có JavaScript thì dẫn tới biểu mẫu ở trang chi tiết. */
 const ActionButton = ({ r, mode, label, primary }: { r: StockRow; mode: 'nhap' | 'kiem-ke'; label: string; primary?: boolean }) => (
-  <a class={primary ? 'btn primary' : 'btn'} href={`${BASE}/${r.variant_id}#${mode}`} data-stock={mode} data-id={r.variant_id} data-sku={r.sku} data-name={r.name} data-on-hand={r.on_hand ?? ''} data-reserved={r.reserved ?? 0} data-transit={r.in_transit} aria-label={`${label} ${r.sku}`}>{label}</a>
+  <a class={primary ? 'btn sk-in' : 'btn'} href={`${BASE}/${r.variant_id}#${mode}`} data-stock={mode} data-id={r.variant_id} data-sku={r.sku} data-name={r.name} data-on-hand={r.on_hand ?? ''} data-reserved={r.reserved ?? 0} data-transit={r.in_transit} aria-label={`${label} ${r.sku}`}>{label}</a>
 );
 
 export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }: Awaited<ReturnType<typeof listStock>> & { staff: Staff; view: View; flash?: Flash }) {
@@ -40,48 +41,46 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
       <Assets />
       <PageHead title="Tồn kho" count={`${counts.all} mã`} sub={warehouse?.name ?? 'Chưa có kho nào đang hoạt động'} />
       <div class="sk-flash"><FlashMsg f={flash} /></div>
+      <nav class="tabs" aria-label="Lọc tồn kho">
+        {FILTERS.filter(([k]) => k !== 'an-sap-het' || counts['an-sap-het'] > 0).map(([k, label]) => <a href={href({ loc: k })} class={view.loc === k ? 'on' : ''} aria-current={view.loc === k ? 'page' : undefined}>{label} <b>{counts[k ?? 'all']}</b></a>)}
+      </nav>
       <section class="ad-card toolbar">
       <form class="ad-search" method="get" action={BASE}>
         {view.loc && <input type="hidden" name="loc" value={view.loc} />}
         <FindBox q={view.q} placeholder="Tìm tên, mã SKU" />
       </form>
-      <nav class="tabs" aria-label="Lọc tồn kho">
-        {FILTERS.map(([k, label]) => <a href={href({ loc: k })} class={view.loc === k ? 'on' : ''} aria-current={view.loc === k ? 'page' : undefined}>{label} <b>{counts[k ?? 'all']}</b></a>)}
-      </nav>
       </section>
       {view.loc === 'chua-theo-doi' && counts['chua-theo-doi'] > 0 && <p class="sk-note">Các mã này chưa nhập tồn, nên hệ thống không chặn bán và không trừ kho. Nhập số lượng đang có để bắt đầu theo dõi.</p>}
       {rows.length === 0 ? (
         <EmptyList title={view.q ? `Không tìm thấy mã nào khớp “${view.q}”` : view.loc === 'can-nhap' ? 'Không có mã nào cần nhập thêm' : 'Không có mã nào ở mục này'}>{(view.q || view.loc) && <a class="btn" href={BASE}>Xem tất cả</a>}</EmptyList>
       ) : (
+        <div class="sk-table">
+        <div class="sk-row sk-header" aria-hidden="true"><span class="sk-img">Ảnh</span><span class="sk-info">Sản phẩm</span><div class="sk-qty"><span>Tồn kho</span><span>Luân chuyển</span><span>Có thể bán</span></div><span class="sk-act"></span></div>
         <ul class="sk-list">
-          {rows.map((r) => (
+          {rows.map((r) => { const [name, spec] = splitName(r.name); return (
             <li class={r.on_hand == null ? 'sk-row none' : 'sk-row'} id={`v-${r.variant_id}`}>
               <Thumb r={r} />
               <div class="sk-info">
-                <a class="sk-name" href={`${BASE}/${r.variant_id}`} title={r.name}>{r.name}</a>
+                <a class="sk-name" href={`${BASE}/${r.variant_id}`} title={r.name}>{name}</a>
+                {spec && <p class="sk-spec">{spec}</p>}
                 <div class="sk-meta"><strong>{r.sku}</strong>{r.variant_name && <span>{r.variant_name}</span>}<StockState r={r} />{r.status !== 'active' && <span class="sk-tag">{STATUS_VI[r.status] ?? r.status}</span>}</div>
               </div>
               <dl class="sk-qty">
-                <div><dt>Tồn kho</dt><dd>{r.on_hand ?? <span class="none">Chưa nhập</span>}</dd></div>
+                <div><dt>Tồn kho</dt><dd>{r.on_hand ?? <span class="none">—</span>}</dd></div>
                 <div><dt>Luân chuyển</dt><dd>{r.in_transit}</dd></div>
-                {r.on_hand != null && <div><dt>Có thể bán</dt><dd class={available(r) <= 0 ? 'out' : ''}>{available(r)}</dd>{!!r.reserved && <small>Đang giữ {r.reserved}</small>}</div>}
+                <div class={r.on_hand == null ? 'untracked' : undefined}><dt>Có thể bán</dt><dd class={r.on_hand != null && available(r) <= 0 ? 'out' : ''}>{r.on_hand == null ? '—' : available(r)}</dd>{!!r.reserved && <small>Đang giữ {r.reserved}</small>}</div>
               </dl>
               <div class="sk-act">
                 {!w ? <a class="btn" href={`${BASE}/${r.variant_id}`} aria-label={`Lịch sử ${r.sku}`}>Lịch sử</a>
-                  : r.on_hand == null ? <ActionButton r={r} mode="kiem-ke" label="Nhập tồn" primary />
+                  : r.on_hand == null ? <ActionButton r={r} mode="kiem-ke" label="Nhập tồn" />
                   : <><ActionButton r={r} mode="kiem-ke" label="Kiểm kê" /><ActionButton r={r} mode="nhap" label="Nhập kho" primary /></>}
               </div>
             </li>
-          ))}
+          ); })}
         </ul>
-      )}
-      {pages > 1 && (
-        <div class="pager">
-          {view.page > 1 && <a href={href({ page: view.page - 1 })}>← Trước</a>}
-          <span>Trang {view.page}/{pages}</span>
-          {view.page < pages && <a href={href({ page: view.page + 1 })}>Sau →</a>}
         </div>
       )}
+      <Pager page={view.page} pages={pages} total={counts[view.loc ?? 'all']} href={(p) => BASE + stockQuery({ ...view, page: p })} />
       {w && (
         <dialog class="sk-dialog" aria-labelledby="sk-dialog-title" data-base={BASE} data-query={stockQuery(view)}>
           <form method="post">

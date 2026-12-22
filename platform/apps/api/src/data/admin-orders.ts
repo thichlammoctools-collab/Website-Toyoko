@@ -10,10 +10,11 @@ export interface AdminOrderRow { id: string; code: string; status: OrderStatus; 
 export interface OrderPayment { id: string; provider: string; method: string | null; amount: number; status: string; paid_at: number | null; provider_ref: string | null; reference: string | null; note: string | null; has_receipt: number; voided_at: number | null; staff_id: string | null; staff_name: string | null }
 const PAGE = 25;
 
-export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; page: number; oldest?: boolean; refunds?: boolean }) {
+export async function listOrders(db: D1Database, f: { status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; page: number; oldest?: boolean; refunds?: boolean; since?: number }) {
   const where: string[] = []; const args: unknown[] = [];
   // Nhận nhiều trạng thái cách nhau bằng dấu phẩy (ô "Cần đóng gói" ở Tổng quan gồm confirmed và packing).
   const statuses = (f.status ?? '').split(',').filter(Boolean).slice(0, 20);
+  if (f.since) { where.push('created_at >= ?'); args.push(f.since); }
   if (statuses.length) { where.push(`status IN (${statuses.map(() => '?').join(',')})`); args.push(...statuses); }
   if (f.type) { where.push('customer_type = ?'); args.push(f.type); }
   if (f.pay) where.push(`(${payFilterSql(f.pay, PAID_SUM)})`);

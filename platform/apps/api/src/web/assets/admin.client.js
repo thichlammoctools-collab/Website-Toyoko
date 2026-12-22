@@ -234,3 +234,23 @@ document.addEventListener('click', function (e) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+
+// Thu gọn menu trái trên máy tính; admin-menu.js đã áp lựa chọn cũ trước khi vẽ trang.
+(function () {
+  function paint(btn) {
+    var on = document.documentElement.classList.contains('ad-small');
+    btn.setAttribute('aria-pressed', on);
+    btn.title = on ? 'Mở rộng menu' : 'Thu gọn menu';
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-mini]');
+    if (!btn) return;
+    var on = document.documentElement.classList.toggle('ad-small');
+    try { localStorage.setItem('ad-menu', on ? 'mini' : ''); } catch (x) { /* trình duyệt chặn lưu: chỉ giữ tới khi rời trang */ }
+    paint(btn);
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.querySelector('[data-mini]');
+    if (btn) paint(btn);
+  });
+})();

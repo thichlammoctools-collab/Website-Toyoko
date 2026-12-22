@@ -1,3 +1,4 @@
+import { Pager, paginate, PER_PAGE } from './pager';
 import type { ApplicationRow, ApplicationStatus } from '../data/dealer-review';
 import type { GroupRow } from '../data/groups';
 import { can, type Staff } from './auth';
@@ -8,7 +9,7 @@ const PILL: Record<ApplicationStatus, string> = { new: 'st st-cancelled', contac
 export const APP_TABS = { moi: 'new', 'da-lien-he': 'contacted', 'da-duyet': 'approved', 'tu-choi': 'rejected' } as const;
 export interface FailedForm { id: string; action: 'duyet' | 'tu-choi'; values: Record<string, unknown> }
 
-export function DealerApplicationsPage({ staff, rows, groups, tab, q, flash, failed }: { staff: Staff; rows: ApplicationRow[]; groups: GroupRow[]; tab?: keyof typeof APP_TABS; q?: string; flash?: Flash; failed?: FailedForm }) {
+export function DealerApplicationsPage({ staff, rows, groups, tab, q, page, flash, failed }: { page: number; staff: Staff; rows: ApplicationRow[]; groups: GroupRow[]; tab?: keyof typeof APP_TABS; q?: string; flash?: Flash; failed?: FailedForm }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   const needle = q?.toLocaleLowerCase('vi');
@@ -16,7 +17,10 @@ export function DealerApplicationsPage({ staff, rows, groups, tab, q, flash, fai
   const shown = found.filter((a) => !tab || a.status === APP_TABS[tab]);
   const fresh = rows.filter((a) => a.status === 'new').length;
   const href = (t?: string) => { const u = new URLSearchParams({ ...(t ? { loc: t } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/dang-ky-dai-ly${u ? '?' + u : ''}`; };
-  const inDialog = shown.some((a) => a.id === failed?.id);
+  // Pop up đang lỗi phải hiện được: nhảy tới trang chứa hồ sơ đó.
+  const at = failed ? shown.findIndex((a) => a.id === failed.id) : -1;
+  const pg = paginate(shown, at >= 0 ? Math.floor(at / PER_PAGE) + 1 : page);
+  const inDialog = at >= 0;
 
   const dialogs = (a: ApplicationRow) => {
     const openOk = failed?.id === a.id && failed.action === 'duyet'; const openNo = failed?.id === a.id && failed.action === 'tu-choi';
@@ -74,7 +78,7 @@ export function DealerApplicationsPage({ staff, rows, groups, tab, q, flash, fai
           </section>
           {shown.length === 0 && <EmptyList title="Không có đăng ký phù hợp" text={q ? 'Thử tên, số điện thoại hoặc công ty khác.' : 'Chưa có đăng ký nào ở mục này.'}><a class="btn" href="/quan-tri/dang-ky-dai-ly">Xem tất cả</a></EmptyList>}
           <div class="group-cards app-cards">
-            {shown.map((a) => {
+            {pg.rows.map((a) => {
               const open = a.status === 'new' || a.status === 'contacted';
               return (
                 <section class="ad-card">
@@ -101,6 +105,7 @@ export function DealerApplicationsPage({ staff, rows, groups, tab, q, flash, fai
               );
             })}
           </div>
+          <Pager base="/quan-tri/dang-ky-dai-ly" q={q} extra={tab ? { loc: tab } : undefined} page={pg.page} pages={pg.pages} total={pg.total} />
         </>
       )}
     </AdminLayout>

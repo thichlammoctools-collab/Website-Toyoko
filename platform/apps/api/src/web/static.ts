@@ -10,6 +10,7 @@ import appJs from './assets/app.client.js';
 import accountCss from './assets/account.css';
 import accountJs from './assets/account.client.js';
 import adminJs from './assets/admin.client.js';
+import adminMenuJs from './assets/admin-menu.client.js';
 import orderNewCss from './assets/order-new.css';
 import orderNewJs from './assets/order-new.client.js';
 import orderPrintCss from './assets/order-print.css';
@@ -45,6 +46,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'account.css': { body: accountCss, type: 'text/css; charset=utf-8' },
   'account.js': { body: accountJs, type: 'text/javascript; charset=utf-8' },
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
+  'admin-menu.js': { body: adminMenuJs, type: 'text/javascript; charset=utf-8' },
   'order-new.css': { body: orderNewCss, type: 'text/css; charset=utf-8' },
   'order-new.js': { body: orderNewJs, type: 'text/javascript; charset=utf-8' },
   'order-print.css': { body: orderPrintCss, type: 'text/css; charset=utf-8' },

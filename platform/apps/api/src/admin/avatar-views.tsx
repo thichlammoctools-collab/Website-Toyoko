@@ -13,6 +13,7 @@ export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarSta
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   return (
     <AdminLayout title={title} staff={staff} nav={self ? 'account' : 'staff'} parent={self ? undefined : PEOPLE}>
+      <div class="ad-mid">
       <PageHead title={title} back={self ? undefined : PEOPLE} />
       <FlashMsg f={flash} />
       <section class="ad-card av-card">
@@ -25,6 +26,7 @@ export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarSta
         {who.avatar && <form method="post" action={`${action}/xoa`} data-confirm="Xoá ảnh đại diện này?">{csrf}<button class="btn danger">Xoá ảnh</button></form>}
         <p class="hint">Ảnh PNG, JPG hoặc WebP, tối đa 5 MB. Ảnh được cắt vuông ở giữa. Chỉ người đăng nhập trang quản trị mới xem được.</p>
       </section>
+      </div>
     </AdminLayout>
   );
 }

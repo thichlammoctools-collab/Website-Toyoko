@@ -68,15 +68,34 @@ export interface AdminImage { id: string; r2_key: string; alt: string | null; so
 export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
 export interface AdminVariant { id: string; sku: string; barcode: string | null; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
-export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
+export const PRODUCT_TABS = ['dang-ban', 'nhap', 'an', 'het-hang'] as const;
+export type ProductTab = (typeof PRODUCT_TABS)[number];
+export const PRODUCT_SORTS = { '': 'p.updated_at DESC', ten: 'p.name, p.id', 'gia-tang': 'price IS NULL, price, p.name', 'gia-giam': 'price DESC, p.name' } as const;
+export type ProductSort = keyof typeof PRODUCT_SORTS;
+/** Số còn bán được của một sản phẩm, cộng mọi mã ở kho đang dùng; null khi chưa mã nào được nhập tồn. */
+const PRODUCT_AVAILABLE = '(SELECT SUM(i.on_hand - i.reserved) FROM product_variants v JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = p.id AND i.warehouse_id = ?1)';
+const PRODUCT_TAB_COND: Record<ProductTab, string> = {
+  'dang-ban': "p.status = 'active'",
+  nhap: "p.status = 'draft'",
+  an: "p.status IN ('hidden','discontinued')",
+  'het-hang': `COALESCE(${PRODUCT_AVAILABLE} <= 0, 0)`,
+};
+export interface ProductRow { id: string; name: string; slug: string; status: string; category_name: string | null; price: number | null; skus: string | null; image_key: string | null; available: number | null }
+
+export async function listProducts(db: D1Database, f: { q?: string; page: number; tab?: ProductTab; category?: string; sort?: ProductSort }) {
   const like = likeOf(f.q);
-  const where = like ? 'WHERE p.name LIKE ?1 OR p.slug LIKE ?1 OR EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.sku LIKE ?1)' : '';
-  const args = like ? [like] : [];
-  const [rows, total] = await Promise.all([
-    db.prepare(`SELECT p.id, p.name, p.slug, p.status, c.name AS category_name, (SELECT MIN(price_retail) FROM product_variants v WHERE v.product_id = p.id) AS price, (SELECT GROUP_CONCAT(sku, ', ') FROM product_variants v WHERE v.product_id = p.id) AS skus FROM products p LEFT JOIN categories c ON c.id = p.category_id ${where} ORDER BY p.updated_at DESC LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<{ id: string; name: string; slug: string; status: string; category_name: string | null; price: number | null; skus: string | null }>(),
-    db.prepare(`SELECT COUNT(*) AS n FROM products p ${where}`).bind(...args).first<{ n: number }>(),
-  ]);
-  return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+  const wh = (await defaultWarehouse(db))?.id ?? '';
+  // ?1 là kho, ?2 là từ khoá, ?3 là danh mục; câu nào cũng nhắc đủ ba tham số để số tham số luôn khớp.
+  const where = `?1 IS NOT NULL AND (?2 IS NULL OR p.name LIKE ?2 OR p.slug LIKE ?2 OR EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.sku LIKE ?2)) AND (?3 IS NULL OR p.category_id = ?3)`;
+  const args = [wh, like, f.category ?? null];
+  const counts = (await db.prepare(`SELECT COUNT(*) AS "all", ${PRODUCT_TABS.map((k) => `COALESCE(SUM(${PRODUCT_TAB_COND[k]}), 0) AS "${k}"`).join(', ')} FROM products p WHERE ${where}`).bind(...args).first<Record<ProductTab | 'all', number>>())!;
+  const total = counts[f.tab ?? 'all'];
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const page = Math.min(f.page, pages);
+  const rows = await db.prepare(`SELECT p.id, p.name, p.slug, p.status, c.name AS category_name, (SELECT MIN(price_retail) FROM product_variants v WHERE v.product_id = p.id) AS price, (SELECT GROUP_CONCAT(sku, ', ') FROM product_variants v WHERE v.product_id = p.id) AS skus,
+    (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key, ${PRODUCT_AVAILABLE} AS available
+    FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE ${where} AND ${f.tab ? PRODUCT_TAB_COND[f.tab] : '1'} ORDER BY ${PRODUCT_SORTS[f.sort ?? '']} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`).bind(...args).all<ProductRow>();
+  return { rows: rows.results, counts, total, page, pages };
 }
 
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
@@ -363,12 +382,14 @@ export interface StockRow { variant_id: string; sku: string; name: string; varia
 
 /** Có thể bán từ mức này trở xuống thì coi là cần nhập thêm (khớp số "Sắp hết hàng" ở Tổng quan). */
 export const LOW_STOCK = 3;
-export const STOCK_FILTERS = ['can-nhap', 'du-hang', 'chua-theo-doi'] as const;
+export const STOCK_FILTERS = ['can-nhap', 'du-hang', 'chua-theo-doi', 'an-sap-het'] as const;
 export type StockFilter = (typeof STOCK_FILTERS)[number];
 const STOCK_COND: Record<StockFilter, string> = {
   'can-nhap': `(i.on_hand - i.reserved <= ${LOW_STOCK} AND p.status = 'active')`,
   'du-hang': `(i.on_hand - i.reserved > ${LOW_STOCK})`,
   'chua-theo-doi': '(i.on_hand IS NULL)',
+  // Bốn mục cộng lại đúng bằng "Tất cả": mã sắp hết nhưng đang không bán thì không cần nhập gấp.
+  'an-sap-het': `COALESCE(i.on_hand - i.reserved <= ${LOW_STOCK} AND p.status <> 'active', 0)`,
 };
 const STOCK_COLS = `v.id AS variant_id, v.sku, p.name, p.status, v.name AS variant_name, i.on_hand, i.reserved, v.allow_backorder,
   (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key`;

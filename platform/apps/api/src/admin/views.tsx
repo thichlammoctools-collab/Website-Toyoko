@@ -1,3 +1,6 @@
+import { vnMonthStart } from '../data/dashboard';
+import { Pager, paginate, PER_PAGE, splitName } from './pager';
+import { Thumb } from './thumb';
 import type { Child } from 'hono/jsx';
 import { canRequestRefund } from '../data/refunds';
 import { formatVnd, ORDER_STATUS_LABEL } from '@toyoko/shared';
@@ -45,11 +48,12 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=33" />
+        <link rel="stylesheet" href="/assets/admin.css?v=37" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
+        <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=25" defer></script>
+        <script src="/assets/admin.js?v=26" defer></script>
       </head>
       <body>
         {staff ? (
@@ -63,6 +67,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
             <label for="ad-menu" class="ad-scrim"></label>
             <aside class="ad-side">
               <a href="/quan-tri/tong-quan" class="ad-brand"><i aria-hidden="true">T</i><span>TOYOKO<small>Quản trị</small></span></a>
+              <button type="button" class="ad-mini" data-mini aria-pressed="false" title="Thu gọn menu"><Ic name="chev" size={14} /><span>Thu gọn</span></button>
               <nav aria-label="Menu quản trị">
                 {navGroups(staff).filter((g) => !g.settings).map((g) => (
                   <div class="ad-group">
@@ -110,23 +115,25 @@ function navGroups(staff: Staff): NavGroup[] {
     ] },
     { title: 'Sản phẩm và kho', items: [
       { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: 'box', show: can(staff, 'products.read') },
+      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: 'grid', show: can(staff, 'products.write') },
       { key: 'stock', path: 'ton-kho', label: 'Tồn kho', icon: 'stack', show: can(staff, 'inventory.read') },
+    ] },
+    { title: 'Khách lẻ', items: [
+      { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: 'person', show: can(staff, 'customers.read') },
       { key: 'warranty', path: 'bao-hanh', label: 'Bảo hành', icon: 'shield', show: can(staff, 'warranty.read') },
     ] },
-    { title: 'Khách hàng và công nợ', items: [
-      { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: 'person', show: can(staff, 'customers.read') },
-      { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
+    { title: 'Đại lý', items: [
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
       { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
+      { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
     ] },
     { title: 'Báo cáo', items: [
-      { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: 'bag', show: can(staff, 'reports.read') },
       { key: 'report', path: 'bao-cao', label: 'Báo cáo', icon: 'chart', show: can(staff, 'reports.read') },
+      { key: 'retail', path: 'ban-le', label: 'Bán lẻ', icon: 'bag', show: can(staff, 'reports.read') },
       { key: 'export', path: 'xuat-misa', label: 'Xuất MISA', icon: 'out', show: can(staff, 'exports.write') },
     ] },
     // Ít dùng: nằm trong menu tài khoản ở đáy, không lẫn với việc hằng ngày.
     { title: 'Cài đặt', settings: true, items: [
-      { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: 'grid', show: can(staff, 'products.write') },
       { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: 'person', show: can(staff, 'customers.read') },
       { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: 'bell', show: owner },
       { key: 'staff', path: 'nhan-vien', label: 'Nhân viên', icon: 'person', show: owner },
@@ -137,7 +144,7 @@ function navGroups(staff: Staff): NavGroup[] {
   return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
 }
 
-const NavLink = ({ i, nav }: { i: NavItem; nav?: NavKey }) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''} aria-current={nav === i.key ? 'page' : undefined}><Ic name={i.icon} />{i.label}</a>;
+const NavLink = ({ i, nav }: { i: NavItem; nav?: NavKey }) => <a href={`/quan-tri/${i.path}`} class={nav === i.key ? 'on' : ''} aria-current={nav === i.key ? 'page' : undefined} title={i.label}><Ic name={i.icon} /><span>{i.label}</span></a>;
 
 /** Ảnh đại diện nhân viên; chưa có ảnh thì hiện chữ cái đầu của tên. */
 export const Avatar = ({ name, avatar }: { name: string; avatar: string | null }) => (avatar
@@ -265,17 +272,13 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
   );
 }
 
+export { Pager };
 export type Flash = { ok?: string; err?: string };
 export const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role="status">{f.ok}</p>}{f?.err && <p class="err" role="alert">{f.err}</p>}</>;
 
 const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
   <section class="ad-card toolbar"><form class="ad-search" method="get" action={action}><FindBox q={q} placeholder={placeholder} /></form></section>
 );
-export const Pager = ({ base, q, extra, page, pages }: { base: string; q?: string; extra?: Record<string, string>; page: number; pages: number }) => {
-  if (pages <= 1) return <></>;
-  const href = (p: number) => `${base}?${new URLSearchParams({ ...extra, ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
-  return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
-};
 const PRODUCTS = { path: '/quan-tri/san-pham', title: 'Sản phẩm' };
 const WARRANTY = { path: '/quan-tri/bao-hanh', title: 'Bảo hành' };
 const DEBTS = { path: '/quan-tri/cong-no', title: 'Công nợ' };
@@ -333,27 +336,6 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin }: { staff: Staf
           </section>
         )}
       </div>
-    </AdminLayout>
-  );
-}
-
-export function ProductsPage({ staff, rows, total, page, pages, q, flash }: { staff: Staff; rows: { id: string; name: string; slug: string; status: string; category_name: string | null; price: number | null; skus: string | null }[]; total: number; page: number; pages: number; q?: string; flash?: Flash }) {
-  const canEdit = can(staff, 'products.write');
-  return (
-    <AdminLayout title="Sản phẩm" staff={staff} nav="products">
-      <PageHead title="Sản phẩm" count={`${total} sản phẩm`} sub="Tìm theo tên hoặc mã SKU, bấm vào sản phẩm để xem và sửa.">{canEdit && <a href="/quan-tri/san-pham/moi" class="btn primary">+ Thêm sản phẩm</a>}</PageHead>
-      <FlashMsg f={flash} />
-      <Search action="/quan-tri/san-pham" q={q} placeholder="Tìm tên, mã SKU" />
-      {rows.length === 0 ? <EmptyList title={q ? `Không có sản phẩm nào khớp “${q}”` : 'Chưa có sản phẩm nào'} text={q ? 'Thử tên hoặc mã SKU khác.' : undefined}>{q && <a class="btn" href="/quan-tri/san-pham">Xoá tìm kiếm</a>}</EmptyList> : (
-      <section class="ad-card list-card">
-        <div class="list-h"><h2>Danh sách sản phẩm</h2><span>{rows.length} sản phẩm hiển thị</span></div>
-        <div class="table-wrap cards product-cards"><table>
-          <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th>SKU</th><th class="num">Giá</th><th>Trạng thái</th></tr></thead>
-          <tbody>{rows.map((r) => <tr><td class="c-name"><a href={`/quan-tri/san-pham/${r.id}`}>{r.name}</a></td><td data-l="Danh mục">{r.category_name ?? '—'}</td><td data-l="SKU">{r.skus}</td><td class="num" data-l="Giá"><strong>{r.price ? formatVnd(r.price) : 'Liên hệ'}</strong></td><td data-l="Trạng thái"><span class={`st ${r.status === 'active' ? 'st-completed' : r.status === 'draft' ? 'st-pending_confirm' : ''}`}>{STATUS_VI[r.status] ?? r.status}</span></td></tr>)}</tbody>
-        </table></div>
-      </section>
-      )}
-      <Pager base="/quan-tri/san-pham" q={q} page={page} pages={pages} />
     </AdminLayout>
   );
 }
@@ -577,23 +559,23 @@ const WarrantyPhotos = ({ base = '/quan-tri/bao-hanh', id, images }: { base?: st
   ))}</span>
 );
 /** Ba trang bảo hành đi cùng nhau. `waiting` là số khách tự kích hoạt đang chờ duyệt. */
-const WarrantyTabs = ({ on, waiting }: { on: 'all' | 'pending' | 'claims'; waiting?: number }) => (
+const WarrantyTabs = ({ on, waiting, claims }: { on: 'all' | 'pending' | 'claims'; waiting?: number; claims?: number }) => (
   <nav class="tabs" aria-label="Bảo hành">
     <a href="/quan-tri/bao-hanh" class={on === 'all' ? 'on' : ''}>Phiếu bảo hành</a>
     <a href="/quan-tri/bao-hanh/cho-duyet" class={on === 'pending' ? 'on' : ''}>Khách kích hoạt chờ duyệt{waiting ? <b>{waiting}</b> : null}</a>
-    <a href="/quan-tri/bao-hanh/yeu-cau" class={on === 'claims' ? 'on' : ''}>Yêu cầu bảo hành</a>
+    <a href="/quan-tri/bao-hanh/yeu-cau" class={on === 'claims' ? 'on' : ''}>Yêu cầu bảo hành{claims ? <b>{claims}</b> : null}</a>
   </nav>
 );
 const WARRANTY_SOURCE: Record<string, string> = { store: 'Mua tại cửa hàng', dealer: 'Đại lý', online: 'Online' };
-export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, dealers, skus, form, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; waiting: number; dealers: DealerOption[]; skus: SkuOption[]; form?: Record<string, unknown>; flash?: Flash }) {
+export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, claims, dealers, skus, form, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; waiting: number; claims: number; dealers: DealerOption[]; skus: SkuOption[]; form?: Record<string, unknown>; flash?: Flash }) {
   const v = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const now = Date.now();
   return (
     <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
-      <PageHead title="Bảo hành điện tử" count={`${total} phiếu`} sub="Kích hoạt, tra cứu phiếu bảo hành và xử lý yêu cầu của khách.">{can(staff, 'warranty.write') && <button type="button" class="btn primary" data-dialog="warranty-new">+ Kích hoạt bảo hành</button>}</PageHead>
+      <PageHead title="Bảo hành điện tử" count={`${total} phiếu`} >{can(staff, 'warranty.write') && <button type="button" class="btn primary" data-dialog="warranty-new">+ Kích hoạt bảo hành</button>}</PageHead>
       {!form && <FlashMsg f={flash} />}
-      <WarrantyTabs on="all" waiting={waiting} />
+      <WarrantyTabs on="all" waiting={waiting} claims={claims} />
       <link rel="stylesheet" href="/assets/scan.css?v=2" />
       <script src="/assets/scan.js?v=1" defer></script>
       <script src="/assets/warranty-scan.js?v=1" defer></script>
@@ -622,14 +604,27 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, deal
       )}
       <Search action="/quan-tri/bao-hanh" q={q} placeholder="Tìm theo mã BH, serial, số điện thoại, đại lý" />
       {rows.length === 0 ? <EmptyList title={q ? `Không có phiếu nào khớp “${q}”` : 'Chưa có phiếu bảo hành nào'} text={q ? 'Thử số điện thoại, mã bảo hành hoặc serial khác.' : 'Phiếu được tạo khi sản phẩm được kích hoạt bảo hành.'}>{q && <a class="btn" href="/quan-tri/bao-hanh">Xoá tìm kiếm</a>}</EmptyList> : (
-      <div class="table-wrap cards"><table>
-        <thead><tr><th>Mã BH</th><th>Sản phẩm</th><th>Serial</th><th>Điện thoại</th><th>Nơi bán</th><th>Ảnh khi mua</th><th>Kích hoạt</th><th>Hết hạn</th></tr></thead>
-        <tbody>{rows.map((w) => (
-          <tr class={w.expires_at < now ? 'off' : ''}><td><strong>{w.code}</strong></td><td>{w.product_name} ({w.sku})</td><td data-l="Serial">{w.serial}</td><td data-l="Điện thoại">{w.phone}</td><td data-l="Nơi bán">{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</td><td data-l="Ảnh khi mua"><WarrantyPhotos id={w.id} images={w.images} /></td><td data-l="Kích hoạt">{fmtTime(w.activated_at)}</td><td data-l="Hết hạn">{fmtTime(w.expires_at)}{w.expires_at < now ? ' (hết hạn)' : ''}</td></tr>
-        ))}</tbody>
-      </table></div>
+      <div class="lt lt-warranty">
+        <div class="lt-head" aria-hidden="true"><span>Ảnh</span><span>Sản phẩm</span><span>Serial</span><span>Khách · Nơi bán</span><span>Kích hoạt</span><span>Hết hạn</span><span>Trạng thái</span></div>
+        <ul>{rows.map((w) => {
+          const [name, spec] = splitName(w.product_name);
+          const left = Math.ceil((w.expires_at - now) / 86_400_000);
+          const state = w.expires_at < now ? 'out' : left <= 30 ? 'soon' : 'ok';
+          return (
+            <li class={state === 'out' ? 'off' : undefined}>
+              <Thumb image={w.image_key} />
+              <div class="lt-name"><strong>{name}</strong><small>{w.code} · {w.sku}{spec && <> · {spec}</>}</small></div>
+              <div data-l="Serial">{w.serial}</div>
+              <div data-l="Khách"><strong>{w.phone}</strong><small>{w.dealer_name ? `Đại lý: ${w.dealer_name}` : WARRANTY_SOURCE[w.source]}</small>{w.images && <WarrantyPhotos id={w.id} images={w.images} />}</div>
+              <div data-l="Kích hoạt">{fmtDay(w.activated_at)}</div>
+              <div data-l="Hết hạn"><strong>{fmtDay(w.expires_at)}</strong>{state !== 'out' && <small class={state === 'soon' ? 'warn' : undefined}>còn {left} ngày</small>}</div>
+              <div class="lt-st"><span class={`st ${state === 'ok' ? 'st-completed' : state === 'soon' ? 'st-pending_confirm' : ''}`}>{state === 'ok' ? 'Còn hạn' : state === 'soon' ? 'Sắp hết hạn' : 'Hết hạn'}</span></div>
+            </li>
+          );
+        })}</ul>
+      </div>
       )}
-      <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
+      <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} total={total} q={q} />
     </AdminLayout>
   );
 }
@@ -654,19 +649,20 @@ export function ExportPage({ staff, flash }: { staff: Staff; flash?: Flash }) {
 }
 
 /** Khách tự quét mã và gửi: nhân viên xem ảnh, chọn đại lý rồi duyệt hoặc từ chối. */
-export function WarrantyRequestsPage({ staff, rows, dealers, skus, flash }: { staff: Staff; rows: WarrantyRequestRow[]; dealers: DealerOption[]; skus: SkuOption[]; flash?: Flash }) {
+export function WarrantyRequestsPage({ staff, rows: all, page: at, dealers, skus, flash }: { page: number; staff: Staff; rows: WarrantyRequestRow[]; dealers: DealerOption[]; skus: SkuOption[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const w = can(staff, 'warranty.write');
+  const { rows, ...pg } = paginate(all, at);
   return (
     <AdminLayout title="Kích hoạt chờ duyệt" staff={staff} nav="warranty" parent={WARRANTY}>
-      <PageHead title="Khách kích hoạt chờ duyệt" count={`${rows.length} yêu cầu`} sub="Xem ảnh khách gửi, chọn nơi bán rồi duyệt hoặc từ chối." />
-      <WarrantyTabs on="pending" waiting={rows.length} />
+      <PageHead title="Khách kích hoạt chờ duyệt" count={`${all.length} yêu cầu`} sub="Xem ảnh khách gửi, chọn nơi bán rồi duyệt hoặc từ chối." />
+      <WarrantyTabs on="pending" waiting={all.length} />
       <FlashMsg f={flash} />
       {rows.length === 0 && <EmptyList title="Không có yêu cầu nào chờ duyệt" text="Khách quét mã trên sản phẩm và gửi thông tin thì sẽ hiện ở đây." />}
       <datalist id="warranty-skus">{skus.map((s) => <option value={s.sku}>{s.name}</option>)}</datalist>
       {rows.map((r) => (
         <section class="ad-card">
-          <div class="list-h"><h2>{r.product_name}</h2><span>Gửi lúc {fmtTime(r.created_at)}</span></div>
+          <div class="list-h with-img"><Thumb image={r.image_key} /><h2>{r.product_name}</h2><span>Gửi ngày {fmtDay(r.created_at)}</span></div>
           <dl class="facts">
             <div><dt>Mã SKU</dt><dd>{r.sku}</dd></div>
             <div><dt>Số serial</dt><dd>{r.serial}</dd></div>
@@ -690,24 +686,26 @@ export function WarrantyRequestsPage({ staff, rows, dealers, skus, flash }: { st
           </>}
         </section>
       ))}
+      <Pager base="/quan-tri/bao-hanh/cho-duyet" {...pg} />
     </AdminLayout>
   );
 }
 
 const CLAIM_ST: Record<string, string> = { received: 'st-pending_confirm', repairing: 'st-confirmed', done: 'st-completed', rejected: 'st-cancelled' };
 const CLAIM_LABEL: Record<string, string> = { received: 'Mới nhận', repairing: 'Đang sửa', done: 'Đã xong', rejected: 'Từ chối' };
-export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRow[]; flash?: Flash }) {
+export function ClaimsPage({ staff, rows: all, page: at, flash }: { page: number; staff: Staff; rows: ClaimRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const w = can(staff, 'warranty.write');
+  const { rows, ...pg } = paginate(all, at);
   return (
     <AdminLayout title="Yêu cầu bảo hành" staff={staff} nav="warranty" parent={WARRANTY}>
-      <PageHead title="Yêu cầu bảo hành" count={`${rows.length} yêu cầu`} sub="Khách báo lỗi trên website. Cập nhật tình trạng để khách theo dõi." />
+      <PageHead title="Yêu cầu bảo hành" count={`${all.length} yêu cầu`} sub="Khách báo lỗi trên website. Cập nhật tình trạng để khách theo dõi." />
       <WarrantyTabs on="claims" />
       <FlashMsg f={flash} />
       {rows.length === 0 && <EmptyList title="Chưa có yêu cầu bảo hành nào" text="Khách báo lỗi trên website thì sẽ hiện ở đây." />}
       {rows.map((c) => (
         <section class="ad-card">
-          <div class="list-h"><h2>{c.product_name}</h2><span class={`st ${CLAIM_ST[c.status] ?? ''}`}>{CLAIM_LABEL[c.status]}</span></div>
+          <div class="list-h with-img"><Thumb image={c.image_key} /><h2>{c.product_name}</h2><span class={`st ${CLAIM_ST[c.status] ?? ''}`}>{CLAIM_LABEL[c.status]}</span></div>
           <dl class="facts">
             <div><dt>Khách báo</dt><dd>{c.description}</dd></div>
             <div><dt>Điện thoại khách</dt><dd>{c.phone}</dd></div>
@@ -727,6 +725,7 @@ export function ClaimsPage({ staff, rows, flash }: { staff: Staff; rows: ClaimRo
           )}
         </section>
       ))}
+      <Pager base="/quan-tri/bao-hanh/yeu-cau" {...pg} />
     </AdminLayout>
   );
 }
@@ -757,6 +756,9 @@ const FilterSelect = ({ name, label, value, options }: { name: string; label: st
 );
 const ORDER_FILTER: [string, string][] = [['co', 'Đã có đơn'], ['chua', 'Chưa có đơn']];
 const JOINED_FILTER: [string, string][] = [['30', '30 ngày qua'], ['90', '90 ngày qua'], ['365', '1 năm qua']];
+/** Khách chưa có ảnh: chữ cái đầu của tên trên nền màu, mỗi người giữ một màu cố định. */
+const Initial = ({ name }: { name: string }) => <span class={`ini ini-${[...name].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % 6}`} aria-hidden="true">{[...name.trim().split(/\s+/).pop()!][0]?.toUpperCase() ?? '?'}</span>;
+
 const activeParams = (o: Record<string, string | undefined>) => Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => !!e[1]));
 
 export function CustomersPage({ staff, rows, total, page, pages, q, filter, flash, form, editId }: { staff: Staff; rows: AccountRow[]; total: number; page: number; pages: number; q?: string; filter: AccountFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
@@ -801,7 +803,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
             const title = a.name || a.email;
             return (
               <tr>
-                <td class="c-who"><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</td>
+                <td class="c-who"><span class="who-ava"><Initial name={title} /><span><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</span></span></td>
                 <td class="c-info c-company">{a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
                 <td class="c-info c-contact">{a.address && <p class="muted c-addr">{a.address}</p>}</td>
                 <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
@@ -826,7 +828,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
         </tbody>
       </table></div>
       )}
-      <Pager base="/quan-tri/khach-hang" q={q} extra={active} page={page} pages={pages} />
+      <Pager base="/quan-tri/khach-hang" q={q} extra={active} page={page} pages={pages} total={total} />
     </AdminLayout>
   );
 }
@@ -931,12 +933,13 @@ export function GroupsPage({ staff, rows, flash, q, state, form, editId }: { sta
 type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null };
 const daysPast = (due: number) => Math.max(1, Math.ceil((Date.now() - due) / 86_400_000));
 
-export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Staff; rows: DebtRow[]; pending: { orders: number; total: number }; q?: string; overdueOnly?: boolean }) {
+export function DebtsPage({ staff, rows, pending, q, overdueOnly, page }: { page: number; staff: Staff; rows: DebtRow[]; pending: { orders: number; total: number }; q?: string; overdueOnly?: boolean }) {
   const total = rows.reduce((s, r) => s + r.owed, 0); const over = rows.reduce((s, r) => s + r.overdue, 0);
   const late = rows.filter((r) => r.overdue > 0).length;
   const needle = q?.toLocaleLowerCase('vi');
   const shown = rows.filter((r) => (!overdueOnly || r.overdue > 0) && (!needle || [r.company_name, r.name, r.email].some((x) => x?.toLocaleLowerCase('vi').includes(needle))));
   const href = (onlyLate: boolean) => { const u = new URLSearchParams({ ...(onlyLate ? { loc: 'qua-han' } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/cong-no${u ? '?' + u : ''}`; };
+  const pg = paginate(shown, page);
   return (
     <AdminLayout title="Công nợ" staff={staff} nav="debts">
       <PageHead title="Công nợ khách hàng" sub="Số tiền đại lý còn nợ, khoản quá hạn và hạn trả gần nhất." />
@@ -961,7 +964,7 @@ export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Sta
             <EmptyList title="Không có khách phù hợp" text={q ? 'Thử tên, công ty hoặc email khác.' : 'Chưa có khách nào quá hạn.'}>{(q || overdueOnly) && <a class="btn" href="/quan-tri/cong-no">Xem tất cả</a>}</EmptyList>
           )}
           <div class="debt-list">
-            {shown.map((r) => (
+            {pg.rows.map((r) => (
               <a class={r.overdue ? 'debt late' : 'debt'} href={`/quan-tri/cong-no/${r.id}`}>
                 <span class="who-name"><strong>{r.company_name || r.name || r.email}</strong><span class="muted">{r.email}</span></span>
                 <span class="money"><strong>{formatVnd(r.owed)}</strong>
@@ -973,6 +976,7 @@ export function DebtsPage({ staff, rows, pending, q, overdueOnly }: { staff: Sta
               </a>
             ))}
           </div>
+          <Pager base="/quan-tri/cong-no" q={q} extra={overdueOnly ? { loc: 'qua-han' } : undefined} page={pg.page} pages={pg.pages} total={pg.total} />
         </>
       ) : (
         <section class="ad-card empty-state">
@@ -1094,7 +1098,7 @@ const DealerGroupFields = ({ v, groups }: { v: (k: string) => string; groups: Gr
 );
 
 /** `form` là dữ liệu vừa gửi bị lỗi: mở lại đúng pop up (thêm mới, hoặc sửa hồ sơ của `editId`) và giữ nguyên chữ đã nhập. */
-export function DealersPage({ staff, rows, shown, groups, q, filter, flash, form, editId }: { staff: Staff; rows: DealerRow[]; shown: DealerRow[]; groups: GroupRow[]; q?: string; filter: DealerFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
+export function DealersPage({ staff, rows, shown, groups, q, filter, page, flash, form, editId }: { page: number; staff: Staff; rows: DealerRow[]; shown: DealerRow[]; groups: GroupRow[]; q?: string; filter: DealerFilter; flash?: Flash; form?: Record<string, unknown>; editId?: string }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
   const typed = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
@@ -1103,6 +1107,8 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, flash, form
   const total = rows.reduce((s, r) => s + r.sales, 0);
   const buying = rows.filter((r) => r.orders > 0).length;
   const active = activeParams({ don: filter.orders, 'tham-gia': filter.joined, nhom: filter.group, han: filter.term });
+  const at = form && editId ? shown.findIndex((r) => r.id === editId) : -1;
+  const pg = paginate(shown, at >= 0 ? Math.floor(at / PER_PAGE) + 1 : page);
   return (
     <AdminLayout title="Đại lý" staff={staff} nav="dealers">
       <PageHead title="Đại lý" count={`${rows.length} đại lý`} sub="Hồ sơ, nhóm giá, hạng và doanh số 12 tháng của từng đại lý.">{canEdit && <button type="button" class="btn primary" data-dialog="dealer-new">+ Thêm đại lý</button>}</PageHead>
@@ -1145,7 +1151,7 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, flash, form
         ? <EmptyList title="Không tìm thấy đại lý phù hợp" text="Thử tên, số điện thoại hoặc bộ lọc khác."><a class="btn" href="/quan-tri/dai-ly">Xoá tìm và lọc</a></EmptyList>
         : <EmptyList title="Chưa có đại lý" text={canEdit ? 'Bấm "+ Thêm đại lý" để tạo đại lý đầu tiên.' : undefined} />)}
       <div class="dealer-list">
-        {shown.map((r) => {
+        {pg.rows.map((r) => {
           const title = r.company_name || r.name || r.email;
           const editing = !!form && r.id === editId;
           const person = r.contact_name || (title !== r.name ? r.name : null);
@@ -1194,6 +1200,7 @@ export function DealersPage({ staff, rows, shown, groups, q, filter, flash, form
           );
         })}
       </div>
+      <Pager base="/quan-tri/dai-ly" q={q} extra={active} page={pg.page} pages={pg.pages} total={pg.total} />
     </AdminLayout>
   );
 }
@@ -1244,14 +1251,15 @@ export function DealerDetailPage({ staff, d, flash }: { staff: Staff; d: { acc: 
 
 const pct = (now: number, before: number) => (before > 0 ? `${now >= before ? '+' : '−'}${Math.round((Math.abs(now - before) / before) * 100)}%` : now > 0 ? 'mới' : '—');
 
-const Kpi = ({ label, icon, value, note, hot, bad }: { label: string; icon: AdminIcon; value: string; note: string; hot?: boolean; bad?: boolean }) => (
-  <div class={hot ? 'kpi hot' : 'kpi'}>
+const Kpi = ({ label, icon, value, note, hot, bad, href }: { label: string; icon: AdminIcon; value: string; note: string; hot?: boolean; bad?: boolean; href?: string }) => {
+  const body = <>
     <span>{label}<Ic name={icon} size={16} /></span>
     <strong class={value.length > 11 ? 'long' : ''}>{value}</strong>
     <small class={bad ? 'err' : ''}>{note}</small>
-  </div>
-);
-const Empty = ({ icon, text }: { icon: AdminIcon; text: string }) => <p class="empty"><Ic name={icon} />{text}</p>;
+  </>;
+  const cls = hot ? 'kpi hot' : 'kpi';
+  return href ? <a class={cls} href={href}>{body}</a> : <div class={cls}>{body}</div>;
+};const Empty = ({ icon, text }: { icon: AdminIcon; text: string }) => <p class="empty"><Ic name={icon} />{text}</p>;
 
 export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
   const todo = d.todo;
@@ -1278,7 +1286,12 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
   const days = d.sales?.days ?? [];
   const total = days.reduce((n, x) => n + x.revenue, 0);
   const max = Math.max(1, ...days.map((x) => x.revenue));
-  const newOrders = d.orders && <Kpi label="Đơn mới hôm nay" icon="bag" value={String(d.orders.today)} note={`Tháng này ${d.orders.month} đơn`} hot={d.orders.today > 0} />;
+  // Thẻ chỉ có khi nhân viên được xem số liệu đó, nên trang đích cũng mở được. Khoảng ngày khớp cách tính ở thẻ.
+  const today = vnDay(Date.now());
+  const monthStart = `${today.slice(0, 8)}01`;
+  const lastMonthEnd = vnDay(vnMonthStart(Date.now()) - 1);
+  const report = (from: string, to: string) => `/quan-tri/bao-cao?from=${from}&to=${to}`;
+  const newOrders = d.orders && <Kpi href="/quan-tri/don-hang?ngay=hom-nay" label="Đơn mới hôm nay" icon="bag" value={String(d.orders.today)} note={`Tháng này ${d.orders.month} đơn`} hot={d.orders.today > 0} />;
   return (
     <AdminLayout title="Tổng quan" staff={staff} nav="home">
       <div class="dash">
@@ -1289,11 +1302,11 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
         {!d.todo && !d.sales && !d.debts && !d.dealers && <p class="muted">Tài khoản của bạn chưa được cấp quyền xem số liệu. Mở menu để vào phần việc của bạn.</p>}
         {(d.sales || d.orders || d.debts) && (
           <div class="kpis">
-            {d.sales && <Kpi label="Doanh thu hôm nay" icon="chart" value={formatVnd(d.sales.today)} note={`Hôm qua ${formatVnd(d.sales.yesterday)} (${pct(d.sales.today, d.sales.yesterday)})`} />}
-            {d.sales && <Kpi label="Doanh thu tháng này" icon="calendar" value={formatVnd(d.sales.month)} note={`Cùng kỳ tháng trước ${formatVnd(d.sales.lastMonthSamePeriod)} (${pct(d.sales.month, d.sales.lastMonthSamePeriod)})`} />}
-            {d.sales && <Kpi label="Cả tháng trước" icon="chart" value={formatVnd(d.sales.lastMonth)} note="Tính theo ngày giao, không gồm ship" />}
+            {d.sales && <Kpi href={report(today, today)} label="Doanh thu hôm nay" icon="chart" value={formatVnd(d.sales.today)} note={`Hôm qua ${formatVnd(d.sales.yesterday)} (${pct(d.sales.today, d.sales.yesterday)})`} />}
+            {d.sales && <Kpi href={report(monthStart, today)} label="Doanh thu tháng này" icon="calendar" value={formatVnd(d.sales.month)} note={`Cùng kỳ tháng trước ${formatVnd(d.sales.lastMonthSamePeriod)} (${pct(d.sales.month, d.sales.lastMonthSamePeriod)})`} />}
+            {d.sales && <Kpi href={report(`${lastMonthEnd.slice(0, 8)}01`, lastMonthEnd)} label="Cả tháng trước" icon="chart" value={formatVnd(d.sales.lastMonth)} note="Tính theo ngày giao, không gồm ship" />}
             {newOrders}
-            {d.debts && <Kpi label="Công nợ phải thu" icon="card" value={formatVnd(d.debts.owed)} bad={d.debts.overdue > 0} note={d.debts.overdue ? `Quá hạn ${formatVnd(d.debts.overdue)} (${d.debts.overdueCustomers} khách)` : `${d.debts.customers} khách đang nợ, chưa quá hạn`} />}
+            {d.debts && <Kpi href="/quan-tri/cong-no" label="Công nợ phải thu" icon="card" value={formatVnd(d.debts.owed)} bad={d.debts.overdue > 0} note={d.debts.overdue ? `Quá hạn ${formatVnd(d.debts.overdue)} (${d.debts.overdueCustomers} khách)` : `${d.debts.customers} khách đang nợ, chưa quá hạn`} />}
           </div>
         )}
         {items.length > 0 && (
@@ -1311,7 +1324,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
                 <p class="dash-sum"><strong>{formatVnd(total)}</strong><span>Theo ngày giao · Không gồm ship</span></p>
                 <div class={total > 0 ? 'days' : 'days none'}>
                   {total === 0 && <p>Chưa ghi nhận doanh thu trong giai đoạn này.</p>}
-                  <div>{days.map((x) => <div title={`${x.day}: ${formatVnd(x.revenue)} (${x.orders} đơn)`}>{total > 0 && <i style={`height:${Math.round((x.revenue / max) * 100)}%`}></i>}</div>)}</div>
+                  <div>{days.map((x) => <a href={report(x.day, x.day)} title={`${x.day}: ${formatVnd(x.revenue)} (${x.orders} đơn)`} aria-label={`Báo cáo ngày ${x.day}: ${formatVnd(x.revenue)}`}>{total > 0 && <i style={`height:${Math.round((x.revenue / max) * 100)}%`}></i>}</a>)}</div>
                   <div class="axis">{days.map((x) => <span>{x.day.slice(8)}</span>)}</div>
                 </div>
               </section>
@@ -1340,7 +1353,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
               <section class="ad-card">
                 <h2>Bán chạy tháng này</h2>
                 {d.sales.top.length === 0 ? <Empty icon="chart" text="Chưa có đơn đã giao trong tháng." /> : (
-                  <ul>{d.sales.top.map((t) => <li><div>{t.name}<small>{t.sku} · {t.quantity} cái</small></div><div><b>{formatVnd(t.revenue)}</b></div></li>)}</ul>
+                  <ul>{d.sales.top.map((t) => <li><div>{can(staff, 'products.read') ? <a href={`/quan-tri/san-pham?q=${encodeURIComponent(t.sku)}`}>{t.name}</a> : t.name}<small>{t.sku} · {t.quantity} cái</small></div><div><b>{formatVnd(t.revenue)}</b></div></li>)}</ul>
                 )}
               </section>
             )}

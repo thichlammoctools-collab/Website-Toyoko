@@ -86,7 +86,7 @@ describe('quản trị: tồn kho', () => {
     await setStock(env.DB, 'w1', 'vlow', 3);
     await setStock(env.DB, 'w1', 'vout', 0);
     const list = async (loc?: 'can-nhap' | 'du-hang' | 'chua-theo-doi') => { const r = await listStock(env.DB, { q: 'KHO-', page: 1, loc }); return { skus: r.rows.map((x) => x.sku), total: r.total, counts: r.counts }; };
-    expect((await list()).counts).toEqual({ all: 3, 'can-nhap': 2, 'du-hang': 0, 'chua-theo-doi': 1 });
+    expect((await list()).counts).toEqual({ all: 3, 'can-nhap': 2, 'du-hang': 0, 'chua-theo-doi': 1, 'an-sap-het': 0 });
     expect(await list('can-nhap')).toMatchObject({ skus: ['KHO-OUT', 'KHO-LOW'], total: 2 }); // ít nhất lên trước
     expect((await list('chua-theo-doi')).skus).toEqual(['KHO-NONE']);
 
@@ -371,7 +371,7 @@ describe('menu dọc', () => {
   it('nhóm theo chức năng và chỉ hiện mục được phép', async () => {
     const own = await (await call('/quan-tri/don-hang', { headers: { cookie: ownerCk } })).text();
     expect(own).toContain('class="ad-side"');
-    for (const t of ['Bán hàng', 'Sản phẩm và kho', 'Khách hàng và công nợ', 'Báo cáo', 'Cài đặt', 'Phân quyền']) expect(own).toContain(t);
+    for (const t of ['Bán hàng', 'Sản phẩm và kho', 'Khách lẻ', 'Đại lý', 'Báo cáo', 'Cài đặt', 'Phân quyền']) expect(own).toContain(t);
     const wh = await (await call('/quan-tri/don-hang', { headers: { cookie: wareCk } })).text();
     expect(wh).not.toContain('Phân quyền');
     expect(wh).not.toContain('Công nợ');

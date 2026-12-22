@@ -50,6 +50,7 @@ export function NotifyPage({ staff, tab, feed, owner, flash }: { staff: Staff; t
   const tabLink = (key: NotifyTab, label: string, n?: number) => <a href={key === 'moi' ? '/quan-tri/thong-bao' : `/quan-tri/thong-bao?tab=${key}`} class={tab === key ? 'on' : ''}>{label}{n != null && <b>{n}</b>}</a>;
   return (
     <AdminLayout title="Thông báo" staff={staff} nav="notify">
+      <div class={owner && tab === 'cai-dat' ? 'ad-mid' : undefined}>
       <PageHead title="Thông báo" count={feed.unread ? `${unreadLabel(feed)} chưa đọc` : undefined} sub="Việc mới cần xử lý, theo đúng phần bạn được phân quyền.">
         {tab === 'moi' && feed.unread > 0 && <ReadAll staff={staff} cls="btn" label="Đánh dấu đã đọc hết" />}
       </PageHead>
@@ -79,6 +80,7 @@ export function NotifyPage({ staff, tab, feed, owner, flash }: { staff: Staff; t
           </form>
         </section>
       )}
+      </div>
     </AdminLayout>
   );
 }
