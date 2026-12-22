@@ -235,6 +235,11 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
             <div><dt>Khách hàng</dt><dd>{r.customer_name} · {r.customer_phone}</dd></div>
             <div><dt>Cần hoàn</dt><dd>{formatVnd(r.amount)}</dd></div>
             <div><dt>Lý do</dt><dd>{r.reason}</dd></div>
+            {r.payee_bank && <>
+              <div><dt>Ngân hàng</dt><dd>{r.payee_bank}</dd></div>
+              <div><dt>Số tài khoản</dt><dd>{r.payee_account_no}</dd></div>
+              <div><dt>Chủ tài khoản</dt><dd>{r.payee_account_name ?? 'Chưa nhập'}</dd></div>
+            </>}
           </dl>
           {canDo ? (
             <form method="post" action={`/quan-tri/hoan-tien/${r.id}/hoan-xong`} class="inline refund-done">

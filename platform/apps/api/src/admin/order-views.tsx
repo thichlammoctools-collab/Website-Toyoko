@@ -322,7 +322,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
                 {ghnCod && <p class="warn">GHN đang thu hộ {formatVnd(ghnCod)}. Nếu khách đã trả trước, hãy sửa tiền thu hộ trên GHN.</p>}
               </PayDialog>
             )}
-            {money && d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}</p>)}
+            {money && d.refundRequests.map((r) => <p class={r.status === 'pending' ? 'err' : 'muted'}>Hoàn tiền {formatVnd(r.amount)} ({r.status === 'pending' ? 'chờ xử lý' : 'đã hoàn'}): {r.reason}{r.payee_bank && <><br />Hoàn về: {[r.payee_bank, r.payee_account_no, r.payee_account_name].filter(Boolean).join(' · ')}</>}</p>)}
             {refundLink && <p class="right"><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
           </section>
           <section class="ad-card">
