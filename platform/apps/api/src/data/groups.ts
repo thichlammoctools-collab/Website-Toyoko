@@ -33,7 +33,7 @@ export function dueAt(deliveredAt: number, days: number, mode: 'per_order' | 'mo
   return vnDayStart(deliveredAt) + (days + 1) * DAY - 1;
 }
 
-export interface DebtOrder { code: string; total: number; delivered_at: number; debt_days: number; debt_mode: 'per_order' | 'monthly' }
+export interface DebtOrder { code: string; total: number; delivered_at: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; invoice_no?: string | null; invoice_date?: number | null }
 export interface LedgerLine extends DebtOrder { due: number; paid: number; remaining: number; overdue: boolean; statement: string }
 export interface Ledger { lines: LedgerLine[]; owed: number; overdue: number; paidTotal: number; nextDue: number | null }
 
@@ -68,7 +68,7 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
   const acc = await db.prepare('SELECT id, email, name, company_name FROM customer_accounts WHERE id = ?').bind(accountId).first<{ id: string; email: string; name: string | null; company_name: string | null }>();
   if (!acc) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const [orders, pays] = await Promise.all([
-    db.prepare("SELECT code, total, delivered_at, debt_days, debt_mode FROM orders WHERE on_credit = 1 AND lower(customer_email) = ? AND status IN ('delivered','completed') AND delivered_at IS NOT NULL").bind(acc.email).all<DebtOrder>(),
+    db.prepare("SELECT code, total, delivered_at, debt_days, debt_mode, invoice_no, invoice_date FROM orders WHERE on_credit = 1 AND lower(customer_email) = ? AND status IN ('delivered','completed') AND delivered_at IS NOT NULL").bind(acc.email).all<DebtOrder>(),
     db.prepare('SELECT id, amount, method, note, paid_at FROM debt_payments WHERE account_id = ? ORDER BY paid_at DESC, created_at DESC').bind(accountId).all<{ id: string; amount: number; method: string; note: string | null; paid_at: number }>(),
   ]);
   const paidTotal = pays.results.reduce((s, p) => s + p.amount, 0);
@@ -79,8 +79,13 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
 export async function debtSummary(db: D1Database, now = Date.now()) {
   const { results } = await db.prepare(`SELECT DISTINCT a.id FROM customer_accounts a JOIN orders o ON lower(o.customer_email) = a.email WHERE o.on_credit = 1`).all<{ id: string }>();
   const rows = [];
-  for (const { id } of results) { const l = await accountLedger(db, id, now); if (l.ledger.owed > 0) rows.push({ ...l.account, owed: l.ledger.owed, overdue: l.ledger.overdue, nextDue: l.ledger.nextDue }); }
+  for (const { id } of results) { const l = await accountLedger(db, id, now); if (l.ledger.owed > 0) rows.push({ ...l.account, owed: l.ledger.owed, overdue: l.ledger.overdue, nextDue: l.ledger.nextDue, overdueSince: l.ledger.lines.find((x) => x.overdue)?.due ?? null }); }
   return rows.sort((a, b) => b.overdue - a.overdue || b.owed - a.owed);
+}
+
+/** Đơn ghi nợ đã đặt nhưng chưa giao: chưa tính vào công nợ phải thu. */
+export async function undeliveredCredit(db: D1Database) {
+  return (await db.prepare("SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS total FROM orders WHERE on_credit = 1 AND status NOT IN ('delivered','completed','cancelled','returned')").first<{ orders: number; total: number }>())!;
 }
 
 export async function recordDebtPayment(db: D1Database, actor: string, accountId: string, f: { amount: unknown; method: unknown; note?: unknown; paid_on?: unknown }, now = Date.now()) {
