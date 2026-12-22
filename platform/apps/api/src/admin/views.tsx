@@ -44,7 +44,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=25" />
+        <link rel="stylesheet" href="/assets/admin.css?v=26" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -169,12 +169,15 @@ export const PageHead = ({ title, count, sub, back, children }: { title: string;
 /** Ô tìm kiếm có kính lúp và nút Tìm, đặt trong khung .ad-search. */
 export const FindBox = ({ q, placeholder }: { q?: string; placeholder: string }) => <><label class="find"><Ic name="search" /><input name="q" type="search" value={q ?? ''} placeholder={placeholder} aria-label={placeholder} /></label><button class="btn primary">Tìm</button></>;
 
-export const MessagePage = ({ staff, title, message }: { staff?: Staff; title: string; message: string }) => (
+export const MessagePage = ({ staff, title, message, fault }: { staff?: Staff; title: string; message: string; fault?: { code: string; retry: string } }) => (
   <AdminLayout title={title} staff={staff}>
-    <section class="ad-card narrow">
+    <section class={fault ? 'ad-card narrow fault' : 'ad-card narrow'}>
+      {fault && <span class="fault-mark" aria-hidden="true">!</span>}
       <h1>{title}</h1>
       <p>{message}</p>
-      <a class="btn primary" href="/quan-tri/tong-quan">{staff ? 'Về Tổng quan' : 'Đăng nhập'}</a>
+      {fault && <a class="btn primary" href={fault.retry}>Thử lại</a>}
+      <a class={fault ? 'btn' : 'btn primary'} href="/quan-tri/tong-quan">{staff ? 'Về Tổng quan' : 'Đăng nhập'}</a>
+      {fault && <p class="fault-code">Mã lỗi <b>{fault.code}</b></p>}
     </section>
   </AdminLayout>
 );

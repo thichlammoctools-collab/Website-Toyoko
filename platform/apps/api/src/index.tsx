@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv, Env } from './env';
-import { errorResponse } from './lib/errors';
+import { errorResponse, isPageFault, logFault } from './lib/errors';
 import { health } from './routes/health';
 import { catalog } from './routes/catalog';
 import { content } from './routes/content';
@@ -16,7 +16,7 @@ import { warranty } from './routes/warranty';
 import { admin } from './admin';
 import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
-import { web, notFoundPage } from './web';
+import { web, faultPage, notFoundPage } from './web';
 import { serviceWorker, staticAssets } from './web/static';
 
 const app = new Hono<AppEnv>();
@@ -60,7 +60,7 @@ app.get('/sw.js', serviceWorker);
 app.route('/', web);
 
 app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: { code: 'not_found', message: 'Không tìm thấy' } }, 404) : notFoundPage(c)));
-app.onError(errorResponse);
+app.onError((err, c) => (isPageFault(err, c) ? faultPage(c, logFault(err)) : errorResponse(err, c)));
 
 export type ApiType = typeof v1;
 export default {

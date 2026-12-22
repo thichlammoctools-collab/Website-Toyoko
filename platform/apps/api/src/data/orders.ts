@@ -1,3 +1,5 @@
+import { getSite } from './catalog';
+import { DEFAULT_PHONE, mediaUrl } from '../web/format';
 import {
   assertTransition, calculateQuote, DEFAULT_SHIPPING, generateOrderCode, normalizeVnPhone, ORDER_STATUS_LABEL, provinceName,
   shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
@@ -362,6 +364,9 @@ export interface OrderView {
   events: { to_status: OrderStatus; label: string; reason: string | null; created_at: number }[];
   shipments: ShipmentView[];
   payment: { method: string; checkout_url?: string; qr_url?: string; transfer_content?: string; bank?: BankInfo } | null;
+  /** Chỉ có với đơn đã huỷ, đang hoàn hoặc đã hoàn hàng. */
+  closed: { at: number | null; reason: string | null; received: number; refunded: number; pending: number } | null;
+  store_phone: string;
 }
 
 export interface OrderRow { id: string; account_id: string | null; code: string; status: OrderStatus; payment_method: string; payment_status: string; subtotal: number; discount: number; shipping_fee: number; total: number; coupon_code: string | null; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null; payment_expires_at: number | null; created_at: number; on_credit: number; paid: number }
@@ -401,6 +406,14 @@ export async function orderView(db: D1Database, o: OrderRow): Promise<OrderView>
     getShopSettings(db),
   ]);
   const payosLink = o.payment_method === 'payos' ? (await db.prepare("SELECT checkout_url FROM payments WHERE order_id = ? AND status = 'pending'").bind(o.id).first<{ checkout_url: string | null }>())?.checkout_url ?? null : null;
+  const isClosed = o.status === 'cancelled' || o.status === 'returning' || o.status === 'returned';
+  const money = isClosed && !o.on_credit ? await db.prepare(`SELECT
+      COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = ?1 AND status = 'succeeded'), 0) AS received,
+      COALESCE((SELECT SUM(amount) FROM refunds WHERE order_id = ?1), 0) AS refunded,
+      COALESCE((SELECT SUM(amount) FROM refund_requests WHERE order_id = ?1 AND status = 'pending'), 0) AS pending`).bind(o.id).first<{ received: number; refunded: number; pending: number }>() : null;
+  // Đơn hoàn hàng tính từ lúc giao không thành; đơn huỷ tính từ lúc huỷ.
+  const closing = events.results.find((e) => e.to_status === (o.status === 'cancelled' ? 'cancelled' : 'returning')) ?? events.results.find((e) => e.to_status === o.status);
+  const site = await getSite(db);
   const showQr = o.payment_method === 'bank_transfer' && o.status === 'pending_payment' && settings.bank;
   return {
     code: o.code, status: o.status, status_label: ORDER_STATUS_LABEL[o.status], payment_method: o.payment_method, payment_status: o.payment_status, payment_label: PAY_STATE_LABEL[payStateOf(o)],
@@ -408,6 +421,8 @@ export async function orderView(db: D1Database, o: OrderRow): Promise<OrderView>
     customer_name: o.customer_name, customer_phone: o.customer_phone, shipping_address: JSON.parse(o.shipping_address), customer_note: o.customer_note,
     payment_expires_at: o.payment_expires_at, created_at: o.created_at, can_cancel: o.status === 'pending_payment' || o.status === 'pending_confirm',
     items: items.results, shipments,
+    closed: isClosed ? { at: closing?.created_at ?? null, reason: o.status === 'cancelled' ? closing?.reason ?? null : null, received: money?.received ?? 0, refunded: money?.refunded ?? 0, pending: money?.pending ?? 0 } : null,
+    store_phone: site.footer?.phone || DEFAULT_PHONE,
     events: events.results.map((e) => ({ ...e, label: ORDER_STATUS_LABEL[e.to_status] })),
     payment: o.payment_method === 'payos' && o.status === 'pending_payment' && payosLink ? { method: 'payos', checkout_url: payosLink } : showQr ? { method: 'bank_transfer', qr_url: bankQrUrl(settings.bank!, o.total, o.code), transfer_content: o.code, bank: settings.bank! } : { method: o.payment_method },
   };
@@ -468,4 +483,24 @@ export async function expirePendingOrders(db: D1Database, now = Date.now()): Pro
   await db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(now).run();
   await db.prepare('DELETE FROM idempotency_claims WHERE created_at < ?').bind(now - 86_400_000).run();
   return n;
+}
+
+/** Tình trạng hiện tại của các mặt hàng trong giỏ (theo mã biến thể) hoặc của đơn cũ cần đặt lại (theo SKU). */
+export async function checkCartItems(db: D1Database, by: { ids?: string[]; skus?: string[] }) {
+  let ids = by.ids ?? [];
+  if (by.skus?.length) {
+    const { results } = await db.prepare(`SELECT id FROM product_variants WHERE sku IN (${by.skus.map(() => '?').join(',')})`).bind(...by.skus).all<{ id: string }>();
+    ids = [...ids, ...results.map((r) => r.id)];
+  }
+  if (!ids.length) return [];
+  const [variants, cats] = await Promise.all([
+    loadVariants(db, ids),
+    db.prepare(`SELECT v.id, c.slug FROM product_variants v JOIN products p ON p.id = v.product_id JOIN categories c ON c.id = p.category_id WHERE v.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<{ id: string; slug: string }>(),
+  ]);
+  const category = new Map(cats.results.map((r) => [r.id, r.slug]));
+  return [...variants.values()].map((v) => ({
+    variantId: v.id, sku: v.sku, name: v.name, slug: v.slug, image: mediaUrl(v.image_key),
+    price: Math.max(v.price_retail - v.sale_off, 0), available: !!v.is_active && v.status === 'active',
+    maxQty: v.allow_backorder ? 99 : Math.max(1, Math.min(99, v.available)), category_slug: category.get(v.id) ?? null,
+  }));
 }

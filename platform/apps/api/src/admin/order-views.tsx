@@ -361,7 +361,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, flash, credit
           <form method="post" action={act('huy')} class="cancel-form">{csrf}
             <p>Đơn chuyển sang “Đã huỷ”, hàng đang giữ được trả về kho. Không thể hoàn tác.</p>
             {!o.on_credit && received > 0 && <p class="warn">Đơn đã nhận tiền: huỷ đơn sẽ tự tạo yêu cầu hoàn tiền.</p>}
-            <label>Lý do huỷ đơn<input name="reason" required minlength={3} maxlength={300} placeholder="Ví dụ: khách đổi ý, hết hàng" /></label>
+            <label>Lý do huỷ đơn (khách sẽ thấy)<input name="reason" required minlength={3} maxlength={300} placeholder="Ví dụ: khách đổi ý, hết hàng" /></label>
             <div class="dlg-acts"><button type="button" class="btn" data-dialog-close>Giữ đơn</button><button class="btn primary">Huỷ đơn</button></div>
           </form>
         </dialog>
