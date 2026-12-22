@@ -1,4 +1,5 @@
-import { checkoutSchema, type CheckoutInput } from '@toyoko/shared';
+import { checkoutSchema, normalizeVnPhone, type CheckoutInput } from '@toyoko/shared';
+import { splitAddress } from '../lib/address';
 import { ApiError } from '../lib/errors';
 import { activeTerms, outstandingFor, type Terms } from './groups';
 import { saleSql } from './promotions';
@@ -22,23 +23,26 @@ export async function pickDealers(db: D1Database) {
   return results;
 }
 
-export interface DealerBuyer extends Buyer { id: string; name: string | null; company_name: string | null; tax_code: string | null }
+export interface DealerBuyer extends Buyer { id: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null }
 
 export async function dealerBuyer(db: D1Database, id: string): Promise<DealerBuyer> {
-  const a = await db.prepare("SELECT id, email, name, company_name, tax_code FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(id).first<Omit<DealerBuyer, 'terms'>>();
+  const a = await db.prepare("SELECT id, email, name, company_name, tax_code, contact_name, contact_phone, address FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(id).first<Omit<DealerBuyer, 'terms'>>();
   if (!a) throw new ApiError(422, 'bad_dealer', 'Chọn đại lý đặt hàng');
   return { ...a, terms: await activeTerms(db, a.id) };
 }
 
-/** Thông tin điền sẵn cho đại lý: người liên hệ và địa chỉ của lần đặt gần nhất. */
+/** Thông tin điền sẵn: ưu tiên hồ sơ đại lý đã đăng ký, ô nào hồ sơ chưa có thì lấy của đơn gần nhất. */
 export async function dealerPrefill(db: D1Database, d: DealerBuyer) {
   const last = await db.prepare(`SELECT customer_name, customer_phone, shipping_address FROM orders WHERE lower(customer_email) = ? AND customer_type = 'dealer'
     ORDER BY (json_extract(shipping_address, '$.ward') != '') DESC, created_at DESC LIMIT 1`).bind(d.email).first<{ customer_name: string; customer_phone: string; shipping_address: string }>();
   const a = last ? (JSON.parse(last.shipping_address) as Record<string, string>) : {};
   return {
-    name: last?.customer_name ?? d.name ?? d.company_name ?? '', phone: last?.customer_phone ?? '',
-    ...(a.ward ? { provinceCode: a.provinceCode, ward: a.ward, street: a.street } : {}),
-    companyName: d.company_name ?? '', taxCode: d.tax_code ?? '',
+    name: d.contact_name ?? last?.customer_name ?? d.name ?? d.company_name ?? '',
+    // Đơn hàng chỉ nhận số di động; hồ sơ có thể là máy bàn
+    phone: normalizeVnPhone(d.contact_phone ?? '') ?? last?.customer_phone ?? d.contact_phone ?? '',
+    registered: d.address ? { text: d.address, ...splitAddress(d.address) } : null,
+    last: a.ward ? { provinceCode: a.provinceCode, ward: a.ward, street: a.street } : null,
+    email: d.email, companyName: d.company_name ?? '', taxCode: d.tax_code ?? '',
   };
 }
 
