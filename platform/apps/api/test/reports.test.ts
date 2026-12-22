@@ -6,6 +6,8 @@ import { createOrder } from '../src/data/orders';
 import { buildReport, reportRange } from '../src/data/reports';
 import { buildDashboard } from '../src/data/dashboard';
 import { bucketize, niceTop } from '../src/admin/report-views';
+import { buildReportDoc, REPORT_TYPES } from '../src/data/report-export';
+import { buildXlsx, sumOf } from '../src/lib/xlsx';
 
 const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
@@ -109,5 +111,65 @@ describe('báo cáo', () => {
     const html = await (await call('/quan-tri/bao-cao?from=2023-01-01&to=2023-01-02', { headers: { cookie: ownerCk } })).text();
     expect(html).toContain('Chưa có đơn nào giao trong khoảng này');
     expect(html).not.toContain('Bán chạy nhất');
+  });
+
+  const doc = (type: (typeof REPORT_TYPES)[number]['key']) => buildReportDoc(env.DB, type, '2024-03-10', '2024-03-12');
+  const sum = async (type: Parameters<typeof doc>[0], label: string) => { const t = (await doc(type)).sheets[0]!.tables[0]!; return sumOf(t, t.cols.findIndex((c) => c.label === label)); };
+
+  it('các file xuất ra cộng khớp với số trên trang báo cáo', async () => {
+    const r = await buildReport(env.DB, '2024-03-10', '2024-03-12');
+    expect(r.totals.orders).toBe(2);
+    for (const type of ['theo-ngay', 'khach-hang', 'don-hang'] as const) expect(await sum(type, 'Doanh thu')).toBe(r.totals.revenue);
+    for (const type of ['theo-ngay', 'khach-hang'] as const) expect(await sum(type, 'Số đơn')).toBe(r.totals.orders);
+    expect(await sum('don-hang', 'Giảm giá')).toBe(r.totals.discount);
+    expect(await sum('don-hang', 'Khách trả')).toBe(r.totals.collected);
+    expect(await sum('san-pham', 'Tiền hàng')).toBe(r.totals.subtotal);
+    // Gồm cả tiền hoàn của đơn trả hàng R6, trang báo cáo thì chỉ tính đơn đã giao.
+    expect(await sum('hoan-tien', 'Số tiền')).toBe(100_000);
+  });
+
+  it('tải được Excel và mở được bản in cho đủ mọi loại, có ghi nhật ký', async () => {
+    for (const t of REPORT_TYPES) {
+      const url = `/quan-tri/bao-cao/xuat?loai=${t.key}&from=2024-03-10&to=2024-03-12`;
+      const x = await call(`${url}&dang=excel`, { headers: { cookie: ownerCk } });
+      expect(x.status).toBe(200);
+      expect(x.headers.get('content-disposition')).toMatch(/filename="bao-cao-[a-z0-9-]+\.xlsx"/);
+      expect([...new Uint8Array(await x.arrayBuffer()).slice(0, 4)]).toEqual([0x50, 0x4b, 3, 4]);
+      const p = await call(`${url}&dang=in`, { headers: { cookie: ownerCk } });
+      expect(p.status).toBe(200);
+      expect(await p.text()).toContain('data-print');
+    }
+    const logs = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'export.report'").first<{ n: number }>();
+    expect(logs!.n).toBe(REPORT_TYPES.length * 2);
+  });
+
+  it('chỉ thấy và chỉ xuất được loại báo cáo trong quyền của mình', async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO roles (id, name, permissions) VALUES ('r-bc', 'Chỉ xem báo cáo', '[\"reports.read\"]')"),
+      env.DB.prepare("INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES ('h2','bc@toyoko.vn','BC',?,'r-bc',?,?)").bind(await hashPassword('mat-khau-bc-789'), now, now),
+    ]);
+    const cookie = await sess('bc@toyoko.vn', 'mat-khau-bc-789', '8.8.8.3');
+    const html = await (await call('/quan-tri/bao-cao', { headers: { cookie } })).text();
+    expect(html).toContain('value="tong-hop"');
+    for (const k of ['don-hang', 'khach-hang', 'hoan-tien', 'cong-no', 'ton-kho']) {
+      expect(html).not.toContain(`value="${k}"`);
+      expect((await call(`/quan-tri/bao-cao/xuat?loai=${k}&dang=excel`, { headers: { cookie } })).status).toBe(403);
+    }
+    expect((await call('/quan-tri/bao-cao/xuat?loai=tong-hop&dang=excel', { headers: { cookie } })).status).toBe(200);
+    expect((await call('/quan-tri/bao-cao/xuat?loai=tong-hop', { headers: { cookie: whCk } })).status).toBe(403);
+    expect((await call('/quan-tri/bao-cao/xuat?loai=khong-co', { headers: { cookie: ownerCk } })).status).toBe(422);
+  });
+
+  it('ô chữ trong Excel không thành công thức và không làm hỏng file', async () => {
+    const f = await buildXlsx([{ name: 'A', tables: [{ cols: [{ label: 'Tên', kind: 'text' }, { label: 'Tiền', kind: 'num', sum: true }], rows: [['=1+1 <b>&\u0001', 5], ['x', 7]] }] }], ['Thử']);
+    // Giải nén trang tính đầu tiên: phần tử thứ sáu trong file zip.
+    const v = new DataView(f.buffer); let at = 0; let xml = '';
+    while (v.getUint32(at, true) === 0x04034b50) {
+      const size = v.getUint32(at + 18, true); const nameLen = v.getUint16(at + 26, true); const name = new TextDecoder().decode(f.slice(at + 30, at + 30 + nameLen)); const start = at + 30 + nameLen;
+      if (name.endsWith('sheet1.xml')) xml = await new Response(new Response(f.slice(start, start + size)).body!.pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      at = start + size;
+    }
+    expect(xml).toContain('t="inlineStr"><is><t xml:space="preserve">=1+1 &lt;b&gt;&amp;</t>');
+    expect(xml).toMatch(/<f>SUM\(B4:B5\)<\/f><v>12<\/v>/);
   });
 });

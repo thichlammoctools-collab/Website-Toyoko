@@ -22,6 +22,7 @@ import { listPreorders, updatePreorder } from '../data/preorders';
 import { PreordersPage } from './preorder-views';
 import { RefundFormPage, RefundPickPage } from './refund-views';
 import { ReportPage } from './report-views';
+import { reportExport } from './report-print';
 import { RolesPage, StaffPage, type OpenForm } from './staff-views';
 import { AuditPage } from './audit-views';
 import { listAudit } from '../data/audit-log';
@@ -655,6 +656,7 @@ admin.get('/xuat-misa/tai', requireStaff('exports.write'), async (c) => {
   } catch (e) { if (e instanceof ApiError) return c.html(<ExportPage staff={c.get('staff')} flash={{ err: e.message }} />, 422); throw e; }
 });
 
+admin.route('/', reportExport);
 admin.get('/bao-cao', requireStaff('reports.read'), async (c) => c.html(<ReportPage staff={c.get('staff')} r={await buildReport(c.env.DB, c.req.query('from'), c.req.query('to'))} />));
 
 const claimsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>

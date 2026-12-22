@@ -51,9 +51,17 @@ p,h1,ul,dl,dd{margin:0;padding:0}
 .note{margin-top:1mm;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .recv{border-top:1px solid #000;padding-top:1.5mm;height:16mm;text-align:right}
 
+/* Báo cáo A4 */
+.bao-cao{width:210mm;min-height:297mm;padding:12mm;font-size:11px}.bao-cao.ngang{width:297mm;min-height:210mm;font-size:10px}
+.bao-cao .top{display:flex;align-items:center;gap:3mm;margin-bottom:4mm}.bao-cao .top img{width:12mm;height:12mm;object-fit:contain}.bao-cao .top strong{font-size:1.2em}
+.bao-cao h1{font-size:1.8em;line-height:1.25}.bao-cao h2{margin:6mm 0 2mm;font-size:1.2em}.bao-cao .notes{margin:1mm 0 4mm}
+.bao-cao table{width:100%;font:inherit;border-collapse:collapse}.bao-cao table+table{margin-top:6mm}
+.bao-cao th,.bao-cao td{border:1px solid #999;padding:1.2mm 1.6mm;text-align:left;vertical-align:top;overflow-wrap:anywhere}.bao-cao th{background:#eee}
+.bao-cao tr{break-inside:avoid}.bao-cao h2{break-after:avoid}.bao-cao .n{text-align:right;white-space:nowrap}.bao-cao th.n{white-space:normal}.bao-cao .d{white-space:nowrap}.bao-cao .total td{font-weight:700;background:#f6f6f6}
+
 @media print{
   body{background:none}.bar,.warn{display:none}
   .sheet{margin:0;box-shadow:none}
-  .don.a4,.don.a5{width:auto;min-height:0;padding:0}
+  .don.a4,.don.a5,.bao-cao,.bao-cao.ngang{width:auto;min-height:0;padding:0}
 }
 @media screen and (max-width:640px){.bar{gap:8px;padding:8px}.pick a{padding:6px 9px}body{overflow-x:auto}.sheet{margin:8px}}
