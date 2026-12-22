@@ -50,7 +50,7 @@ describe('dashboard bán lẻ', () => {
     const ck = async (e: string, p: string, ip: string) => `qp_admin=${await login(env.DB, e, p, ip, 't')}`;
     const owner = await ck('chu-bl@toyoko.vn', 'mat-khau-dai-123', '4.4.4.1'); const wh = await ck('kho-bl@toyoko.vn', 'mat-khau-kho-456', '4.4.4.2');
     const html = await (await web('/quan-tri/ban-le?ngay=90', { headers: { cookie: owner } })).text();
-    expect(html).toContain('Dashboard bán lẻ'); expect(html).toContain('Tỷ lệ huỷ');
+    expect(html).toContain('<h1>Bán lẻ'); expect(html).toContain('Tỷ lệ huỷ');
     expect((await web('/quan-tri/ban-le', { headers: { cookie: wh } })).status).toBe(403);
   });
 });

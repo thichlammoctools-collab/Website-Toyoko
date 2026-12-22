@@ -2,7 +2,7 @@ import type { RoleRow, StaffRow } from '../data/admin-staff';
 import { DEFAULT_LEVEL, levelLabel, STAFF_LEVELS } from '../data/staff-level';
 import type { Staff } from './auth';
 import { NEEDS, PERMISSION_GROUPS } from './permissions';
-import { AdminLayout, Avatar, FlashMsg, fmtTime, type Flash } from './views';
+import { PageHead, AdminLayout, Avatar, FlashMsg, fmtTime, type Flash } from './views';
 
 /** Chọn cấp và người quản lý; admin.js khoá những người không ở cấp cao hơn cấp đang chọn. */
 const LevelFields = ({ rows, self }: { rows: StaffRow[]; self?: StaffRow }) => (
@@ -40,11 +40,10 @@ export function RolesPage({ staff, roles, people, flash }: { staff: Staff; roles
   const editable = roles.filter((r) => !r.is_owner);
   return (
     <AdminLayout title="Phân quyền" staff={staff} nav="roles">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=2" />
-      <h1>Vai trò và phân quyền</h1>
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=3" />
+      <PageHead title="Vai trò và phân quyền" count={`${roles.length} vai trò`} sub="Mỗi nhân viên có một vai trò. Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay." />
       <PeopleTabs on="roles" />
       <FlashMsg f={flash} />
-      <p class="hint">Mỗi nhân viên có một vai trò. Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay.</p>
       <details class="ad-card fold" open={!!flash?.err}>
         <summary><h2>Tạo vai trò mới</h2></summary>
         <form method="post" action="/quan-tri/phan-quyen" class="rl-form" data-perms>{csrf}
@@ -138,15 +137,15 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
   };
   return (
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=2" />
-      <h1>Nhân viên <small>({rows.length})</small></h1>
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=3" />
+      <PageHead title="Nhân viên" count={`${rows.length} người`} sub="Tài khoản đăng nhập trang quản trị, xếp theo cấp bậc." />
       <PeopleTabs on="staff" />
       <FlashMsg f={flash} />
       {STAFF_LEVELS.map((l) => {
         const group = rows.filter((r) => r.level === l.level);
         return group.length > 0 && (
           <section class="ad-card sf-level">
-            <h2><span class="sf-n">Cấp {l.level}</span>{l.label} <small>({group.length})</small></h2>
+            <h2><span class="sf-n">Cấp {l.level}</span>{l.label} <small>{group.length} người</small></h2>
             <ul>{group.map(card)}</ul>
           </section>
         );

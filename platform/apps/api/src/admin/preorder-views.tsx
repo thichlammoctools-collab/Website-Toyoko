@@ -2,7 +2,7 @@ import { formatVnd } from '@toyoko/shared';
 import type { PreorderRow, PreorderStatus } from '../data/preorders';
 import type { Staff } from './auth';
 import { can } from './auth';
-import { AdminLayout, FlashMsg, fmtTime, type Flash } from './views';
+import { AdminLayout, FlashMsg, fmtTime, PageHead, type Flash } from './views';
 
 const LABEL: Record<PreorderStatus, string> = { new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã lên đơn', closed: 'Đã đóng' };
 
@@ -13,9 +13,13 @@ export function PreordersPage({ staff, rows, flash }: { staff: Staff; rows: Preo
   const done = rows.filter((r) => r.status === 'ordered' || r.status === 'closed');
   const card = (r: PreorderRow) => (
     <section class="ad-card">
-      <p><strong>{r.name}</strong> · <a href={`tel:${r.phone}`}>{r.phone}</a> <span class={`st ${r.status === 'new' ? 'st-pending_confirm' : r.status === 'contacted' ? 'st-confirmed' : r.status === 'ordered' ? 'st-completed' : 'st-cancelled'}`}>{LABEL[r.status]}</span></p>
-      <p>{r.product_name} ({r.sku}) x{r.quantity}<br />Đơn giá {formatVnd(r.unit_price)} · Tiền sản phẩm <strong>{formatVnd(r.unit_price * r.quantity)}</strong></p>
-      {r.note && <p>Ghi chú: {r.note}</p>}
+      <div class="list-h"><h2>{r.name}</h2><span class={`st ${r.status === 'new' ? 'st-pending_confirm' : r.status === 'contacted' ? 'st-confirmed' : r.status === 'ordered' ? 'st-completed' : 'st-cancelled'}`}>{LABEL[r.status]}</span></div>
+      <dl class="lines">
+        <div><dt>Số điện thoại</dt><dd><a href={`tel:${r.phone}`}>{r.phone}</a></dd></div>
+        <div><dt>Sản phẩm</dt><dd>{r.product_name}<small class="muted"> Mã {r.sku} · Số lượng {r.quantity}</small></dd></div>
+        <div><dt>Tiền sản phẩm</dt><dd>{formatVnd(r.unit_price * r.quantity)}<small class="muted"> Đơn giá {formatVnd(r.unit_price)}</small></dd></div>
+        {r.note && <div><dt>Ghi chú</dt><dd>{r.note}</dd></div>}
+      </dl>
       <p class="muted">Gửi lúc {fmtTime(r.created_at)}{r.handled_by_name ? ` · ${r.handled_by_name} cập nhật ${fmtTime(r.updated_at)}` : ''}</p>
       {write && (r.status === 'new' || r.status === 'contacted') && (
         <form method="post" action={`/quan-tri/dat-truoc/${r.id}`} class="stack">
@@ -32,12 +36,10 @@ export function PreordersPage({ staff, rows, flash }: { staff: Staff; rows: Preo
   );
   return (
     <AdminLayout title="Đặt trước" staff={staff} nav="preorders">
-      <h1>Yêu cầu đặt trước</h1>
-      <p class="muted">Khách để lại số điện thoại ở sản phẩm đang hết hàng. Yêu cầu chưa giữ hàng và chưa phải đơn hàng.</p>
+      <PageHead title="Yêu cầu đặt trước" count={`${open.length} đang chờ`} sub="Khách để lại số điện thoại ở sản phẩm đang hết hàng. Yêu cầu chưa giữ hàng và chưa phải đơn hàng.">{write && <a class="btn primary" href="/quan-tri/don-hang/tao?loai=le">+ Tạo đơn lẻ</a>}</PageHead>
       <FlashMsg f={flash} />
-      {write && <p class="right"><a class="btn" href="/quan-tri/don-hang/tao?loai=le">+ Tạo đơn lẻ</a></p>}
-      {open.length ? open.map(card) : <p class="muted">Không có yêu cầu nào đang chờ.</p>}
-      {done.length > 0 && <><h2>Đã xử lý</h2>{done.map(card)}</>}
+      {open.length ? <div class="card-grid">{open.map(card)}</div> : <p class="ad-card empty">Không có yêu cầu nào đang chờ.</p>}
+      {done.length > 0 && <><h2 class="sec">Đã xử lý</h2><div class="card-grid">{done.map(card)}</div></>}
     </AdminLayout>
   );
 }

@@ -1,7 +1,7 @@
 import type { Staff } from './auth';
 import { can } from './auth';
 import { LOW_STOCK, type listStock, type StockFilter, type StockMove, type StockRow } from '../data/admin-catalog';
-import { AdminLayout, FlashMsg, fmtTime, STATUS_VI, type Flash } from './views';
+import { PageHead, FindBox, AdminLayout, FlashMsg, fmtTime, STATUS_VI, type Flash } from './views';
 
 interface View { q?: string; page: number; loc?: StockFilter }
 const BASE = '/quan-tri/ton-kho';
@@ -25,7 +25,7 @@ function StockState({ r }: { r: StockRow }) {
   return n <= LOW_STOCK ? <span class="sk-tag low">Sắp hết</span> : <span class="sk-tag good">Đủ hàng</span>;
 }
 const Thumb = ({ r }: { r: StockRow }) => <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="56" height="56" />;
-const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=2" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
+const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=3" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
 
 /** Nút mở hộp nhập số ngay tại danh sách; không có JavaScript thì dẫn tới biểu mẫu ở trang chi tiết. */
 const ActionButton = ({ r, mode, label, primary }: { r: StockRow; mode: 'nhap' | 'kiem-ke'; label: string; primary?: boolean }) => (
@@ -38,16 +38,17 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
   return (
     <AdminLayout title="Tồn kho" staff={staff} nav="stock">
       <Assets />
-      <h1 class="sk-title">Tồn kho <small>{warehouse?.name ?? 'Chưa có kho nào đang hoạt động'}</small></h1>
+      <PageHead title="Tồn kho" count={`${counts.all} mã`} sub={warehouse?.name ?? 'Chưa có kho nào đang hoạt động'} />
       <div class="sk-flash"><FlashMsg f={flash} /></div>
+      <section class="ad-card toolbar">
       <form class="ad-search" method="get" action={BASE}>
         {view.loc && <input type="hidden" name="loc" value={view.loc} />}
-        <input name="q" type="search" value={view.q ?? ''} placeholder="Tìm tên, mã SKU" aria-label="Tìm tên, mã SKU" />
-        <button class="btn">Tìm</button>
+        <FindBox q={view.q} placeholder="Tìm tên, mã SKU" />
       </form>
       <nav class="tabs" aria-label="Lọc tồn kho">
-        {FILTERS.map(([k, label]) => <a href={href({ loc: k })} class={view.loc === k ? 'on' : ''} aria-current={view.loc === k ? 'page' : undefined}>{label} ({counts[k ?? 'all']})</a>)}
+        {FILTERS.map(([k, label]) => <a href={href({ loc: k })} class={view.loc === k ? 'on' : ''} aria-current={view.loc === k ? 'page' : undefined}>{label} <b>{counts[k ?? 'all']}</b></a>)}
       </nav>
+      </section>
       {view.loc === 'chua-theo-doi' && counts['chua-theo-doi'] > 0 && <p class="sk-note">Các mã này chưa nhập tồn, nên hệ thống không chặn bán và không trừ kho. Nhập số lượng đang có để bắt đầu theo dõi.</p>}
       {rows.length === 0 ? (
         <div class="sk-empty"><p>{view.q ? `Không tìm thấy mã nào khớp "${view.q}".` : view.loc === 'can-nhap' ? 'Không có mã nào cần nhập thêm.' : 'Không có mã nào ở mục này.'}</p>{(view.q || view.loc) && <a class="btn" href={BASE}>Xem tất cả</a>}</div>
@@ -114,9 +115,9 @@ export function StockHistoryPage({ staff, h, flash }: { staff: Staff; h: { stock
     </form>
   );
   return (
-    <AdminLayout title={`Tồn kho ${r.sku}`} staff={staff} nav="stock">
+    <AdminLayout title={`Tồn kho ${r.sku}`} staff={staff} nav="stock" parent={{ path: BASE, title: 'Tồn kho' }}>
       <Assets />
-      <p><a href={BASE}>← Tồn kho</a></p>
+      <p><a class="btn" href={BASE}>← Tồn kho</a></p>
       <FlashMsg f={flash} />
       <div class="sk-head"><Thumb r={r} /><div><h1>{r.name}</h1><div class="sk-meta"><strong>{r.sku}</strong>{r.variant_name && <span>{r.variant_name}</span>}<StockState r={r} />{r.status !== 'active' && <span class="sk-tag">{STATUS_VI[r.status] ?? r.status}</span>}</div></div></div>
       <dl class="sk-stats">

@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
 import { ORDER_STATUSES } from '@toyoko/shared';
-import { ORDER_BOARD } from '../src/admin/views';
+import { ORDER_BOARD } from '../src/admin/order-views';
 import { expirePendingOrders } from '../src/data/orders';
 
 const now = Date.now();
@@ -196,33 +196,64 @@ describe('trang đơn lẻ và trang đơn đại lý tách riêng', () => {
     expect(le).toContain(r); expect(le).not.toContain(d); expect(le).toContain('+ Tạo đơn lẻ'); expect(le).not.toContain('+ Tạo đơn đại lý');
     expect(dl).toContain(d); expect(dl).not.toContain(r); expect(dl).toContain('+ Tạo đơn đại lý'); expect(dl).toContain('Cty N');
     const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE customer_type = 'dealer'").first<{ n: number }>())!.n;
-    expect(dl).toContain(`Tất cả (${n})`);
+    expect(dl).toContain(`Tất cả <b>${n}</b>`);
     expect(await web('/don-dai-ly?q=Cty N')).toContain(d); expect(await web('/don-le?q=Cty N')).not.toContain(d);
     const all = await web('/don-hang'); expect(all).toContain(r); expect(all).toContain(d);
-    expect(await web('/don-hang/' + d)).toContain('<a href="/quan-tri/don-dai-ly">← Đơn đại lý</a>');
-    expect(await web('/don-hang/' + r)).toContain('<a href="/quan-tri/don-le">← Đơn lẻ</a>');
+    expect(await web('/don-hang/' + d)).toContain('<a class="btn" href="/quan-tri/don-dai-ly">← Về danh sách đơn đại lý</a>');
+    expect(await web('/don-hang/' + r)).toContain('<a class="btn" href="/quan-tri/don-le">← Về danh sách đơn lẻ</a>');
   });
 });
 
 describe('bảng theo dõi nhanh trạng thái đơn', () => {
   const web = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri${path}`, { headers: { cookie: who.sales!.cookie } })).text();
-  const tile = (html: string, label: string) => { const m = html.match(new RegExp(`<a href="([^"]*)"([^>]*)><span>${label}</span><strong>(\\d+)</strong><small title="([^"]*)"`))!; return { href: m[1]!, attrs: m[2]!, n: Number(m[3]), value: Number(m[4]!.replace(/\D/g, '')) }; };
+  const tile = (html: string, label: string) => { const m = html.match(new RegExp(`<a href="([^"]*)"([^>]*)><span>${label}</span>(?:<i>)?(?:<svg.*?</svg>)?(?:</i>)?<strong>(\\d+)</strong><small title="([^"]*)"`))!; return { href: m[1]!, attrs: m[2]!, n: Number(m[3]), value: Number(m[4]!.replace(/\D/g, '')) }; };
   it('mỗi trạng thái nằm trong đúng một ô', () => {
     expect(ORDER_BOARD.flatMap((t) => t.statuses).sort()).toEqual([...ORDER_STATUSES].sort());
   });
   it('đếm và cộng tiền riêng từng loại đơn; bấm vào ô ra đúng số đơn đó', async () => {
     const add = (id: string, type: string, status: string, total: number) => env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, payment_status, subtotal, total, customer_name, customer_phone, customer_type, shipping_address, created_at, updated_at)
       VALUES (?1, ?1, 'web', ?2, 'cod', 'unpaid', ?3, ?3, 'K', '0938895963', ?4, '{}', 1, 1)`).bind(id, status, total, type);
-    const before = await web('/don-le'); const dealerBefore = await web('/don-dai-ly');
+    const before = tile(await web('/don-dai-ly'), 'Cần đóng gói'); const allBefore = tile(await web('/don-hang'), 'Cần đóng gói');
     await env.DB.batch([add('BRD1', 'retail', 'confirmed', 1000), add('BRD2', 'retail', 'packing', 2000), add('BRD3', 'dealer', 'packing', 5000)]);
-    const le = tile(await web('/don-le'), 'Cần đóng gói'); const dl = tile(await web('/don-dai-ly?q=khong-co'), 'Cần đóng gói');
-    const le0 = tile(before, 'Cần đóng gói'); const dl0 = tile(dealerBefore, 'Cần đóng gói');
-    expect([le.n - le0.n, le.value - le0.value]).toEqual([2, 3000]);
-    expect([dl.n - dl0.n, dl.value - dl0.value]).toEqual([1, 5000]); // không đổi theo từ khoá đang tìm
-    expect(le.attrs).toContain('hot'); expect(le.href).toBe('/quan-tri/don-le?status=confirmed,packing');
-    const picked = await web(le.href.replace('/quan-tri', ''));
-    expect(picked).toContain('BRD1'); expect(picked).toContain('BRD2'); expect(picked).not.toContain('BRD3');
-    expect(picked).toContain(`<small>(${le.n})</small>`); expect(tile(picked, 'Cần đóng gói').attrs).toContain('aria-current'); expect(tile(picked, 'Tất cả đơn').attrs).not.toContain('aria-current');
+    const dl = tile(await web('/don-dai-ly?q=khong-co'), 'Cần đóng gói'); const all = tile(await web('/don-hang'), 'Cần đóng gói');
+    expect([dl.n - before.n, dl.value - before.value]).toEqual([1, 5000]); // không đổi theo từ khoá đang tìm
+    expect([all.n - allBefore.n, all.value - allBefore.value]).toEqual([3, 8000]);
+    expect(dl.attrs).toContain('hot'); expect(dl.href).toBe('/quan-tri/don-dai-ly?status=confirmed,packing');
+    const picked = await web(dl.href.replace('/quan-tri', ''));
+    expect(picked).toContain('BRD3'); expect(picked).not.toContain('BRD1');
+    expect(picked).toContain(`<small>${dl.n} đơn</small>`); expect(tile(picked, 'Cần đóng gói').attrs).toContain('aria-current'); expect(tile(picked, 'Tất cả đơn').attrs).not.toContain('aria-current');
+  });
+  it('trang đơn lẻ lọc bằng thẻ trạng thái, xem nhanh từng đơn và đổi được thứ tự', async () => {
+    const le = await web('/don-le?status=packing');
+    expect(le).toContain('id="xem-BRD2"'); expect(le).not.toContain('BRD1'); expect(le).not.toContain('order-board');
+    await env.DB.prepare("UPDATE orders SET created_at = 2 WHERE code = 'BRD2'").run();
+    const at = (h: string, c: string) => h.indexOf(`id="xem-${c}"`);
+    const cu = await web('/don-le?q=BRD&sap=cu'); expect(at(cu, 'BRD1')).toBeLessThan(at(cu, 'BRD2'));
+    const moi = await web('/don-le?q=BRD'); expect(at(moi, 'BRD2')).toBeLessThan(at(moi, 'BRD1'));
+  });
+});
+
+describe('xác nhận đóng gói', () => {
+  const act = (code: string, path: string, fields: Record<string, string>, as = 'kho') =>
+    call(`/${code}/${path}`, { method: 'POST', headers: { cookie: who[as]!.cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: who[as]!.csrf, ...fields }).toString() });
+  const all3 = { check1: '1', check2: '1', check3: '1' };
+  it('phải đủ 3 mục kiểm tra; chỉ ghi giờ và người đóng gói, không đổi tồn kho', async () => {
+    const code = (await read(await post('', { ...base(), items: items(1, 'vn2') }))).data.code; const held = await reserved();
+    expect(await (await call(`/${code}/dong-goi`, { headers: { cookie: who.kho!.cookie } })).text()).toContain('Kiểm tra đóng gói');
+    await act(code, 'da-dong-goi', { check1: '1', check2: '1' });
+    expect(await row(code)).toMatchObject({ status: 'confirmed', packed_at: null });
+    const ok = await act(code, 'da-dong-goi', all3);
+    expect(ok.headers.get('location')).toContain(`/don-hang/${code}/dong-goi`);
+    const o = (await row(code))!; expect(o).toMatchObject({ status: 'packing', packed_by: 'kho' }); expect(o.packed_at).toBeGreaterThan(0);
+    expect(await reserved()).toBe(held);
+    await act(code, 'da-dong-goi', all3); expect((await row(code))!.packed_at).toBe(o.packed_at);
+    expect(await (await call(`/${code}/dong-goi`, { headers: { cookie: who.kho!.cookie } })).text()).toContain('Đơn đã đóng gói');
+  });
+  it('không có quyền giao hàng thì không xác nhận được; đơn chưa xác nhận thì quay về trang đơn', async () => {
+    const code = (await read(await post('', base()))).data.code;
+    expect((await act(code, 'da-dong-goi', all3, 'only')).status).toBe(403);
+    await env.DB.prepare("UPDATE orders SET status = 'pending_confirm' WHERE code = ?").bind(code).run();
+    expect((await call(`/${code}/dong-goi`, { headers: { cookie: who.kho!.cookie } })).headers.get('location')).toBe(`/quan-tri/don-hang/${code}`);
   });
 });
 

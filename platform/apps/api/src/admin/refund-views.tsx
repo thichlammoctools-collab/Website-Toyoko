@@ -1,21 +1,18 @@
 import { ORDER_STATUS_LABEL, formatVnd, type OrderStatus } from '@toyoko/shared';
 import type { Staff } from './auth';
 import type { RefundableOrder, getRefundable } from '../data/refunds';
-import { AdminLayout, fmtTime } from './views';
+import { AdminLayout, FindBox, fmtTime, PageHead } from './views';
+
+const REFUNDS = { path: '/quan-tri/hoan-tien', title: 'Hoàn tiền' };
 
 /** Bước 1: chọn đơn. */
 export function RefundPickPage({ staff, rows, q, err }: { staff: Staff; rows: RefundableOrder[]; q?: string; err?: string }) {
   return (
-    <AdminLayout title="Tạo yêu cầu hoàn tiền" staff={staff} nav="refunds">
-      <p><a href="/quan-tri/hoan-tien">← Hoàn tiền</a></p>
-      <h1>Tạo yêu cầu hoàn tiền</h1>
+    <AdminLayout title="Tạo yêu cầu hoàn tiền" staff={staff} nav="refunds" parent={REFUNDS}>
+      <PageHead title="Tạo yêu cầu hoàn tiền" back={REFUNDS} sub="Chọn đơn cần hoàn. Danh sách chỉ gồm đơn đã nhận tiền và còn tiền để hoàn." />
       {err && <p class="err" role="alert">{err}</p>}
-      <p class="muted">Chọn đơn cần hoàn. Danh sách chỉ gồm đơn đã nhận tiền và còn tiền để hoàn.</p>
-      <form class="ad-search" method="get">
-        <input name="q" type="search" value={q ?? ''} placeholder="Mã đơn, số điện thoại hoặc tên khách" aria-label="Tìm đơn cần hoàn tiền" />
-        <button class="btn">Tìm</button>
-      </form>
-      {rows.length === 0 && <p class="ad-card">{q ? 'Không tìm thấy đơn nào còn tiền để hoàn.' : 'Chưa có đơn nào đã nhận tiền.'}</p>}
+      <section class="ad-card toolbar"><form class="ad-search" method="get"><FindBox q={q} placeholder="Mã đơn, số điện thoại hoặc tên khách" /></form></section>
+      {rows.length === 0 && <p class="ad-card empty">{q ? 'Không tìm thấy đơn nào còn tiền để hoàn.' : 'Chưa có đơn nào đã nhận tiền.'}</p>}
       {rows.map((r) => (
         <section class="ad-card">
           <p><strong>{r.code}</strong> · {r.customer_name} · {r.customer_phone}<br /><span class="muted">Đặt lúc {fmtTime(r.created_at)} · Tổng đơn {formatVnd(r.total)}</span><br />Còn hoàn được <strong>{formatVnd(r.refundable)}</strong></p>
@@ -31,9 +28,8 @@ export interface RefundFormValues { requestId: string; amount: string; reason: s
 /** Bước 2: nhập số tiền và lý do. */
 export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; order: Awaited<ReturnType<typeof getRefundable>>; v: RefundFormValues; err?: string }) {
   return (
-    <AdminLayout title="Tạo yêu cầu hoàn tiền" staff={staff} nav="refunds">
-      <p><a href="/quan-tri/hoan-tien/tao">← Chọn đơn khác</a></p>
-      <h1>Tạo yêu cầu hoàn tiền</h1>
+    <AdminLayout title="Tạo yêu cầu hoàn tiền" staff={staff} nav="refunds" parent={REFUNDS}>
+      <PageHead title="Tạo yêu cầu hoàn tiền" back={{ path: '/quan-tri/hoan-tien/tao', title: 'Chọn đơn khác' }} sub="Nhập số tiền và lý do hoàn cho khách." />
       {err && <p class="err" role="alert">{err}</p>}
       <section class="ad-card">
         <p><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a> <span class={`st st-${o.status}`}>{ORDER_STATUS_LABEL[o.status as OrderStatus]}</span><br />{o.customer_name} · {o.customer_phone}<br />Tổng đơn {formatVnd(o.total)} · Còn hoàn được <strong>{formatVnd(Math.max(0, o.refundable))}</strong></p>

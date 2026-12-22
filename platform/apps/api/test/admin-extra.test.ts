@@ -80,7 +80,7 @@ describe('bảo hành mua qua đại lý', () => {
     const html = await (await call(`/quan-tri/bao-hanh?q=${encodeURIComponent('Ba Miền')}`, { headers: { cookie: salesCk } })).text();
     expect(html).toContain('SN-DL-01');
     expect(html).toContain('Đại lý: Điện máy Ba Miền');
-    expect(html).toContain('<small>(1)</small>');
+    expect(html).toContain('<small>1 phiếu</small>');
   });
   it('nguồn đại lý mà chưa chọn hoặc chọn sai thì báo lỗi và giữ dữ liệu đã nhập', async () => {
     const r = await post('/quan-tri/bao-hanh', salesCk, { serial: 'SN-DL-02', sku: 'D1', phone: '0912345678', source: 'dealer', dealer_id: '' });

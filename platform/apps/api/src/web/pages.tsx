@@ -296,15 +296,29 @@ export function faqJsonLd(faqs: { question: string; answer: string }[]) {
   return faqs.length ? { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })) } : null;
 }
 
+/** Đầu trang dùng chung cho các trang ngoài danh sách và chi tiết sản phẩm: đường dẫn, tiêu đề, câu mô tả. */
+const PageTop = ({ title, lead, parent }: { title: string; lead?: unknown; parent?: { name: string; href: string } }) => (
+  <>
+    <Breadcrumbs items={[{ name: 'Trang chủ', href: '/' }, ...(parent ? [parent] : []), { name: title }]} />
+    <h1 class="page-title">{title}</h1>
+    {lead && <p class="page-lead">{lead as never}</p>}
+  </>
+);
+
 export function CartPage() {
   return (
-    <div class="wrap sec cart-page">
-      <h1 class="page-title">Giỏ hàng</h1>
-      <div data-cart-list><p class="muted">Đang tải giỏ hàng...</p></div>
-      <div class="cart-summary" data-cart-summary hidden>
-        <div class="row"><span>Tạm tính</span><strong data-cart-subtotal>0đ</strong></div>
-        <p class="muted">Phí vận chuyển và mã giảm giá tính ở bước thanh toán.</p>
-        <a href="/thanh-toan" class="btn btn-primary btn-block">Tiến hành đặt hàng</a>
+    <div class="wrap sec page cart-page">
+      <PageTop title="Giỏ hàng" />
+      <div class="cart-cols">
+        <div data-cart-list><p class="muted">Đang tải giỏ hàng...</p></div>
+        <aside class="cart-summary" data-cart-summary hidden>
+          <h2>Tóm tắt giỏ hàng</h2>
+          <div class="row"><span>Số lượng</span><b data-cart-qty-sum>0 sản phẩm</b></div>
+          <div class="row total"><span>Tạm tính</span><strong data-cart-subtotal>0đ</strong></div>
+          <p class="muted">Phí vận chuyển và mã giảm giá tính ở bước thanh toán.</p>
+          <a href="/thanh-toan" class="btn btn-primary btn-block">Tiến hành đặt hàng<Icon name="arrow" /></a>
+          <a href="/san-pham" class="btn btn-ghost btn-block">Chọn thêm sản phẩm</a>
+        </aside>
       </div>
     </div>
   );
@@ -312,29 +326,29 @@ export function CartPage() {
 
 export function CheckoutPage({ provinces }: { provinces: { code: string; name: string }[] }) {
   return (
-    <div class="wrap sec checkout-page">
-      <h1 class="page-title">Thanh toán</h1>
+    <div class="wrap sec page checkout-page">
+      <PageTop title="Thanh toán" parent={{ name: 'Giỏ hàng', href: '/gio-hang' }} />
       <div data-checkout-empty hidden class="empty">Giỏ hàng đang trống. <a href="/san-pham">Xem sản phẩm</a></div>
       <form class="checkout" data-checkout novalidate>
         <div class="checkout-main">
           <p class="co-account" data-checkout-login hidden><a href="/tai-khoan?next=/thanh-toan">Đăng nhập hoặc tạo tài khoản</a> để tự điền địa chỉ và theo dõi đơn hàng. Không có tài khoản vẫn đặt được.</p>
           <p class="co-account" data-checkout-account hidden></p>
-          <fieldset><legend>Thông tin nhận hàng</legend>
-            <label>Họ tên người nhận<input name="recipientName" autocomplete="name" required /></label>
-            <label>Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
+          <fieldset><legend><i>01</i>Thông tin nhận hàng</legend>
+            <label class="half">Họ tên người nhận<input name="recipientName" autocomplete="name" required /></label>
+            <label class="half">Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
             <label>Email (không bắt buộc)<input name="email" type="email" autocomplete="email" /></label>
-            <label>Tỉnh/Thành phố
+            <label class="half">Tỉnh/Thành phố
               <select name="provinceCode" required>
                 <option value="">Chọn tỉnh/thành</option>
                 {provinces.map((x) => <option value={x.code}>{x.name}</option>)}
               </select>
             </label>
-            <label>Phường/Xã<input name="ward" autocomplete="address-level3" required /></label>
+            <label class="half">Phường/Xã<input name="ward" autocomplete="address-level3" required /></label>
             <label>Số nhà, tên đường<input name="street" autocomplete="street-address" required /></label>
             <label>Ghi chú<textarea name="note" rows={2} maxlength={500}></textarea></label>
             <label class="radio" data-save-address hidden><input type="checkbox" name="saveAddress" /> Lưu thông tin này cho lần mua sau</label>
           </fieldset>
-          <fieldset><legend>Phương thức thanh toán</legend>
+          <fieldset class="pay-ways"><legend><i>02</i>Phương thức thanh toán</legend>
             <label class="radio"><input type="radio" name="paymentMethod" value="cod" checked /> Thanh toán khi nhận hàng (COD)</label>
             <label class="radio" data-pay-payos hidden><input type="radio" name="paymentMethod" value="payos" /> Thanh toán online (QR ngân hàng, thẻ, ví) qua PayOS</label>
             <label class="radio" data-pay-debt hidden><input type="radio" name="paymentMethod" value="debt" /> <span data-pay-debt-text>Ghi công nợ</span></label>
@@ -342,10 +356,10 @@ export function CheckoutPage({ provinces }: { provinces: { code: string; name: s
           </fieldset>
         </div>
         <aside class="cart-summary">
-          <h2>Đơn hàng</h2>
+          <h2>Tóm tắt đơn hàng</h2>
           <div data-checkout-lines></div>
           <div data-checkout-stock role="status"></div>
-          <div class="coupon"><input name="couponCode" placeholder="Mã giảm giá" autocomplete="off" /><button type="button" class="btn" data-apply-coupon>Áp dụng</button></div>
+          <div class="coupon"><input name="couponCode" placeholder="Mã giảm giá" autocomplete="off" /><button type="button" class="btn btn-ghost" data-apply-coupon>Áp dụng</button></div>
           <p class="coupon-msg" data-coupon-msg role="alert" hidden></p>
           <div class="row"><span>Tạm tính</span><span data-q-subtotal>0đ</span></div>
           <div class="row"><span>Giảm giá</span><span data-q-discount>0đ</span></div>
@@ -361,9 +375,9 @@ export function CheckoutPage({ provinces }: { provinces: { code: string; name: s
 
 export function TrackPage({ code }: { code?: string }) {
   return (
-    <div class="wrap sec narrow track-page">
-      <h1 class="page-title">Tra cứu đơn hàng</h1>
-      <form class="track-form" data-track-form>
+    <div class="wrap sec page narrow track-page">
+      <PageTop title="Tra cứu đơn hàng" lead="Nhập mã đơn và số điện thoại lúc đặt để xem tình trạng giao hàng và thanh toán." />
+      <form class="track-form box two-col" data-track-form>
         <label>Mã đơn hàng<input name="code" value={code ?? ''} placeholder="QP2612xxxxxx" required autocomplete="off" /></label>
         <label>Số điện thoại đặt hàng<input name="phone" type="tel" inputmode="tel" required /></label>
         <button class="btn btn-primary" type="submit">Tra cứu</button>
@@ -386,8 +400,9 @@ export const ACCOUNT_VIEWS = [
 
 export function AccountPage({ view, code, provinces }: { view: (typeof ACCOUNT_VIEWS)[number]['key']; code?: string; provinces: readonly { code: string; name: string }[] }) {
   return (
-    <div class="wrap sec acc" data-account={view} data-code={code}>
-      <link rel="stylesheet" href="/assets/account.css?v=2" />
+    <div class="wrap sec page acc" data-account={view} data-code={code}>
+      <link rel="stylesheet" href="/assets/account.css?v=4" />
+      <Breadcrumbs items={[{ name: 'Trang chủ', href: '/' }, ...(code || view !== 'orders' ? [{ name: 'Tài khoản', href: '/tai-khoan' }] : []), { name: code ? `Đơn ${code}` : view === 'orders' ? 'Tài khoản' : ACCOUNT_VIEWS.find((v) => v.key === view)!.label }]} />
       <nav class="acc-nav" aria-label="Tài khoản" data-account-nav hidden>
         <p class="acc-who" data-account-who></p>
         {ACCOUNT_VIEWS.map((v) => <a href={v.path} aria-current={v.key === view ? 'page' : undefined} data-dealer-only={v.key === 'dealer'} hidden={v.key === 'dealer'}>{icon(v.icon)}{v.label}</a>)}
@@ -403,11 +418,14 @@ export function AccountPage({ view, code, provinces }: { view: (typeof ACCOUNT_V
 
 export function WarrantyPage() {
   return (
-    <div class="wrap sec narrow" data-warranty>
-      <h1 class="page-title">Bảo hành điện tử</h1>
-      <p>Mới mua sản phẩm? <a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Quét mã kích hoạt bảo hành</a></p>
-      <h2>Tra cứu bảo hành</h2>
-      <form class="track-form" data-warranty-form>
+    <div class="wrap sec page narrow" data-warranty>
+      <PageTop title="Bảo hành điện tử" lead="Kích hoạt sản phẩm mới mua, tra cứu thời hạn và gửi yêu cầu bảo hành." />
+      <div class="cta-dark">
+        <div><strong>Mới mua sản phẩm?</strong><span>Quét mã trên máy để bắt đầu tính bảo hành.</span></div>
+        <a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành<Icon name="arrow" /></a>
+      </div>
+      <form class="track-form box two-col" data-warranty-form>
+        <h2>Tra cứu bảo hành</h2>
         <label>Số serial trên sản phẩm<input name="serial" required autocomplete="off" /></label>
         <label>Số điện thoại đã đăng ký bảo hành<input name="phone" type="tel" inputmode="tel" required /></label>
         <button class="btn btn-primary" type="submit">Tra cứu bảo hành</button>
@@ -422,22 +440,24 @@ export function WarrantyPage() {
 export function WarrantyActivatePage({ skus, form = {}, error, sent }: { skus: SkuOption[]; form?: Record<string, unknown>; error?: string; sent?: boolean }) {
   const v = (k: string) => (typeof form[k] === 'string' ? form[k] : '');
   if (sent) return (
-    <div class="wrap sec narrow">
-      <h1 class="page-title">Đã nhận yêu cầu kích hoạt</h1>
-      <p role="status">Toyoko Quang Phú sẽ kiểm tra và duyệt. Thời hạn bảo hành vẫn tính từ lúc anh chị gửi yêu cầu.</p>
-      <p>Để xem kết quả, anh chị tra cứu bằng số serial và số điện thoại đã đăng ký.</p>
-      <p><a href="/bao-hanh" class="btn btn-primary">Tra cứu bảo hành</a> <a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Kích hoạt sản phẩm khác</a></p>
+    <div class="wrap sec page narrow">
+      <div class="po-ok">
+        <span class="po-check"><Icon name="check" size={28} /></span>
+        <h1>Đã nhận yêu cầu kích hoạt</h1>
+        <p role="status">Toyoko Quang Phú sẽ kiểm tra và duyệt. Thời hạn bảo hành vẫn tính từ lúc anh chị gửi yêu cầu.</p>
+        <p>Để xem kết quả, anh chị tra cứu bằng số serial và số điện thoại đã đăng ký.</p>
+        <div class="acts"><a href="/bao-hanh" class="btn btn-primary">Tra cứu bảo hành</a><a href="/bao-hanh/kich-hoat" class="btn btn-ghost">Kích hoạt sản phẩm khác</a></div>
+      </div>
     </div>
   );
   return (
-    <div class="wrap sec narrow">
-      <link rel="stylesheet" href="/assets/scan.css?v=1" />
+    <div class="wrap sec page narrow">
+      <link rel="stylesheet" href="/assets/scan.css?v=2" />
       <script src="/assets/scan.js?v=1" defer></script>
       <script src="/assets/warranty-scan.js?v=1" defer></script>
       <script src="/assets/webp.js?v=1" defer></script>
-      <h1 class="page-title">Kích hoạt bảo hành</h1>
-      <p class="muted">Quét mã QR hoặc mã vạch trên sản phẩm để điền nhanh, hoặc nhập tay số serial.</p>
-      <form method="post" action="/bao-hanh/kich-hoat" enctype="multipart/form-data" class="track-form warranty-form" data-webp="1280">
+      <PageTop title="Kích hoạt bảo hành" parent={{ name: 'Bảo hành', href: '/bao-hanh' }} lead="Quét mã QR hoặc mã vạch trên sản phẩm để điền nhanh, hoặc nhập tay số serial." />
+      <form method="post" action="/bao-hanh/kich-hoat" enctype="multipart/form-data" class="track-form box warranty-form" data-webp="1280">
         {error && <p class="error" role="alert">{error}{typeof form.phone === 'string' ? ' Nếu đã chọn ảnh, vui lòng chọn lại.' : ''}</p>}
         <button type="button" class="btn btn-primary btn-scan" data-warranty-scan="/api/v1/warranty/scan">Quét mã trên sản phẩm</button>
         <p data-scan-note role="status" hidden></p>
@@ -456,6 +476,6 @@ export function WarrantyActivatePage({ skus, form = {}, error, sent }: { skus: S
   );
 }
 
-export function SimplePage({ title, children }: { title: string; children: unknown }) {
-  return <div class="wrap sec narrow"><h1 class="page-title">{title}</h1>{children as never}</div>;
+export function SimplePage({ title, lead, children }: { title: string; lead?: string; children?: unknown }) {
+  return <div class="wrap sec page narrow"><PageTop title={title} lead={lead} />{children as never}</div>;
 }

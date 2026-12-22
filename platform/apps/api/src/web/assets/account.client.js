@@ -96,7 +96,7 @@
   function logout() { api('/auth/logout', { method: 'POST' }).catch(function () {}).then(function () { localStorage.removeItem(Q.TK); location.href = '/tai-khoan'; }); }
 
   /* ───── Đơn hàng ───── */
-  var TONE = { delivered: 'ok', completed: 'ok', cancelled: 'off', returned: 'off', returning: 'warn' };
+  var TONE = Q.TONE;
   var orderRow = function (o) {
     return '<a class="acc-order" href="' + orderUrl(o.code) + '"><img src="' + esc(o.image || '/assets/placeholder.svg') + '" alt="" width="64" height="64" loading="lazy">' +
       '<span class="acc-order-t"><strong>' + esc(o.first_item || 'Đơn hàng') + (o.item_count > 1 ? ' và ' + (o.item_count - 1) + ' sản phẩm khác' : '') + '</strong><small>' + esc(o.code) + ' · ' + day(o.created_at) + '</small></span>' +
@@ -152,8 +152,8 @@
     api('/me/orders/' + encodeURIComponent(code)).then(function (o) {
       var fresh = qs.get('new') === '1';
       if (fresh) history.replaceState(null, '', location.pathname);
-      body.innerHTML = '<p class="acc-back"><a href="/tai-khoan">‹ Đơn hàng của tôi</a></p>' + (fresh ? '<div class="order-box acc-ok" role="status"><strong>Đặt hàng thành công!</strong> ' + (o.status === 'pending_payment' ? 'Anh chị thanh toán theo hướng dẫn dưới đây để giữ hàng.' : 'Cửa hàng sẽ liên hệ xác nhận đơn.') + '</div>' : '') +
-        '<h1 class="page-title">Đơn ' + esc(o.code) + '</h1>' +
+      body.innerHTML = (fresh ? '<div class="order-box box-ok" role="status"><strong>Đặt hàng thành công!</strong> ' + (o.status === 'pending_payment' ? 'Anh chị thanh toán theo hướng dẫn dưới đây để giữ hàng.' : 'Cửa hàng sẽ liên hệ xác nhận đơn.') + '</div>' : '') +
+        '<div class="sec-head"><h1 class="page-title">Đơn ' + esc(o.code) + '</h1><a class="btn btn-ghost" href="/tai-khoan">← Đơn hàng của tôi</a></div>' +
         '<div class="order-box">' + Q.states(o) + stepper(o.status) + (o.remaining ? Q.payBlock(o) : '') + (o.can_cancel ? '<p><button type="button" class="btn btn-ghost" data-cancel>Huỷ đơn</button></p>' : '') + '</div>' +
         (o.warranty_skus.length ? '<div class="order-box"><h2>Kích hoạt bảo hành</h2><p>Quét mã trên sản phẩm để bắt đầu tính bảo hành điện tử.</p>' + o.items.filter(function (i) { return o.warranty_skus.indexOf(i.sku) >= 0; }).map(function (i) { return '<div class="co-line acc-act"><span>' + esc(i.name) + '</span><a href="/bao-hanh/kich-hoat?sku=' + encodeURIComponent(i.sku) + '">Kích hoạt</a></div>'; }).join('') + '</div>' : '') +
         '<div class="acc-cols"><div class="order-box">' + Q.itemsBlock(o) + '<h2>Đã thanh toán</h2>' + (o.payments.length ? o.payments.map(function (p) { return payRow(p); }).join('') : '<p class="muted">Chưa ghi nhận khoản nào.</p>') +
@@ -165,7 +165,7 @@
         clearErr(); cb.disabled = true;
         api('/me/orders/' + encodeURIComponent(code) + '/cancel', { method: 'POST' }).then(function () { toast('Đã huỷ đơn'); showOrder(); }).catch(function (e) { cb.disabled = false; showErr(e); });
       });
-    }).catch(function (e) { body.innerHTML = '<p class="acc-back"><a href="/tai-khoan">‹ Đơn hàng của tôi</a></p>'; showErr(e); });
+    }).catch(function (e) { body.innerHTML = '<p><a class="btn btn-ghost" href="/tai-khoan">← Đơn hàng của tôi</a></p>'; showErr(e); });
   }
 
   /* ───── Đại lý đặt hàng ───── */
@@ -337,7 +337,7 @@
   /* ───── Thông tin cá nhân ───── */
   function showProfile(me) {
     var a = me.address || {};
-    body.innerHTML = '<h1 class="page-title">Thông tin cá nhân</h1>' + (qs.get('moi') ? '<div class="order-box acc-ok" role="status"><strong>Tạo tài khoản thành công!</strong> Điền thông tin dưới đây để lần sau đặt hàng nhanh hơn.</div>' : '') +
+    body.innerHTML = '<h1 class="page-title">Thông tin cá nhân</h1>' + (qs.get('moi') ? '<div class="order-box box-ok" role="status"><strong>Tạo tài khoản thành công!</strong> Điền thông tin dưới đây để lần sau đặt hàng nhanh hơn.</div>' : '') +
       '<form class="track-form order-box" data-profile novalidate><label>Email<input value="' + esc(me.email) + '" readonly></label>' +
       '<label>Họ tên<input name="name" autocomplete="name" value="' + esc(me.name || '') + '"></label><label>Số điện thoại<input name="phone" type="tel" inputmode="tel" autocomplete="tel" value="' + esc(me.phone || '') + '"></label>' +
       '<h2>Địa chỉ giao hàng</h2><label>Tỉnh/Thành phố<select name="provinceCode"><option value="">Chọn tỉnh/thành</option>' + $('[data-provinces]', root).innerHTML + '</select></label>' +

@@ -7,7 +7,7 @@ import { clientIp } from '../lib/ratelimit';
 import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
 import { safeEqual } from '../lib/payos';
 import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
-import { addNote, getOrderDetail, listOrders, listRefundRequests, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
+import { addNote, getOrderDetail, listOrders, listRefundRequests, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffPacked, staffStartPacking } from '../data/admin-orders';
 import { createAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
 import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
@@ -39,7 +39,8 @@ import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/n
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, RefundsPage, SetupPage } from './views';
 import { promo } from './promo';
 import { StockHistoryPage, StockPage, stockQuery } from './stock-views';
 
@@ -113,8 +114,9 @@ const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
   const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
-  const r = await listOrders(c.env.DB, { status, q, type, pay, page });
-  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} />);
+  const oldest = c.req.query('sap') === 'cu';
+  const r = await listOrders(c.env.DB, { status, q, type, pay, page, oldest });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} oldest={oldest} />);
 };
 admin.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
 admin.get('/don-dai-ly', requireStaff('orders.read'), (c) => ordersList(c, 'dealer'));
@@ -134,20 +136,27 @@ const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string },
   };
 
 admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, flashOf(c)));
+// Trang đóng gói của kho: chỉ mở khi đơn đang ở bước đóng gói, còn lại quay về trang đơn
+admin.get('/don-hang/:code/dong-goi', requireStaff('shipments.write'), async (c) => {
+  const d = await getOrderDetail(c.env.DB, c.req.param('code'));
+  if (!['confirmed', 'packing'].includes(d.order.status)) return c.redirect(orderPath(d.order.code), 302);
+  return c.html(<PackPage staff={c.get('staff')} d={d} flash={flashOf(c)} />);
+});
 
-const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm = 'orders.write') =>
+const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm = 'orders.write', next = '') =>
   admin.post(`/don-hang/:code/${name}`, requireStaff(perm), async (c) => {
     const code = c.req.param('code');
     try {
       await fn(c, code, c.get('staff').id);
-      return c.redirect(`/quan-tri/don-hang/${code}?ok=${encodeURIComponent(ok)}`, 303);
+      return c.redirect(`/quan-tri/don-hang/${code}${next}?ok=${encodeURIComponent(ok)}`, 303);
     } catch (e) {
       if (e instanceof ApiError) return detail(c, { err: e.message }, e.status === 409 ? 409 : 422);
       throw e;
     }
   });
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
-act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write');
+act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write', '/dong-goi');
+act('da-dong-goi', 'Đã xác nhận đóng gói', async (c, code, id) => { const f = await c.req.parseBody(); await staffPacked(c.env.DB, code, id, [f.check1, f.check2, f.check3]); }, 'shipments.write', '/dong-goi');
 act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
 const media = (c: Context<AppEnv>) => ({ bucket: c.env.MEDIA, images: c.env.IMAGES });
 // Đơn thường: người xử lý đơn ghi nhận. Đơn công nợ: người thu công nợ ghi nhận, tiền vào sổ công nợ của đại lý.
