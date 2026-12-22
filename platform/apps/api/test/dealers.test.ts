@@ -224,6 +224,11 @@ describe('khách lẻ và đại lý', () => {
     const html = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { headers: { cookie } })).text();
     const d = await html('/quan-tri/dai-ly?q=loc.test&nhom=none');
     expect(d).toContain('loc-khong@loc.test'); expect(d).not.toContain('loc-con@loc.test'); expect(d).toContain('Xoá bộ lọc');
+    // Mục lọc nhanh: số ghi trên mục khớp với danh sách khi bấm vào, giữ từ khoá đang tìm
+    const soon = await html('/quan-tri/dai-ly?q=loc.test&loc=sap-het-han');
+    expect(soon).toContain('loc-sap@loc.test'); expect(soon).not.toContain('loc-con@loc.test'); expect(soon).toContain('Sắp hết hạn nhóm <b>1</b>'); expect(soon).toContain('Tất cả <b>4</b>');
+    expect(soon).toContain('Đã hết hạn nhóm <b>1</b>'); expect(soon).toContain('loc=chua-nhom&amp;q=loc.test');
+    expect(ids({ tab: 'het-han' })).toEqual(['loc-het']); expect(ids({ tab: 'chua-don' })).toHaveLength(4);
     const r = await html('/quan-tri/khach-hang?q=loc.test&nhom=g-loc&don=xyz');
     expect(r).toContain('loc-le@loc.test'); expect(r).not.toContain('loc-con@loc.test'); expect(r).not.toContain('name="nhom"'); expect(r).not.toContain('Xoá bộ lọc');
   });

@@ -149,10 +149,22 @@ td .inline{margin:2px 0}
 .debt-head{display:grid;font-size:.8rem;font-weight:600;color:#566276;background:#fafbfc;border-radius:12px 12px 0 0}.debt>*{grid-column:auto!important;grid-row:auto!important}.debt .d-owed{font-size:1rem}.debt>.num{text-align:right}.debt .d-over{display:block}.debt .d-due,.debt .d-act{justify-self:start}.debt .d-act{justify-self:end}
 .debt-recent a{grid-template-columns:90px minmax(0,1.4fr) minmax(0,1.3fr) minmax(0,1fr) 140px}.debt-recent a>*{grid-column:auto!important;grid-row:auto!important}}
 @media(max-width:640px){.ad-dialog input,.ad-dialog select{font-size:16px;min-height:44px}}
-/* Trang đại lý: mỗi đại lý một thẻ, nút thao tác ở dưới bên phải. */
-.dealer-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr))}.dealer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:8px 12px;background:#fff;border:1px solid #dfe4ec;border-radius:12px;padding:12px 14px}
-.dealer .who-name,.dealer .money{display:flex;flex-direction:column;gap:2px;min-width:0}.dealer .who-name{overflow-wrap:anywhere}.dealer .money{align-items:flex-end}.dealer .note,.dealer .acts{grid-column:1/-1}.dealer .note{font-size:.9rem}.dealer progress{display:block;width:100%;height:8px;margin:6px 0 4px;accent-color:#c9131c}
-.dealer .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-self:end}.dealer .acts form{margin:0}
+/* Trang đại lý: thẻ trên điện thoại, bảng trên máy tính. Cả dòng bấm được nhờ lớp phủ của tên; các nút nằm trên lớp phủ. */
+.dlr-list{display:flex;flex-direction:column;gap:10px}.dlr{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;background:#fff;border:1px solid #dfe4ec;border-radius:12px;padding:14px}.dlr>*{min-width:0}
+.dlr small{font-size:12px;line-height:16px}.dlr small.err{font-weight:600}.dlr small.warn{color:#8a5300;font-weight:600}.dlr small.up{color:#1f6f54;font-weight:600}
+.dlr .d-name{font-weight:600;color:inherit;text-decoration:none}.dlr .d-name::after{content:"";position:absolute;inset:0;border-radius:inherit}.dlr:not(.dlr-head):hover{background:#fafbfc}.dlr .d-name:focus-visible{outline:0}.dlr .d-name:focus-visible::after{outline:2px solid #c9131c;outline-offset:-2px}
+.dlr :is(.c-call,.d-debt a,.d-act>*){position:relative;z-index:1}.dlr :is(.d-group,.d-sales,.d-debt,.d-contact){display:flex;flex-direction:column;gap:3px}.dlr-head,.dlr .d-contact,.kpi.wide-only{display:none}
+.dlr .c-mail{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dlr .d-act .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlr .d-group{align-items:flex-end;text-align:right}.dlr .d-sales{grid-column:1/-1;grid-row:3}.dlr .d-sales strong{font-size:17px}.dlr .d-sales .meter{max-width:none;margin:3px 0 1px}.dlr .d-debt{grid-column:1/-1;grid-row:2;flex-direction:row;justify-content:space-between;align-items:baseline}.dlr .d-debt a{color:inherit;font-weight:600;text-decoration:none}.dlr .d-debt a:hover{text-decoration:underline}
+.dlr .d-act{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.dlr .d-act form{margin:0;max-width:100%}.kpi.late{border-color:#f0b9bd}.kpi small.err{color:#a9141d;font-weight:600}
+.kpis.dlr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dlr-wait{display:flex;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;border:1px solid #f2ddae;border-radius:12px;background:#fff8e8;color:#7f4a00;font-size:13px;font-weight:600;text-decoration:none}
+.dlr-bar form{display:flex;flex-wrap:wrap;gap:8px;margin:0;position:relative}.dlr-bar .ad-search{flex:1 1 0;min-width:0}.dlr-bar :is(label,button){margin:0}.dlr-bar .filters{margin:0!important;flex:1 1 100%;display:none}.dlr-more{position:absolute;right:0;top:0;width:1px;height:1px;opacity:0}.dlr-more:checked~.filters{display:flex}.dlr-more:focus-visible+label{outline:2px solid #c9131c;outline-offset:2px}
+@media(min-width:760px) and (max-width:1239.98px){.dlr-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dlr{align-content:start}}
+@media(min-width:1240px){.narrow-only,.dlr-wait{display:none}.kpi.wide-only{display:flex}.kpis.dlr-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.kpis.dlr-kpis.no-debt{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dlr-bar label.btn{display:none}.dlr-bar .filters{display:flex;flex:none}
+.dlr-list{gap:0;background:#fff;border:1px solid #dfe4ec;border-radius:12px;overflow:hidden}.dlr{grid-template-columns:minmax(0,1.5fr) minmax(0,.95fr) minmax(0,1fr) minmax(0,1.35fr) minmax(0,.9fr) 164px;gap:12px;align-items:center;padding:12px 16px;border:0;border-bottom:1px solid #e9edf3;border-radius:0}.no-debt .dlr{grid-template-columns:minmax(0,1.5fr) minmax(0,.95fr) minmax(0,1fr) minmax(0,1.35fr) 164px}.dlr:last-child{border-bottom:0}
+.dlr>*{grid-column:auto!important;grid-row:auto!important}.dlr-head{display:grid;padding-block:10px;font-size:12px;font-weight:600;color:#566276;background:#fafbfc}.dlr .d-contact{display:flex;font-size:13px;overflow-wrap:anywhere}.dlr .c-call{align-self:flex-start;text-decoration:none;font-weight:500}.dlr .c-call:hover{text-decoration:underline}
+.dlr .d-group{align-items:flex-start;text-align:left}.dlr .d-sales strong{font-size:14px}.dlr .d-sales .meter{max-width:180px;width:100%}.dlr .d-debt{flex-direction:column;align-items:flex-end;text-align:right}.dlr .d-debt a{font-weight:700}.dlr .num{text-align:right}.dlr .d-act{flex-direction:column;align-items:flex-end;gap:6px}}
 .invoice-no{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.invoice-no>span{overflow-wrap:anywhere}.invoice-no dialog{text-align:left}
 @media(max-width:640px){.cards .invoice-no{justify-content:flex-end;text-align:right}}
 /* Ghi nhận thanh toán */
@@ -176,8 +188,7 @@ td .st[class*=pay-]{margin-top:4px}
 .av-pick input{width:auto;margin:0 0 0 10px;padding:0;border:0;background:none;color:inherit}.av-js .av-pick input{position:absolute;opacity:0;width:1px;height:1px}.av-js .av-send{display:none!important}
 
 /* Khách lẻ và đại lý tách trang: thẻ khách lẻ không còn cột loại; thẻ đại lý có khối liên hệ. */
-@media(max-width:640px){.customer-cards .c-who{grid-column:1/-1}.dealer .c-call{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid #d5dbe5;border-radius:8px;text-decoration:none}}
-.dealer .contact p{margin:0}.dealer .contact .c-person span+.c-call{margin-left:auto}
+@media(max-width:640px){.customer-cards .c-who{grid-column:1/-1}}
 .switch-type{display:flex;justify-content:flex-start;margin:12px 0 0;padding-top:12px;border-top:1px solid #dfe4ec}
 /* Thanh trên cùng của máy tính: đường dẫn và ngày. Điện thoại dùng .ad-top. */
 @media(min-width:900px){
@@ -294,7 +305,7 @@ td .st[class*=pay-]{margin-top:4px}
 .toolbar{margin:0 0 14px}.toolbar .filters{margin-top:12px}.filters select{height:34px;padding-block:0}.filters a{font-size:13px;font-weight:600}
 .ad-main>.tabs+:is(.alert,.table-wrap,.ad-card){margin-top:0}
 .card-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}.card-grid>.ad-card{margin:0}.card-grid .stack label{max-width:none}.card-grid .stack>.right{max-width:none}
-.row-form{display:grid;gap:0 14px}.row-form label{margin:6px 0}.product-cards a,.dealer a.btn,.who-name a{text-decoration:none}.product-cards a:hover{text-decoration:underline}
+.row-form{display:grid;gap:0 14px}.row-form label{margin:6px 0}.product-cards a,.who-name a{text-decoration:none}.product-cards a:hover{text-decoration:underline}
 .kpi{border-radius:12px}.kpi span{font-size:12px;font-weight:600;color:#151b28}.kpi strong{font-size:22px;line-height:28px;font-weight:800;letter-spacing:-.4px}.kpi small{font-size:12px;line-height:17px}.kpi.bad{border-color:#f0cdd0}.kpi.bad :is(span,strong){color:#a9141d}
 .bar span{min-height:15px}.pager a{font-size:13px;font-weight:600}.pager span{color:#566276;font-size:13px}
 @media(min-width:700px){.row-form{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end}.row-form .btn{margin-bottom:7px}}
