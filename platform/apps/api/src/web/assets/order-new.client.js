@@ -296,6 +296,75 @@
     });
   }
 
+  // ── Khách lẻ đã có: gõ ở ô tên hoặc số điện thoại thì gợi ý ──
+  if ($('on-customers')) (function () {
+    var list = $('on-customers'), picked = $('on-picked'), wait = 0, seq = 0, last = null; // last: khách vừa chọn
+    var inputs = [fld.name, fld.phone];
+    function hide() { clearTimeout(wait); seq++; list.hidden = true; }
+    function place(a) {
+      var p = a && [].find.call(fld.provinceCode.options, function (o) { return a.provinceCode && o.value === a.provinceCode; });
+      return a ? [a.street, a.ward, p && p.textContent].filter(Boolean).join(', ') : '';
+    }
+    /** Bỏ email và địa chỉ đã điền theo khách chọn trước, để không gửi nhầm người. Giữ những gì nhân viên tự nhập. */
+    function forget() {
+      if (!last) return;
+      if (fld.email.value === last.email) fld.email.value = '';
+      if (last.address && ADDRESS.every(function (k) { return fld[k].value === (last.address[k] || ''); })) setAddress(null);
+      last = null; picked.hidden = true;
+    }
+    function pick(c) {
+      hide(); forget();
+      fld.name.value = c.name; fld.phone.value = c.phone; fld.email.value = c.email;
+      if (c.address) setAddress(c.address);
+      last = c;
+      picked.hidden = false;
+      picked.textContent = c.address ? 'Đã điền thông tin và địa chỉ giao: ' + place(c.address) + '.' : 'Đã điền thông tin khách. Khách này chưa có địa chỉ đã lưu.';
+      sync();
+      if (!c.phone) fld.phone.focus();
+      else if (matchMedia('(hover:hover)').matches) { search.focus({ preventScroll: true }); results.hidden = true; } // điện thoại: không bật bàn phím
+    }
+    function show(customers) {
+      list.textContent = ''; list.hidden = !customers.length;
+      customers.forEach(function (c) {
+        var b = el('button'), left = el('span', '', c.name || c.email), at = place(c.address); b.type = 'button';
+        left.appendChild(el('small', '', [c.phone || 'Chưa có số điện thoại', c.email].filter(Boolean).join(' · ')));
+        if (at) left.appendChild(el('small', '', at));
+        b.appendChild(left); b.appendChild(el('small', 'on-times', c.orders ? c.orders + ' đơn' : 'Có tài khoản'));
+        b.addEventListener('click', function () { pick(c); });
+        list.appendChild(b);
+      });
+    }
+    inputs.forEach(function (input) {
+      input.addEventListener('input', function () {
+        hide();
+        var q = input.value.trim(), mine = seq;
+        // Đổi số điện thoại hoặc xoá tên để gõ lại là sang khách khác; chỉ sửa chính tả tên thì vẫn là khách đó
+        if (last && (input === fld.phone ? last.phone && q.replace(/\D/g, '') !== last.phone : q.length < 2)) {
+          if (input === fld.name && fld.phone.value === last.phone) fld.phone.value = '';
+          forget(); sync();
+        }
+        if (q.length < 2) return;
+        wait = setTimeout(function () {
+          call(BASE + '/khach?q=' + encodeURIComponent(q)).then(function (customers) {
+            if (mine !== seq || document.activeElement !== input) return;
+            input.closest('.on-sug').appendChild(list); show(customers);
+          }, function () { /* gợi ý lỗi thì vẫn nhập tay được */ });
+        }, 250);
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') hide();
+        if (e.key === 'ArrowDown' && !list.hidden) { e.preventDefault(); list.querySelector('button').focus(); }
+      });
+    });
+    list.addEventListener('keydown', function (e) {
+      var to = e.key === 'ArrowDown' ? document.activeElement.nextElementSibling : e.key === 'ArrowUp' ? document.activeElement.previousElementSibling || list.parentNode.querySelector('input') : null;
+      if (to) { e.preventDefault(); to.focus(); }
+      if (e.key === 'Escape') { list.parentNode.querySelector('input').focus(); hide(); }
+    });
+    document.addEventListener('click', function (e) { if (!list.contains(e.target) && inputs.indexOf(e.target) < 0) hide(); });
+    form.addEventListener('focusin', function (e) { if (!list.hidden && !list.parentNode.contains(e.target)) hide(); });
+  })();
+
   // ── Ô phụ thuộc và gửi đơn ──
   form.addEventListener('input', summary);
   form.addEventListener('change', function (e) {

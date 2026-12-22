@@ -7,6 +7,7 @@ import { can, requireStaff, type Staff } from './auth';
 import { Ic } from './icons';
 import { ORDER_LIST } from './order-views';
 import { AdminLayout } from './views';
+import { findCustomers } from '../data/customer-find';
 import { createOrder, getShopSettings, quoteCart } from '../data/orders';
 import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 
@@ -23,9 +24,10 @@ const Step = ({ n, title, sub, children }: { n: number; title: string; sub: stri
 function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: Staff; dealer: boolean; variants: PickVariant[]; dealers: { id: string; label: string; email: string; phone: string }[]; hasBank: boolean }) {
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
   const kind = dealer ? 'đơn đại lý' : 'đơn khách lẻ';
+  const findable = !dealer && can(staff, 'customers.read');
   return (
     <AdminLayout title="Tạo đơn" staff={staff} nav={list.nav} parent={list}>
-      <link rel="stylesheet" href="/assets/order-new.css?v=4" />
+      <link rel="stylesheet" href="/assets/order-new.css?v=5" />
       <link rel="stylesheet" href="/assets/scan.css?v=2" />
       <div class="ad-head">
         <h1>Tạo {kind}</h1>
@@ -41,7 +43,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
           <input type="hidden" name="loai" value={dealer ? 'dai-ly' : 'le'} />
           <input type="hidden" name="items" value="[]" />
           <div class="stackv">
-            <Step n={1} title={dealer ? 'Chọn đại lý' : 'Thông tin khách hàng'} sub={dealer ? 'Tìm theo tên, email hoặc số điện thoại của đại lý.' : 'Nhập họ tên và số điện thoại để liên hệ về đơn hàng.'}>
+            <Step n={1} title={dealer ? 'Chọn đại lý' : 'Thông tin khách hàng'} sub={dealer ? 'Tìm theo tên, email hoặc số điện thoại của đại lý.' : findable ? 'Gõ tên hoặc số điện thoại, khách đã mua sẽ hiện ra để chọn.' : 'Nhập họ tên và số điện thoại để liên hệ về đơn hàng.'}>
               {dealer && (
                 <>
                   <label class="find"><Ic name="search" /><input id="on-dealer" type="search" placeholder="Tìm đại lý" aria-label="Tìm đại lý" /></label>
@@ -51,10 +53,12 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
                 </>
               )}
               <div class="on-two">
-                <label>{dealer ? 'Người liên hệ' : 'Họ và tên'} *<input name="name" maxlength={100} /></label>
-                <label>Số điện thoại *<input name="phone" type="tel" inputmode="tel" maxlength={20} /></label>
+                <div class="on-sug"><label>{dealer ? 'Người liên hệ' : 'Họ và tên'} *<input name="name" maxlength={100} /></label></div>
+                <div class="on-sug"><label>Số điện thoại *<input name="phone" type="tel" inputmode="tel" maxlength={20} /></label></div>
               </div>
+              {findable && <div id="on-customers" class="on-results" role="group" aria-label="Khách đã có" hidden></div>}
               {!dealer && <label>Email (không bắt buộc, để gửi thông báo đơn)<input name="email" type="email" maxlength={255} /></label>}
+              {findable && <p id="on-picked" class="on-registered" role="status" hidden></p>}
             </Step>
             <Step n={2} title="Sản phẩm và số lượng" sub="Tìm sản phẩm, rồi kiểm tra số lượng và đơn giá.">
               <div class="on-find">
@@ -119,7 +123,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank }: { staff: St
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=6" defer></script>
+      <script src="/assets/order-new.js?v=7" defer></script>
     </AdminLayout>
   );
 }
@@ -159,6 +163,8 @@ orderNew.get('/dai-ly/:id', requireStaff(CREATE), json(async (c) => {
   const d = (await buyerOf(c, { loai: 'dai-ly', dealer_id: c.req.param('id') }))!;
   return { prefill: await dealerPrefill(c.env.DB, d), group: d.terms && { name: d.terms.name, discount: d.terms.discount_percent }, credit: await creditFor(c, d) };
 }));
+
+orderNew.get('/khach', requireStaff(CREATE), requireStaff('customers.read'), json(async (c) => findCustomers(c.env.DB, c.req.query('q') ?? '')));
 
 orderNew.post('/tinh-gia', requireStaff(CREATE), json(async (c, f) => {
   const buyer = await buyerOf(c, f);
