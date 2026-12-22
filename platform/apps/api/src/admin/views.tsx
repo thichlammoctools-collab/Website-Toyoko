@@ -41,7 +41,7 @@ export function AdminLayout({ title, staff, nav, children }: { title: string; st
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="stylesheet" href="/assets/admin.css?v=20" />
-        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=1" />}
+        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=2" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
         <script src="/assets/admin.js?v=20" defer></script>
@@ -455,18 +455,18 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin }: { staff: Staf
               <span>{r.is_visible ? <span class="st st-completed">Đang hiện</span> : <span class="st">Đang ẩn</span>}</span>
               {w && (
                 <>
-                  <details class="cat-edit">
-                    <summary class="btn sm">Sửa</summary>
-                    <form method="post" action={`/quan-tri/danh-muc/${r.id}`} class="st-fields">{csrf}
-                      <label>Tên danh mục<input name="name" value={r.name} required minlength={2} maxlength={100} /></label>
-                      <label>Slug<input name="slug" value={r.slug} required maxlength={100} /></label>
-                      <label>Thứ tự hiển thị<input name="sort_order" type="number" value={r.sort_order} /></label>
-                      <label class="wide">Mô tả<textarea name="description" rows={2} maxlength={500}>{r.description ?? ''}</textarea></label>
-                      <label class="radio"><input type="checkbox" name="is_visible" value="1" checked={!!r.is_visible} /> Hiển thị trên website</label>
-                      <div class="right wide"><button class="btn primary">Lưu</button></div>
-                    </form>
-                  </details>
-                  <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="cat-del" data-confirm={`Xoá danh mục "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá</button></form>
+                  <div class="cat-act">
+                    <details class="cat-edit"><summary class="btn sm">Sửa</summary></details>
+                    <form method="post" action={`/quan-tri/danh-muc/${r.id}/xoa`} class="cat-del" data-confirm={`Xoá danh mục "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn sm danger">Xoá</button></form>
+                  </div>
+                  <form method="post" action={`/quan-tri/danh-muc/${r.id}`} class="st-fields cat-form">{csrf}
+                    <label>Tên danh mục<input name="name" value={r.name} required minlength={2} maxlength={100} /></label>
+                    <label>Slug<input name="slug" value={r.slug} required maxlength={100} /></label>
+                    <label>Thứ tự hiển thị<input name="sort_order" type="number" value={r.sort_order} /></label>
+                    <label class="wide">Mô tả<textarea name="description" rows={2} maxlength={500}>{r.description ?? ''}</textarea></label>
+                    <label class="radio"><input type="checkbox" name="is_visible" value="1" checked={!!r.is_visible} /> Hiển thị trên website</label>
+                    <div class="right wide"><button class="btn primary">Lưu</button></div>
+                  </form>
                 </>
               )}
             </div>
