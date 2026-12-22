@@ -48,6 +48,11 @@ export const ORDER_GROUPS: Record<string, OrderStatus[]> = {
   delivery: ['pending_confirm', 'confirmed', 'packing', 'handed_over', 'shipping', 'returning'],
 };
 interface ListRow { code: string; status: OrderStatus; total: number; payment_method: string; payment_status: string; on_credit: number; paid: number; created_at: number; item_count: number; first_item: string | null; image_key: string | null; carrier: string | null; tracking_code: string | null }
+async function countMyOrders(db: D1Database, a: Account) {
+  const { results } = await db.prepare(`SELECT o.status, COUNT(*) AS n FROM orders o WHERE ${MINE} GROUP BY o.status`).bind(a.id, a.email).all<{ status: OrderStatus; n: number }>();
+  const sum = (states?: OrderStatus[]) => results.reduce((t, r) => t + (!states || states.includes(r.status) ? r.n : 0), 0);
+  return { all: sum(), open: sum(ORDER_GROUPS.open), shipping: sum(ORDER_GROUPS.shipping), done: sum(ORDER_GROUPS.done), cancelled: sum(ORDER_GROUPS.cancelled) };
+}
 export async function listMyOrders(db: D1Database, a: Account, group?: string, page = 1) {
   const states = group ? ORDER_GROUPS[group] : undefined;
   const ship = (col: string) => `(SELECT s.${col} FROM shipments s WHERE s.order_id = o.id AND s.status != 'cancelled' ORDER BY s.created_at DESC LIMIT 1)`;
@@ -59,7 +64,9 @@ export async function listMyOrders(db: D1Database, a: Account, group?: string, p
     FROM orders o WHERE ${MINE}${states ? ` AND o.status IN (${states.map((s) => `'${s}'`).join(',')})` : ''}
     ORDER BY o.created_at DESC LIMIT ${PAGE + 1} OFFSET ?3`).bind(a.id, a.email, offset(page)).all<ListRow>();
   const { rows, hasMore } = paged(results);
-  return { hasMore, rows: rows.map(({ on_credit, paid, image_key, ...o }) => ({
+  // Số đơn từng mục lọc chỉ cần một lần, lúc mở trang.
+  const counts = !group && page <= 1 ? await countMyOrders(db, a) : undefined;
+  return { hasMore, counts, rows: rows.map(({ on_credit, paid, image_key, ...o }) => ({
     ...o, image: image_key ? `/media/${image_key}` : null, status_label: ORDER_STATUS_LABEL[o.status], payment_label: PAY_STATE_LABEL[payStateOf({ on_credit, paid, payment_status: o.payment_status })],
   })) };
 }

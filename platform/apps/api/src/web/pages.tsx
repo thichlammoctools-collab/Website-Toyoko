@@ -439,11 +439,12 @@ export const ACCOUNT_VIEWS = [
 export function AccountPage({ view, code, provinces }: { view: (typeof ACCOUNT_VIEWS)[number]['key']; code?: string; provinces: readonly { code: string; name: string }[] }) {
   return (
     <div class="wrap sec page acc" data-account={view} data-code={code}>
-      <link rel="stylesheet" href="/assets/account.css?v=4" />
+      <link rel="stylesheet" href="/assets/account.css?v=5" />
       <Breadcrumbs items={[{ name: 'Trang chủ', href: '/' }, ...(code || view !== 'orders' ? [{ name: 'Tài khoản', href: '/tai-khoan' }] : []), { name: code ? `Đơn ${code}` : view === 'orders' ? 'Tài khoản' : ACCOUNT_VIEWS.find((v) => v.key === view)!.label }]} />
       <nav class="acc-nav" aria-label="Tài khoản" data-account-nav hidden>
         <p class="acc-who" data-account-who></p>
         {ACCOUNT_VIEWS.map((v) => <a href={v.path} aria-current={v.key === view ? 'page' : undefined} data-dealer-only={v.key === 'dealer'} hidden={v.key === 'dealer'}>{icon(v.icon)}{v.label}</a>)}
+        <button type="button" data-nav-logout>{icon('M14 4H5v16h9M10 12h11M17.5 8.5L21 12l-3.5 3.5')}Đăng xuất</button>
       </nav>
       <div class="acc-main">
         <p class="error" data-account-error role="alert" hidden></p>

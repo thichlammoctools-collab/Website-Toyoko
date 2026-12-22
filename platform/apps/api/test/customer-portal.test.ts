@@ -38,12 +38,15 @@ describe('tài khoản khách: đơn hàng', () => {
     const list = await call('GET', '/me/orders', an);
     expect(list.data.rows[0]).toMatchObject({ code: o.code, first_item: 'Máy khoan CP', item_count: 1, status_label: 'Chờ xác nhận' });
     expect(list.headers.get('cache-control')).toBe('no-store');
+    expect(list.data.counts).toEqual({ all: 1, open: 1, shipping: 0, done: 0, cancelled: 0 });
     expect((await call('GET', `/me/orders/${o.code}`, an)).data).toMatchObject({ remaining: o.total, can_cancel: true, payments: [], warranty_skus: [] });
     expect((await call('GET', `/me/orders/${o.code}`, binh)).status).toBe(404);
     expect((await call('POST', `/me/orders/${o.code}/cancel`, binh)).status).toBe(404);
     expect((await call('GET', '/me/orders?group=cancelled', an)).data.rows).toEqual([]);
     expect((await call('POST', `/me/orders/${o.code}/cancel`, an)).status).toBe(200);
     expect((await call('GET', '/me/orders?group=cancelled', an)).data.rows[0].code).toBe(o.code);
+    expect((await call('GET', '/me/orders', an)).data.counts).toMatchObject({ all: 1, open: 0, cancelled: 1 });
+    expect((await call('GET', '/me/orders', binh)).data.counts.all).toBe(0);
   });
 
   it('bỏ trống email thì dùng email tài khoản để gửi thông báo', async () => {
