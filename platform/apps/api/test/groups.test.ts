@@ -131,6 +131,14 @@ describe('nhóm khách, chiết khấu, công nợ', () => {
     const ck = async (e: string, p: string, ip: string) => `qp_admin=${await login(env.DB, e, p, ip, 't')}`;
     const owner = await ck('chu-gp@toyoko.vn', 'mat-khau-dai-123', '8.8.8.1'); const sales = await ck('ban-gp@toyoko.vn', 'mat-khau-ban-789', '8.8.8.2');
     expect(await (await web('/quan-tri/nhom-khach', { headers: { cookie: owner } })).text()).toContain('Đại lý bạc');
+    const page = await (await web('/quan-tri/nhom-khach', { headers: { cookie: owner } })).text();
+    expect(page).toContain('data-dialog="group-new"'); // nút tạo nhóm ở đầu trang
+    expect(await (await web('/quan-tri/nhom-khach?q=khong-co-nhom-nay', { headers: { cookie: owner } })).text()).toContain('Không có nhóm phù hợp');
+    // Trùng tên: pop up mở lại, giữ nội dung đã gõ
+    const token = /name="_csrf" value="([^"]+)"/.exec(page)![1]!;
+    const dup = await web('/quan-tri/nhom-khach', { method: 'POST', headers: { cookie: owner, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: token, name: 'Đại lý bạc', note: 'ghi chu giu lai' }).toString() });
+    expect(dup.status).toBe(409);
+    expect(await dup.text()).toContain('value="ghi chu giu lai"');
     expect((await web('/quan-tri/cong-no', { headers: { cookie: owner } })).status).toBe(200);
     expect((await web('/quan-tri/cong-no/gp1', { headers: { cookie: owner } })).status).toBe(200);
     expect((await web('/quan-tri/cong-no', { headers: { cookie: sales } })).status).toBe(403); // bán hàng không xem công nợ

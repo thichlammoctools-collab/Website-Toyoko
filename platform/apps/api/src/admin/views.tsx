@@ -44,7 +44,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=27" />
+        <link rel="stylesheet" href="/assets/admin.css?v=28" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -873,37 +873,99 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
   );
 }
 
-export function GroupsPage({ staff, rows, flash }: { staff: Staff; rows: GroupRow[]; flash?: Flash }) {
+const groupDebt = (g: GroupRow) => (g.debt_days ? `${g.debt_days} ngày, ${g.debt_mode === 'monthly' ? 'chốt cuối tháng' : 'theo từng đơn'}` : 'Không ghi nợ');
+
+export function GroupsPage({ staff, rows, flash, q, state, form, editId }: { staff: Staff; rows: GroupRow[]; flash?: Flash; q?: string; state?: 'on' | 'off'; form?: Record<string, unknown>; editId?: string }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const canEdit = can(staff, 'customers.write');
-  const form = (g?: GroupRow) => (
-    <form method="post" action={g ? `/quan-tri/nhom-khach/${g.id}` : '/quan-tri/nhom-khach'} class="st-fields">{csrf}
-      <label>Tên nhóm<input name="name" value={g?.name ?? ''} required minlength={2} maxlength={60} /></label>
-      <label>Chiết khấu (%) trên giá đang áp dụng<input name="discount_percent" type="number" min="0" max="50" value={String(g?.discount_percent ?? 0)} /></label>
-      <label>Số ngày công nợ (0 = không cho ghi nợ)<input name="debt_days" type="number" min="0" max="365" value={String(g?.debt_days ?? 0)} /></label>
-      <label>Cách tính công nợ<select name="debt_mode"><option value="per_order" selected={g?.debt_mode !== 'monthly'}>Theo từng đơn: hạn = ngày giao + số ngày</option><option value="monthly" selected={g?.debt_mode === 'monthly'}>Theo tháng: chốt cuối tháng, hạn = ngày chốt + số ngày</option></select></label>
-      <label>Hạn mức công nợ (đ, 0 = không giới hạn)<input name="credit_limit" data-money inputmode="numeric" value={String(g?.credit_limit ?? 0)} /></label>
-      <label>Miễn phí ship từ (đ, để trống = theo cài đặt chung)<input name="free_ship_threshold" data-money inputmode="numeric" value={g?.free_ship_threshold == null ? '' : String(g.free_ship_threshold)} /></label>
-      <label>Hạng: doanh số 12 tháng tối thiểu để đạt nhóm này (đ, để trống = không xét hạng)<input name="rank_min_sales" data-money inputmode="numeric" value={g?.rank_min_sales == null ? '' : String(g.rank_min_sales)} /></label>
-      <label>Ghi chú<input name="note" value={g?.note ?? ''} maxlength={300} /></label>
-      <label class="radio"><input type="checkbox" name="is_active" checked={g ? !!g.is_active : true} /> Đang hoạt động</label>
-      <div class="right wide"><button class="btn primary">{g ? 'Lưu nhóm' : 'Tạo nhóm'}</button></div>
-    </form>
-  );
+  const needle = q?.toLocaleLowerCase('vi');
+  const found = rows.filter((g) => !needle || g.name.toLocaleLowerCase('vi').includes(needle));
+  const on = found.filter((g) => g.is_active).length;
+  const shown = found.filter((g) => !state || !!g.is_active === (state === 'on'));
+  const href = (s?: 'on' | 'off') => { const u = new URLSearchParams({ ...(s ? { loc: s === 'on' ? 'hoat-dong' : 'da-tat' } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/nhom-khach${u ? '?' + u : ''}`; };
+  const newOpen = !!form && !editId;
+  // Lỗi hiện trong pop up đang mở; nhóm đang sửa không còn trên trang thì hiện đầu trang.
+  const inDialog = newOpen || shown.some((g) => g.id === editId);
+
+  const dialog = (id: string, heading: string, open: boolean, g?: GroupRow) => {
+    // Form bị lỗi thì giữ nguyên những gì người dùng vừa gõ.
+    const val = (k: keyof GroupRow & string) => (open && form ? String(form[k] ?? '') : g?.[k] == null ? '' : String(g[k]));
+    const active = open && form ? !!form.is_active : g ? !!g.is_active : true;
+    return (
+      <dialog id={id} class="ad-dialog group-dialog" aria-label={heading} open={open}>
+        <div class="ad-dialog-head"><h2>{heading}</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+        {open && <FlashMsg f={flash} />}
+        <form method="post" action={g ? `/quan-tri/nhom-khach/${g.id}` : '/quan-tri/nhom-khach'} class="stack group-form">{csrf}
+          <h3>Thông tin nhóm</h3>
+          <div class="two">
+            <label>Tên nhóm *<input name="name" value={val('name')} required minlength={2} maxlength={60} placeholder="Ví dụ: Đại lý cấp 1" autocomplete="off" /></label>
+            <label>Chiết khấu trên giá đang áp dụng (%)<input name="discount_percent" type="number" min="0" max="50" value={val('discount_percent')} placeholder="0" /></label>
+          </div>
+          <h3>Công nợ</h3>
+          <div class="two">
+            <label>Số ngày công nợ (0 = không ghi nợ)<input name="debt_days" type="number" min="0" max="365" value={val('debt_days')} placeholder="0" /></label>
+            <label>Cách tính hạn trả<select name="debt_mode"><option value="per_order" selected={val('debt_mode') !== 'monthly'}>Theo từng đơn</option><option value="monthly" selected={val('debt_mode') === 'monthly'}>Theo tháng (chốt cuối tháng)</option></select></label>
+          </div>
+          <p class="muted">Theo từng đơn: hạn trả = ngày giao + số ngày. Theo tháng: hạn trả = ngày chốt + số ngày.</p>
+          <label>Hạn mức công nợ (đ, 0 = không giới hạn)<input name="credit_limit" data-money inputmode="numeric" value={val('credit_limit')} placeholder="0" /></label>
+          <h3>Ưu đãi và xếp hạng</h3>
+          <div class="two">
+            <label>Miễn phí ship từ (đ)<input name="free_ship_threshold" data-money inputmode="numeric" value={val('free_ship_threshold')} placeholder="Để trống = theo cài đặt chung" /></label>
+            <label>Doanh số 12 tháng để đạt hạng (đ)<input name="rank_min_sales" data-money inputmode="numeric" value={val('rank_min_sales')} placeholder="Để trống = không xét hạng" /></label>
+          </div>
+          <label>Ghi chú<input name="note" value={val('note')} maxlength={300} placeholder="Không bắt buộc" /></label>
+          <label class="radio"><input type="checkbox" name="is_active" checked={active} /> Đang hoạt động</label>
+          <div class="group-foot"><button type="button" class="btn" data-dialog-close>Huỷ</button><button class="btn primary">{g ? 'Lưu nhóm' : 'Tạo nhóm'}</button></div>
+        </form>
+      </dialog>
+    );
+  };
+
   return (
-    <AdminLayout title="Nhóm khách" staff={staff} nav="groups">
-      <PageHead title="Nhóm khách hàng" count={`${rows.length} nhóm`} sub="Khách trong nhóm được hưởng chiết khấu, công nợ và ưu đãi của nhóm trong khoảng ngày được gán (tính theo giờ Việt Nam, gồm cả ngày bắt đầu và ngày kết thúc). Điều khoản được chốt vào từng đơn lúc đặt hàng." />
-      <FlashMsg f={flash} />
-      {canEdit && <details class="ad-card fold" open={rows.length === 0 || !!flash?.err}><summary><h2>Tạo nhóm mới</h2></summary>{form()}</details>}
-      <div class="st-cards">
-        {rows.map((g) => (
-          <section class="ad-card">
-            <div class="list-h"><h2>{g.name}</h2><span class="st">{g.members} khách{g.is_active ? '' : ', đã tắt'}</span></div>
-            <p class="muted">Chiết khấu {g.discount_percent}% · {g.debt_days ? `Công nợ ${g.debt_days} ngày, ${g.debt_mode === 'monthly' ? 'chốt cuối tháng' : 'theo từng đơn'}` : 'Không ghi nợ'} · {g.credit_limit ? `Hạn mức ${formatVnd(g.credit_limit)}` : 'Không giới hạn hạn mức'}{g.free_ship_threshold != null ? ` · Miễn ship từ ${formatVnd(g.free_ship_threshold)}` : ''}{g.rank_min_sales != null ? ` · Đạt hạng từ doanh số ${formatVnd(g.rank_min_sales)}/12 tháng` : ''}</p>
-            {canEdit && <details class="st-more"><summary>Sửa nhóm</summary>{form(g)}</details>}
+    <AdminLayout title="Nhóm khách" staff={staff} nav="dealers">
+      <PageHead title="Nhóm khách hàng" count={`${rows.length} nhóm`} back={{ path: '/quan-tri/dai-ly', title: 'Đại lý' }}
+        sub="Chiết khấu, công nợ và ưu đãi dùng chung cho các đại lý trong cùng nhóm. Điều khoản được chốt vào từng đơn lúc đặt hàng.">
+        {canEdit && <button type="button" class="btn primary" data-dialog="group-new">+ Tạo nhóm</button>}
+      </PageHead>
+      {!inDialog && <FlashMsg f={flash} />}
+      {canEdit && dialog('group-new', 'Tạo nhóm mới', newOpen)}
+      {rows.length === 0 ? (
+        <EmptyList title="Chưa có nhóm nào" text="Tạo nhóm để áp chiết khấu và công nợ cho đại lý.">{canEdit && <button type="button" class="btn primary" data-dialog="group-new">+ Tạo nhóm</button>}</EmptyList>
+      ) : (
+        <>
+          <section class="ad-card toolbar">
+            <form class="ad-search" method="get">
+              {state && <input type="hidden" name="loc" value={state === 'on' ? 'hoat-dong' : 'da-tat'} />}
+              <FindBox q={q} placeholder="Tìm tên nhóm" />
+            </form>
+            <div class="tabs">
+              <a href={href()} class={state ? '' : 'on'}>Tất cả <b>{found.length}</b></a>
+              <a href={href('on')} class={state === 'on' ? 'on' : ''}>Đang hoạt động <b>{on}</b></a>
+              <a href={href('off')} class={state === 'off' ? 'on' : ''}>Đã tắt <b>{found.length - on}</b></a>
+            </div>
           </section>
-        ))}
-      </div>
+          {shown.length === 0 && (
+            <EmptyList title="Không có nhóm phù hợp" text={q ? 'Thử tên khác hoặc bỏ bộ lọc.' : 'Chưa có nhóm nào ở mục này.'}><a class="btn" href="/quan-tri/nhom-khach">Xem tất cả</a></EmptyList>
+          )}
+          <div class="group-cards">
+            {shown.map((g) => (
+              <section class="ad-card">
+                <div class="list-h"><h2>{g.name}</h2><span class={g.is_active ? 'st st-completed' : 'st'}>{g.is_active ? 'Đang hoạt động' : 'Đã tắt'}</span></div>
+                <p class="muted">{g.members} đại lý trong nhóm{g.note ? ` · ${g.note}` : ''}</p>
+                <dl class="lines sum-rows">
+                  <div><dt>Chiết khấu</dt><dd>{g.discount_percent}%</dd></div>
+                  <div><dt>Công nợ</dt><dd>{groupDebt(g)}</dd></div>
+                  <div><dt>Hạn mức nợ</dt><dd>{g.credit_limit ? formatVnd(g.credit_limit) : 'Không giới hạn'}</dd></div>
+                  <div><dt>Miễn phí ship từ</dt><dd>{g.free_ship_threshold != null ? formatVnd(g.free_ship_threshold) : 'Theo cài đặt chung'}</dd></div>
+                  <div><dt>Doanh số xét hạng</dt><dd>{g.rank_min_sales != null ? formatVnd(g.rank_min_sales) : 'Không xét hạng'}</dd></div>
+                </dl>
+                {canEdit && <div class="group-foot"><button type="button" class="btn" data-dialog={`group-${g.id}`} aria-label={`Sửa nhóm ${g.name}`}>Sửa nhóm</button></div>}
+                {canEdit && dialog(`group-${g.id}`, 'Sửa nhóm', editId === g.id, g)}
+              </section>
+            ))}
+          </div>
+        </>
+      )}
     </AdminLayout>
   );
 }
