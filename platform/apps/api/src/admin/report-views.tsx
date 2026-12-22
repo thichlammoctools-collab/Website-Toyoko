@@ -5,7 +5,8 @@ import { vnDay, vnDayStart } from '../data/groups';
 import { vnMonthStart } from '../data/dashboard';
 import type { Report } from '../data/reports';
 import { can, type Staff } from './auth';
-import { PageHead, AdminLayout, PAY_LABEL } from './views';
+import { REPORT_TYPES } from '../data/report-export';
+import { PageHead, AdminLayout, FlashMsg, PAY_LABEL } from './views';
 
 const DAY = 86_400_000;
 const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
@@ -103,16 +104,49 @@ const Line = ({ label, value, strong, minus }: { label: Child; value: number; st
   <div class={strong ? 'rp-row strong' : 'rp-row'}><span>{label}</span><span>{minus && value > 0 ? '−' : ''}{formatVnd(value)}</span></div>
 );
 
-export function ReportPage({ staff, r, now = Date.now() }: { staff: Staff; r: Report; now?: number }) {
+/** Các loại báo cáo người này được xuất. */
+export const exportTypesFor = (staff: Staff) => REPORT_TYPES.filter((t) => !('perm' in t) || can(staff, [t.perm].flat() as string[]));
+
+function ExportDialog({ staff, r, now, exporting }: { staff: Staff; r: Report; now: number; exporting?: Exporting }) {
+  const types = exportTypesFor(staff); const today = vnDay(now);
+  const picked = types.find((t) => t.key === exporting?.type) ?? types[0]!;
+  const Pick = ({ now: isNow }: { now: boolean }) => (
+    <div class="xp-types">
+      {types.filter((t) => 'now' in t === isNow).map((t) => (
+        <label class="xp-type"><input type="radio" name="loai" value={t.key} checked={t === picked} data-now={isNow ? '' : undefined} /><span><strong>{t.label}</strong><small>{t.hint}</small></span></label>
+      ))}
+    </div>
+  );
+  return (
+    <dialog id="xuat-bao-cao" class="ad-dialog xp" aria-labelledby="xuat-bao-cao-title" open={!!exporting}>
+      <div class="ad-dialog-head"><h2 id="xuat-bao-cao-title">Xuất báo cáo</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+      <FlashMsg f={exporting?.err ? { err: exporting.err } : undefined} />
+      <form method="get" action="/quan-tri/bao-cao/xuat">
+        <h3>Theo khoảng ngày</h3>
+        <Pick now={false} />
+        <div class="xp-dates">
+          <label>Từ ngày<input name="from" type="date" value={r.from} max={today} required /></label>
+          <label>Đến ngày<input name="to" type="date" value={r.to} max={today} required /></label>
+        </div>
+        {types.some((t) => 'now' in t) && <><h3>Số liệu lúc này, không theo ngày</h3><Pick now={true} /></>}
+        <div class="xp-foot"><button class="btn" name="dang" value="in" formtarget="_blank">In hoặc lưu PDF</button><button class="btn primary" name="dang" value="excel">Tải Excel</button></div>
+      </form>
+    </dialog>
+  );
+}
+export interface Exporting { type?: string; err?: string }
+
+export function ReportPage({ staff, r, now = Date.now(), exporting }: { staff: Staff; r: Report; now?: number; exporting?: Exporting }) {
   const presets = reportPresets(now);
   const on = presets.find((p) => p.from === r.from && p.to === r.to);
   const t = r.totals; const empty = t.orders === 0;
   const maxTop = Math.max(1, ...r.top.map((x) => x.revenue));
   return (
     <AdminLayout title="Báo cáo" staff={staff} nav="report">
-      <link rel="stylesheet" href="/assets/admin-report.css?v=2" />
+      <link rel="stylesheet" href="/assets/admin-report.css?v=3" />
       <div class="rp">
-        <PageHead title="Báo cáo bán hàng" sub="Đơn đã giao hoặc hoàn tất, tính theo ngày giao." />
+        <PageHead title="Báo cáo bán hàng" sub="Đơn đã giao hoặc hoàn tất, tính theo ngày giao."><button type="button" class="btn primary" data-dialog="xuat-bao-cao">Xuất báo cáo</button></PageHead>
+        <ExportDialog staff={staff} r={r} now={now} exporting={exporting} />
         <nav class="tabs" aria-label="Chọn nhanh khoảng ngày">
           {presets.map((p) => <a href={`/quan-tri/bao-cao?from=${p.from}&to=${p.to}`} class={p === on ? 'on' : ''} aria-current={p === on ? 'true' : undefined}>{p.label}</a>)}
         </nav>
@@ -184,7 +218,6 @@ export function ReportPage({ staff, r, now = Date.now() }: { staff: Staff; r: Re
           )}
           {r.lowStockTotal > r.lowStock.length && <p class="hint">Đang hiện {r.lowStock.length} trong {r.lowStockTotal} mã.</p>}
         </section>
-        {!empty && can(staff, 'exports.write') && <p class="right"><a class="btn" href={`/quan-tri/xuat-misa/tai?type=ban-hang&from=${r.from}&to=${r.to}`}>Tải danh sách đơn (CSV)</a></p>}
       </div>
     </AdminLayout>
   );

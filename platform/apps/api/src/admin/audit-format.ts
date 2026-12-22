@@ -1,5 +1,6 @@
 // Đổi một dòng nhật ký thành lời đọc được: tên thao tác, tên đối tượng, và các mục đã đổi (trước, sau).
 import type { AuditRow } from '../data/audit-log';
+import { reportTypeOf } from '../data/report-export';
 import { PERMISSION_GROUPS } from './permissions';
 
 const ACTIONS: Record<string, string> = {
@@ -9,7 +10,7 @@ const ACTIONS: Record<string, string> = {
   'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
   'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
   'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
-  'export.misa': 'Xuất file MISA',
+  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo',
   'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
   'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
@@ -39,7 +40,7 @@ const FIELDS: Record<string, string> = {
   discount_percent: 'Chiết khấu (%)', debt_days: 'Số ngày công nợ', debt_mode: 'Cách tính hạn trả', credit_limit: 'Hạn mức công nợ', free_ship_threshold: 'Miễn phí ship từ', rank_min_sales: 'Doanh số xét hạng', note: 'Ghi chú',
   roleId: 'Vai trò', level: 'Cấp bậc', managerId: 'Quản lý trực tiếp', permissions: 'Quyền', emails: 'Email nhận',
   courier: 'Người giao', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
-  source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch',
+  source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch', format: 'Dạng xuất',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.
 const ALIASES: Record<string, Record<string, string>> = {
@@ -60,6 +61,7 @@ const WORDS: Record<string, Record<string, string>> = {
   debt_mode: { per_order: 'Theo từng đơn', monthly: 'Theo tháng' },
   scope: { all: 'Tất cả sản phẩm', category: 'Theo danh mục', product: 'Theo sản phẩm' },
   source: { online: 'Trên web', dealer: 'Đại lý', store: 'Tại cửa hàng' },
+  format: { excel: 'File Excel', print: 'Bản in' },
   method: { cash: 'Tiền mặt', bank_transfer: 'Chuyển khoản', card: 'Quẹt thẻ' },
 };
 const LEVELS: Record<number, string> = { 1: 'Giám đốc', 2: 'Quản lý', 3: 'Trưởng nhóm', 4: 'Nhân viên', 5: 'Thử việc' };
@@ -118,7 +120,7 @@ export function changesOf(r: AuditRow, names: Record<string, string>): Change[] 
 }
 
 export function objectName(r: AuditRow, names: Record<string, string>): string {
-  if (r.entity_type === 'export') return ({ orders: 'Bán hàng', customers: 'Khách hàng', products: 'Hàng hoá' } as Record<string, string>)[r.entity_id ?? ''] ?? r.entity_id ?? '';
+  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
   if (r.entity_type === 'settings') return '';
   if (r.entity_id && names[r.entity_id]) return names[r.entity_id]!;
   // Đối tượng đã xoá: lấy tên còn ghi trong nhật ký.
