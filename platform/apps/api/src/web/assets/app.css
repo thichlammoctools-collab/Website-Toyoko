@@ -321,3 +321,80 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
 
 /* Nút Tra cứu (đơn hàng, bảo hành) nằm bên phải, cùng quy ước với trang quản trị */
 [data-track-form] button[type=submit],[data-warranty-form] button[type=submit]{display:flex;width:fit-content;margin-left:auto}
+
+/* Máy tính: đầu trang có lối tắt và trang chủ nhiều khu vực. Điện thoại và máy tính bảng không đổi. */
+@media (max-width:959.98px){.d-only{display:none!important}}
+@media (min-width:960px){
+  :root{--wrap:1312px}
+  .hdr-row{grid-template-columns:auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"logo search call order account cart";gap:16px}
+  .hdr-link{display:flex;align-items:center;gap:6px;font-size:.92rem;font-weight:600;text-decoration:none;white-space:nowrap}
+  .hdr-link:hover,.cart-btn:hover{color:var(--red)}
+  .hdr-call{white-space:nowrap}
+  .cats-row{gap:0;justify-content:space-between}
+  .cats-row a{background:none;padding:6px 5px;font-size:.86rem}
+  .cats-row a:first-child{margin-left:-5px}
+  .cats a:hover{background:#fff1f1}
+  .card-img{overflow:hidden}
+  .card-img img{transition:transform .2s}
+  .card:hover .card-img img{transform:scale(1.04)}
+
+  .home .sec{padding-top:40px;padding-bottom:0}
+  .home .sec-head{margin-bottom:16px}
+  .home .sec-title,.about h2{font-size:1.6rem;margin:0}
+
+  /* Khung đầu nền tối, ảnh hoà vào nền ở mép trái và mép phải */
+  .hero{background:#1b1e24;border:0;color:#fff}
+  .hero-row{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:0;padding-top:0;padding-bottom:0}
+  .hero-text{padding:48px 32px 48px 0}
+  .hero .pill{background:none;color:#ffb4ae;padding:0;font-size:1rem;margin-bottom:14px}
+  .hero h1{font-size:clamp(2.1rem,3vw,2.65rem);line-height:1.12;letter-spacing:-.015em;margin-bottom:18px;text-wrap:balance}
+  .hero .brand{color:#ff4b40}
+  .hero p{color:#cdd1d8;font-size:1.08rem;max-width:46ch;margin-bottom:26px}
+  .hero .btn{min-height:52px;padding:0 24px}
+  .hero .btn-ghost{background:none;color:#fff;border-color:rgba(255,255,255,.55)}
+  .hero .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .hero-img{border-radius:0;box-shadow:none;aspect-ratio:1200/800;align-self:stretch;object-position:top;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 86%,transparent)}
+
+  .home .cat-grid{grid-template-columns:repeat(var(--cols,7),minmax(0,1fr));gap:12px}
+  .home .cat-tile{align-items:center;text-align:center;gap:2px;padding:14px 8px 16px;line-height:1.3;font-size:.95rem}
+  .home .cat-tile img{display:block;width:100%;height:96px;object-fit:contain;margin-bottom:8px}
+  .home .cat-all{justify-content:center;background:var(--red);border-color:var(--red);color:#fff}
+  .home .cat-all small{color:#fff}
+  .home .cat-all:hover{background:var(--red-d)}
+
+  /* 4 cột 2 hàng, từ 1200px là 5 cột 2 hàng */
+  .home .sec-new .card:nth-child(n+9),.home .home-row .card:nth-child(n+5){display:none}
+
+  .panels{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .panel{background:#1b1e24;color:#fff;border-radius:var(--r);padding:32px}
+  .panel-dealer{background:var(--red)}
+  .panel h2{font-size:1.5rem;margin:0 0 6px}
+  .panel p{margin:0 0 20px;color:#fff}
+  .panel .btn{background:#fff;color:var(--ink)}
+  .panel .btn:hover{background:#f1f2f4}
+  .panel .btn-line{background:none;color:#fff;border-color:rgba(255,255,255,.55)}
+  .panel .btn-line:hover{background:rgba(255,255,255,.1)}
+
+  .about{background:#fff;border-top:1px solid var(--line);margin-top:48px;padding:56px 0 24px}
+  .about-row{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:56px;align-items:center}
+  .about img{width:100%;border-radius:var(--r)}
+  .about h2{font-size:2rem;margin-bottom:16px;text-wrap:balance}
+  .about p{max-width:65ch;margin:0 0 16px;color:#3d434e}
+  .about .btn{margin-top:8px}
+
+  .home .why{padding:48px 0 56px;margin-top:48px}
+  .home .about+.why{border-top:0;margin-top:0;padding-top:24px}
+  .home .why-grid{grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px}
+  .home .why-card{display:flex;gap:16px;padding:20px}
+  .home .why-card>span{line-height:1.2}
+  .home .why-card h3{margin:0 0 4px;font-size:1.05rem}
+  .home .ftr{margin-top:0}
+}
+@media (min-width:1200px){
+  .home .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .home .sec-new .card:nth-child(-n+10),.home .home-row .card:nth-child(5){display:flex}
+}
+@media (min-width:960px) and (max-width:1199.98px){
+  .hdr-link span{display:none}
+  .cats-row{justify-content:flex-start}
+}
