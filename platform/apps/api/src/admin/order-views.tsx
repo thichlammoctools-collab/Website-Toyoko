@@ -1,3 +1,4 @@
+import { ZaloButton } from './zalo';
 import { Pager } from './pager';
 import type { CourierOption } from '../data/courier';
 import type { Child } from 'hono/jsx';
@@ -303,7 +304,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
             <Head icon={dealer ? 'store' : 'person'}>{dealer ? 'Thông tin đại lý' : 'Thông tin khách hàng'}</Head>
             <dl class="facts">
               <Row label={dealer ? 'Tên đại lý' : 'Họ và tên'}>{o.customer_name}</Row>
-              <Row label="Số điện thoại"><a href={`tel:${o.customer_phone}`}>{o.customer_phone}</a></Row>
+              <Row label="Số điện thoại"><a href={`tel:${o.customer_phone}`}>{o.customer_phone}</a> <ZaloButton phone={o.customer_phone} name={o.customer_name} /></Row>
               {o.customer_email && <Row label="Email">{o.customer_email}</Row>}
               {o.group_name && <Row label="Nhóm khách">{o.group_name}</Row>}
             </dl>

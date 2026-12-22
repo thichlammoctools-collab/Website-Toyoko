@@ -1,3 +1,4 @@
+import { ZaloButton } from './zalo';
 import { mediaUrl } from '../web/format';
 import { vnMonthStart } from '../data/dashboard';
 import { Pager, paginate, PER_PAGE, splitName } from './pager';
@@ -49,7 +50,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=40" />
+        <link rel="stylesheet" href="/assets/admin.css?v=42" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=5" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -362,11 +363,23 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin, open }: { staff
   );
 }
 
-/** Ba ô giá dùng chung cho thêm sản phẩm, thêm phiên bản và sửa từng phiên bản. */
-function PriceFields({ names, retail, dealer, compare, form }: { names: [string, string, string]; retail: string; dealer: string; compare: string; form?: string }) {
+/** Ô mã vạch kèm nút Quét (scan.js), đứng cùng hàng với ba ô giá. */
+function BarcodeField({ id, name, value, form }: { id: string; name: string; value: string; form?: string }) {
+  return (
+    <div class="bc">
+      <label for={id}>Mã vạch</label>
+      <div class="scan-field"><input id={id} name={name} form={form} value={value} maxlength={64} autocomplete="off" placeholder="Để quét khi tạo đơn" /><button type="button" class="btn" data-scan-into={id}>Quét</button></div>
+    </div>
+  );
+}
+const ScanAssets = () => <><link rel="stylesheet" href="/assets/scan.css?v=2" /><script src="/assets/scan.js?v=1" defer></script></>;
+
+/** Mã vạch và ba ô giá dùng chung cho thêm sản phẩm, thêm phiên bản và sửa từng phiên bản. */
+function PriceFields({ names, retail, dealer, compare, form, lead }: { names: [string, string, string]; retail: string; dealer: string; compare: string; form?: string; lead: any }) {
   return (
     <div data-prices>
-      <div class="f3">
+      <div class="f3 f4">
+        {lead}
         <label>Giá bán lẻ (đ)<input name={names[0]} form={form} data-money="retail" inputmode="numeric" autocomplete="off" value={retail} placeholder="0 = Liên hệ" required /></label>
         <label>Giá đại lý (đ)<input name={names[1]} form={form} data-money="dealer" inputmode="numeric" autocomplete="off" value={dealer} placeholder="= giá lẻ" /></label>
         <label>Giá gạch (đ)<input name={names[2]} form={form} data-money="compare" inputmode="numeric" autocomplete="off" value={compare} placeholder="Không có" /></label>
@@ -380,14 +393,14 @@ const CategoryOptions = ({ categories, value }: { categories: AdminCategory[]; v
   <><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === value}>{c.name}</option>)}</>
 );
 const StatusOptions = ({ value }: { value: string }) => <>{Object.entries(STATUS_VI).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</>;
-const ProductScript = () => <script src="/assets/product-form.js?v=2" defer></script>;
+const ProductScript = () => <script src="/assets/product-form.js?v=3" defer></script>;
 
 export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
   const vals = values ?? {};
   const v = (k: string, def = '') => (typeof vals[k] === 'string' ? vals[k] as string : def);
   return (
     <AdminLayout title="Thêm sản phẩm" staff={staff} nav="products" parent={PRODUCTS}>
-      <PageHead title="Thêm sản phẩm mới" back={PRODUCTS} sub="Nhập thông tin chính và giá, thêm ảnh ở bước sau." />
+      <PageHead title="Thêm sản phẩm mới" back={PRODUCTS} sub="Nhập thông tin chính và giá, thêm ảnh ở bước sau."><button class="btn primary" form="pf">Tạo sản phẩm</button></PageHead>
       <FlashMsg f={flash} />
       <form method="post" action="/quan-tri/san-pham/moi" id="pf" data-new>
         <input type="hidden" name="_csrf" value={staff.csrf} />
@@ -406,7 +419,8 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
             <label>Mã SKU<input name="sku" value={v('sku')} required maxlength={60} placeholder="T21100G" autocapitalize="characters" autocomplete="off" /></label>
             <label>Tên phiên bản<input name="variant_name" value={v('variant_name')} maxlength={100} placeholder="Không bắt buộc" /></label>
           </div>
-          <PriceFields names={['price_retail', 'price_dealer', 'price_compare']} retail={v('price_retail')} dealer={v('price_dealer')} compare={v('price_compare')} />
+          <PriceFields names={['price_retail', 'price_dealer', 'price_compare']} retail={v('price_retail')} dealer={v('price_dealer')} compare={v('price_compare')}
+            lead={<BarcodeField id="barcode_new" name="barcode" value={v('barcode')} />} />
           <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={values ? !!vals.allow_backorder : true} /> Cho đặt khi hết hàng</label>
         </section>
         <details class="ad-card fold" open={!!(v('short_description') || v('description_html'))}>
@@ -421,7 +435,8 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
           <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!vals.is_featured} /> Sản phẩm nổi bật</label>
         </details>
       </form>
-      <div class="savebar" data-savebar><span>Tạo xong sẽ thêm ảnh ở bước sau</span><button class="btn primary" form="pf">Tạo sản phẩm</button></div>
+      <div class="savebar" data-savebar><span>Tạo xong sẽ thêm ảnh ở bước sau</span><div><button type="button" class="btn" data-discard>Nhập lại</button><button class="btn primary" form="pf">Tạo sản phẩm</button></div></div>
+      <ScanAssets />
       <ProductScript />
     </AdminLayout>
   );
@@ -460,7 +475,7 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
   const first = p.variants[0];
   return (
     <AdminLayout title={p.name} staff={staff} nav="products" parent={PRODUCTS}>
-      <PageHead title="Sửa sản phẩm" back={PRODUCTS} sub={p.name}><a class="btn" href={`${siteOrigin ?? ''}/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a></PageHead>
+      <PageHead title="Sửa sản phẩm" back={PRODUCTS} sub={p.name}><a class="btn" href={`${siteOrigin ?? ''}/san-pham/${p.slug}`} target="_blank" rel="noopener">Xem trên website</a><button class="btn primary" form="pf">Lưu thay đổi</button></PageHead>
       <FlashMsg f={flash} />
 
       <section class="ad-card" id="anh">
@@ -508,8 +523,7 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
 
         <section class="ad-card">
           <h2>Phiên bản và giá</h2>
-          <link rel="stylesheet" href="/assets/scan.css?v=2" />
-          <script src="/assets/scan.js?v=1" defer></script>
+          <ScanAssets />
           <div class={p.variants.length > 1 ? 'many' : ''} data-variants>
             {p.variants.map((v) => (
               <div class={v.is_active ? 'variant' : 'variant off'} id={`v-${v.id}`} data-variant>
@@ -517,9 +531,8 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
                   <div><strong>{v.sku}</strong>{v.name && <div class="muted">{v.name}</div>}</div>
                   <label class="radio"><input type="checkbox" name={`active_${v.id}`} checked={!!v.is_active} /> Đang bán</label>
                 </div>
-                <label for={`barcode_${v.id}`}>Mã vạch (để quét khi tạo đơn)</label>
-                <div class="scan-field"><input id={`barcode_${v.id}`} name={`barcode_${v.id}`} value={v.barcode ?? ''} maxlength={64} autocomplete="off" /><button type="button" class="btn" data-scan-into={`barcode_${v.id}`}>Quét</button></div>
-                <PriceFields names={[`price_${v.id}`, `dealer_${v.id}`, `compare_${v.id}`]} retail={money(v.price_retail)} dealer={money(v.price_dealer)} compare={money(v.price_compare)} />
+                <PriceFields names={[`price_${v.id}`, `dealer_${v.id}`, `compare_${v.id}`]} retail={money(v.price_retail)} dealer={money(v.price_dealer)} compare={money(v.price_compare)}
+                  lead={<BarcodeField id={`barcode_${v.id}`} name={`barcode_${v.id}`} value={v.barcode ?? ''} />} />
                 <div class="variant-foot">
                   <label class="radio"><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} /> Cho đặt khi hết hàng</label>
                   <button class="btn sm danger" form={`xoa-${v.id}`} aria-label={`Xoá phiên bản ${v.sku}`}>Xoá</button>
@@ -533,7 +546,8 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
               <label>Mã SKU mới<input name="sku" form="vf" required maxlength={60} placeholder={first ? `${first.sku}-2` : 'TYK-002'} autocapitalize="characters" autocomplete="off" /></label>
               <label>Tên phiên bản<input name="variant_name" form="vf" maxlength={100} placeholder="Ví dụ: Kèm 2 pin" /></label>
             </div>
-            <PriceFields form="vf" names={['price_retail', 'price_dealer', 'price_compare']} retail={money(first?.price_retail ?? null)} dealer={money(first?.price_dealer ?? null)} compare={money(first?.price_compare ?? null)} />
+            <PriceFields form="vf" names={['price_retail', 'price_dealer', 'price_compare']} retail={money(first?.price_retail ?? null)} dealer={money(first?.price_dealer ?? null)} compare={money(first?.price_compare ?? null)}
+              lead={<BarcodeField form="vf" id="barcode_vf" name="barcode" value="" />} />
             <label class="radio"><input type="checkbox" name="allow_backorder" value="1" form="vf" checked={first ? !!first.allow_backorder : true} /> Cho đặt khi hết hàng</label>
             <button class="btn primary" form="vf">Thêm phiên bản này</button>
           </details>
@@ -568,7 +582,7 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
         <p class="muted">Chỉ xoá được sản phẩm chưa có đơn hàng, tồn kho hoặc bảo hành. Nếu sản phẩm đã phát sinh dữ liệu, hãy đổi trạng thái sang Ẩn hoặc Ngừng kinh doanh.</p>
         <form method="post" action={`${base}/xoa`} data-confirm={`Xoá sản phẩm "${p.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá sản phẩm</button></form>
       </details>
-      <div class="savebar" data-savebar><span data-save-state></span><button class="btn primary" form="pf">Lưu thay đổi</button></div>
+      <div class="savebar" data-savebar><span data-save-state role="status"></span><div><button type="button" class="btn" data-discard>Huỷ thay đổi</button><button class="btn primary" form="pf">Lưu thay đổi</button></div></div>
       <ProductScript />
     </AdminLayout>
   );
@@ -825,7 +839,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
             const title = a.name || a.email;
             return (
               <tr>
-                <td class="c-who"><span class="who-ava"><Initial name={title} /><span><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</span></span></td>
+                <td class="c-who"><span class="who-ava"><Initial name={title} /><span><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</span><ZaloButton phone={a.zalo_phone} name={title} /></span></td>
                 <td class="c-info c-company">{a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
                 <td class="c-info c-contact">{a.address && <p class="muted c-addr">{a.address}</p>}</td>
                 <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
@@ -952,7 +966,7 @@ export function GroupsPage({ staff, rows, flash, q, state, form, editId }: { sta
   );
 }
 
-type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null; dueSoon: number; committed: number; limit: number };
+type DebtRow = { id: string; email: string; name: string | null; company_name: string | null; owed: number; overdue: number; nextDue: number | null; overdueSince: number | null; dueSoon: number; committed: number; limit: number; zalo_phone: string | null };
 const daysPast = (due: number) => Math.max(1, Math.ceil((Date.now() - due) / 86_400_000));
 const daysLeft = (due: number) => Math.max(0, Math.ceil((due - Date.now()) / 86_400_000));
 type Collections = Awaited<ReturnType<typeof import('../data/groups').debtCollections>>;
@@ -1025,7 +1039,7 @@ export function DebtsPage({ staff, rows, pending, collected, q, loc, page }: { p
                     <span class="d-due">{r.overdue > 0
                       ? <span class="st st-cancelled">Trễ {daysPast(r.overdueSince!)} ngày</span>
                       : r.nextDue ? <span class={r.dueSoon > 0 ? 'st st-pending_payment' : 'st'}>{r.dueSoon > 0 ? `Còn ${daysLeft(r.nextDue)} ngày` : fmtDay(r.nextDue)}</span> : null}</span>
-                    <span class="d-act">{pay
+                    <span class="d-act"><ZaloButton phone={r.zalo_phone} name={dealerName(r)} />{pay
                       ? <a class="btn sm" href={`/quan-tri/cong-no/${r.id}?thu=all`}>Ghi thu tiền</a>
                       : <a class="btn sm" href={`/quan-tri/cong-no/${r.id}`}>Xem</a>}</span>
                   </div>
@@ -1249,7 +1263,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
             return (
               <article class="dlr">
                 <div class="who-ava"><Initial name={title} /><span><a class="d-name" href={`/quan-tri/dai-ly/${r.id}`}>{title}</a>{title !== r.email && <span class="muted c-mail">{r.email}</span>}</span></div>
-                <div class="d-contact">{person && <span>{person}</span>}{r.contact_phone && <a class="c-call" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}: ${r.contact_phone}`}>{r.contact_phone}</a>}{!person && !r.contact_phone && <span class="muted">Chưa có liên hệ</span>}</div>
+                <div class="d-contact">{person && <span>{person}</span>}{r.contact_phone && <a class="c-call" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}: ${r.contact_phone}`}>{r.contact_phone}</a>}{!person && !r.contact_phone && <span class="muted">Chưa có liên hệ</span>}<ZaloButton phone={r.zalo_phone} name={title} /></div>
                 <div class="d-group"><span class={r.group_name ? 'st st-confirmed' : 'st st-pending_payment'}>{r.group_name ?? 'Chưa có nhóm'}</span>
                   {r.group_name && (r.group_ends_at ? <small class={termOver(r) ? 'err' : termSoon(r) ? 'warn' : 'muted'}>{termOver(r) ? 'đã hết hạn' : termSoon(r) ? 'hết hạn' : 'đến'} {fmtDay(r.group_ends_at)}</small> : <small class="muted">không thời hạn</small>)}</div>
                 <div class="d-sales"><span><strong class={r.sales ? undefined : 'muted'}>{formatVnd(r.sales)}</strong> <small class="muted">{r.all_orders === 0 ? 'Chưa có đơn' : `${r.orders} đơn`}</small></span>
@@ -1259,6 +1273,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
                 {debts && <div class="d-debt">{debt ? <a href={`/quan-tri/cong-no/${r.id}`} aria-label={`Công nợ của ${title}: ${formatVnd(debt.owed)}`}><span class="narrow-only">Nợ </span>{formatVnd(debt.owed)}</a> : <span class="muted">Không nợ</span>}{debt && debt.overdue > 0 && <small class="err">Quá hạn {formatVnd(debt.overdue)}</small>}</div>}
                 <div class="d-act">
                   {r.contact_phone && <a class="btn narrow-only" href={`tel:${r.contact_phone}`} aria-label={`Gọi ${person || title}`}>Gọi</a>}
+                  <span class="narrow-only"><ZaloButton phone={r.zalo_phone} name={title} /></span>
                   {canEdit && r.suggest && <form method="post" action={`/quan-tri/dai-ly/${r.id}/ap-dung-hang`} data-confirm={`${r.promote ? 'Đưa' : 'Chuyển'} ${title} ${r.promote ? 'lên' : 'sang'} ${tierName(r.suggest.name)}? Giá đại lý sẽ đổi theo nhóm này từ hôm nay.`}>{csrf}<input type="hidden" name="group_id" value={r.suggest.id} /><button class={r.promote ? 'btn primary' : 'btn'}>{r.promote ? `Lên ${tierName(r.suggest.name)}` : `Đổi sang ${tierName(r.suggest.name)}`}</button></form>}
                   {canEdit ? <button type="button" class="btn" data-dialog={`dealer-${r.id}`}>{r.group_id || r.suggest ? 'Sửa hồ sơ' : 'Chọn nhóm'}</button> : <a class="btn" href={`/quan-tri/dai-ly/${r.id}`}>Chi tiết</a>}
                 </div>
@@ -1372,10 +1387,10 @@ function DealerCharts({ id, c }: { id: string; c: DealerChartData }) {
   );
 }
 
-export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
+export function DealerDetailPage({ staff, d, charts, flash }: { charts: DealerChartData; staff: Staff; d: { acc: { id: string; email: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null; zalo_phone?: string | null }; sales: number; orders: number; byMonth: { month: string; sales: number; orders: number }[]; rank: RankResult; orders_list: { code: string; status: string; total: number; on_credit: number; created_at: number; invoice_no: string | null; invoice_date: number | null }[]; debt: { owed: number; overdue: number } }; flash?: Flash }) {
   return (
     <AdminLayout title="Chi tiết đại lý" staff={staff} nav="dealers" parent={DEALERS}>
-      <PageHead title={d.acc.company_name || d.acc.name || d.acc.email} back={DEALERS} sub={d.acc.email}>{can(staff, 'customers.write') && <a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(d.acc.email)}`}>Sửa hồ sơ</a>}</PageHead>
+      <PageHead title={d.acc.company_name || d.acc.name || d.acc.email} back={DEALERS} sub={d.acc.email}><ZaloButton phone={d.acc.zalo_phone} name={d.acc.company_name || d.acc.name || d.acc.email} />{can(staff, 'customers.write') && <a class="btn" href={`/quan-tri/dai-ly?q=${encodeURIComponent(d.acc.email)}`}>Sửa hồ sơ</a>}</PageHead>
       <FlashMsg f={flash} />
       <div class="kpis">
         <div class="kpi"><span>Doanh số 12 tháng</span><strong>{formatVnd(d.sales)}</strong><small>{d.orders} đơn đã giao</small></div>
