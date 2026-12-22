@@ -13,7 +13,7 @@ import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
 import type { DealerFilter, DealerRow, RankResult } from '../data/dealer-stats';
 import { vnDay, type GroupRow, type Ledger } from '../data/groups';
-import type { AuditRow, ClaimRow, DealerOption, SkuOption, WarrantyRow } from '../data/admin-extra';
+import type { ClaimRow, DealerOption, SkuOption, WarrantyRow } from '../data/admin-extra';
 import type { WarrantyRequestRow } from '../data/warranty-requests';
 import { imageKeys } from '../data/admin-extra';
 import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
@@ -266,7 +266,7 @@ export const FlashMsg = ({ f }: { f?: Flash }) => <>{f?.ok && <p class="ok" role
 const Search = ({ action, q, placeholder }: { action: string; q?: string; placeholder: string }) => (
   <section class="ad-card toolbar"><form class="ad-search" method="get" action={action}><FindBox q={q} placeholder={placeholder} /></form></section>
 );
-const Pager = ({ base, q, extra, page, pages }: { base: string; q?: string; extra?: Record<string, string>; page: number; pages: number }) => {
+export const Pager = ({ base, q, extra, page, pages }: { base: string; q?: string; extra?: Record<string, string>; page: number; pages: number }) => {
   if (pages <= 1) return <></>;
   const href = (p: number) => `${base}?${new URLSearchParams({ ...extra, ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) }).toString()}`;
   return <div class="pager">{page > 1 && <a href={href(page - 1)}>← Trước</a>}<span>Trang {page}/{pages}</span>{page < pages && <a href={href(page + 1)}>Sau →</a>}</div>;
@@ -561,25 +561,6 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
       </details>
       <div class="savebar" data-savebar><span data-save-state></span><button class="btn primary" form="pf">Lưu thay đổi</button></div>
       <ProductScript />
-    </AdminLayout>
-  );
-}
-
-export function AuditPage({ staff, rows, total, page, pages, q }: { staff: Staff; rows: AuditRow[]; total: number; page: number; pages: number; q?: string }) {
-  return (
-    <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
-      <PageHead title="Nhật ký thao tác" count={`${total} dòng`} sub="Ai đã làm gì trong trang quản trị, mới nhất ở trên." />
-      <Search action="/quan-tri/nhat-ky" q={q} placeholder="Tìm theo thao tác, người làm, mã..." />
-      {rows.length === 0 ? <EmptyList title={q ? `Không có thao tác nào khớp “${q}”` : 'Chưa có thao tác nào'} text="Việc nhân viên làm trong trang quản trị được ghi lại ở đây.">{q && <a class="btn" href="/quan-tri/nhat-ky">Xoá tìm kiếm</a>}</EmptyList> : (
-      <div class="table-wrap log"><table>
-        <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr><td>{fmtTime(r.created_at)}</td><td>{r.staff_name ?? '—'}</td><td>{r.action}</td><td>{r.entity_type} {r.entity_id ? String(r.entity_id).slice(0, 12) : ''}</td>
-            <td><details><summary>Xem</summary><pre>{(r.before_json ? 'Trước: ' + r.before_json + '\n' : '') + (r.after_json ? 'Sau: ' + r.after_json : '')}</pre></details></td></tr>
-        ))}</tbody>
-      </table></div>
-      )}
-      <Pager base="/quan-tri/nhat-ky" page={page} pages={pages} q={q} />
     </AdminLayout>
   );
 }

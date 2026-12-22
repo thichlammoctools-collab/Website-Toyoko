@@ -4,19 +4,6 @@ import { readImageFile, toWebp } from './admin-catalog';
 const PAGE = 30;
 const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
 
-// ───────────── Nhật ký thao tác ─────────────
-export interface AuditRow { id: string; action: string; entity_type: string; entity_id: string | null; before_json: string | null; after_json: string | null; created_at: number; staff_name: string | null }
-export async function listAudit(db: D1Database, f: { q?: string; page: number }) {
-  const like = likeOf(f.q);
-  const where = like ? 'WHERE a.action LIKE ?1 OR a.entity_type LIKE ?1 OR a.entity_id LIKE ?1 OR s.name LIKE ?1' : '';
-  const bind = (st: D1PreparedStatement) => (like ? st.bind(like) : st);
-  const total = (await bind(db.prepare(`SELECT COUNT(*) AS n FROM audit_logs a LEFT JOIN staff s ON s.id = a.staff_id ${where}`)).first<{ n: number }>())!.n;
-  const lim = like ? 'LIMIT 30 OFFSET ?2' : 'LIMIT 30 OFFSET ?1';
-  const st = db.prepare(`SELECT a.id, a.action, a.entity_type, a.entity_id, a.before_json, a.after_json, a.created_at, s.name AS staff_name FROM audit_logs a LEFT JOIN staff s ON s.id = a.staff_id ${where} ORDER BY a.created_at DESC, a.rowid DESC ${lim}`);
-  const { results } = await (like ? st.bind(like, (f.page - 1) * PAGE) : st.bind((f.page - 1) * PAGE)).all<AuditRow>();
-  return { rows: results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
-}
-
 // ───────────── Bảo hành điện tử ─────────────
 export interface WarrantyRow { id: string; code: string; serial: string; phone: string; source: string; activated_at: number; expires_at: number; product_name: string; sku: string; dealer_name: string | null; images: string | null }
 /** Tên hiển thị của đại lý: ưu tiên tên công ty, rồi tên người liên hệ, cuối cùng là email. */

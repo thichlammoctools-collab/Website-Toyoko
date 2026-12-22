@@ -1,19 +1,31 @@
+import type { Child } from 'hono/jsx';
 import type { RoleRow, StaffRow } from '../data/admin-staff';
 import { DEFAULT_LEVEL, levelLabel, STAFF_LEVELS } from '../data/staff-level';
 import type { Staff } from './auth';
 import { NEEDS, PERMISSION_GROUPS } from './permissions';
 import { PageHead, AdminLayout, Avatar, FlashMsg, fmtTime, type Flash } from './views';
 
+/** Pop up cần mở lại sau khi máy chủ từ chối: `new` là form tạo, còn lại là id đang sửa. */
+export interface OpenForm { id: string; values: Record<string, unknown> }
+
 /** Chọn cấp và người quản lý; admin.js khoá những người không ở cấp cao hơn cấp đang chọn. */
-const LevelFields = ({ rows, self }: { rows: StaffRow[]; self?: StaffRow }) => (
+const LevelFields = ({ rows, self, level = self?.level ?? DEFAULT_LEVEL, manager = self?.manager_id ?? '' }: { rows: StaffRow[]; self?: StaffRow; level?: number; manager?: string }) => (
   <>
-    <label>Cấp bậc<select name="level" data-level>{STAFF_LEVELS.map((l) => <option value={l.level} selected={l.level === (self?.level ?? DEFAULT_LEVEL)}>{l.level}. {l.label}</option>)}</select></label>
+    <label>Cấp bậc<select name="level" data-level>{STAFF_LEVELS.map((l) => <option value={l.level} selected={l.level === level}>{l.level}. {l.label}</option>)}</select></label>
     <label>Quản lý trực tiếp<select name="managerId" data-manager>
       <option value="">Không có</option>
       {rows.filter((m) => m.id !== self?.id && m.level < STAFF_LEVELS.length && (m.is_active || m.id === self?.manager_id))
-        .map((m) => <option value={m.id} data-level={m.level} selected={m.id === self?.manager_id}>{m.name} ({levelLabel(m.level)}){m.is_active ? '' : ', đã khoá'}</option>)}
+        .map((m) => <option value={m.id} data-level={m.level} selected={m.id === manager}>{m.name} ({levelLabel(m.level)}){m.is_active ? '' : ', đã khoá'}</option>)}
     </select></label>
   </>
+);
+
+const Dialog = ({ id, title, open, flash, wide, children }: { id: string; title: string; open: boolean; flash?: Flash; wide?: boolean; children?: Child }) => (
+  <dialog id={id} class={wide ? 'ad-dialog pp-dialog wide' : 'ad-dialog pp-dialog'} aria-label={title} open={open}>
+    <div class="ad-dialog-head"><h2>{title}</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>
+    {open && <FlashMsg f={flash} />}
+    {children}
+  </dialog>
 );
 
 /** Hai trang đi cùng nhau: ai làm gì (Nhân viên) và mỗi vai trò được làm gì (Vai trò). */
@@ -35,112 +47,148 @@ const PermFields = ({ checked }: { checked: string[] }) => (
   </div>
 );
 
-export function RolesPage({ staff, roles, people, flash }: { staff: Staff; roles: RoleRow[]; people: StaffRow[]; flash?: Flash }) {
+export function RolesPage({ staff, roles, people, flash, open }: { staff: Staff; roles: RoleRow[]; people: StaffRow[]; flash?: Flash; open?: OpenForm }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const editable = roles.filter((r) => !r.is_owner);
+  // Lỗi hiện trong pop up đang mở; vai trò không còn trên trang thì hiện đầu trang.
+  const inDialog = !!open && (open.id === 'new' || editable.some((r) => r.id === open.id));
+  const picked = (values: Record<string, unknown>) => ([] as unknown[]).concat(values.perm ?? []).map(String);
+  const form = (id: string, action: string, r?: RoleRow) => {
+    const typed = open?.id === id ? open.values : undefined;
+    return (
+      <form id={`vt-${id}`} method="post" action={action} class="rl-form" data-perms>{csrf}
+        <div class="rl-two">
+          <label>Tên vai trò *<input name="name" value={typed ? String(typed.name ?? '') : r?.name ?? ''} required /></label>
+          <label>Sao chép quyền từ<select data-copy>
+            <option value="">Không sao chép</option>
+            {editable.filter((o) => o.id !== r?.id).map((o) => <option value={o.permissions.join(' ')}>{o.name}</option>)}
+          </select></label>
+        </div>
+        <PermFields checked={typed ? picked(typed) : r?.permissions ?? []} />
+      </form>
+    );
+  };
   return (
     <AdminLayout title="Phân quyền" staff={staff} nav="roles">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=3" />
-      <PageHead title="Vai trò và phân quyền" count={`${roles.length} vai trò`} sub="Mỗi nhân viên có một vai trò. Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay." />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=4" />
+      <PageHead title="Vai trò và phân quyền" count={`${roles.length} vai trò`} sub="Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay.">
+        <button type="button" class="btn primary" data-dialog="role-new">+ Tạo vai trò</button>
+      </PageHead>
       <PeopleTabs on="roles" />
-      <FlashMsg f={flash} />
-      <details class="ad-card fold" open={!!flash?.err}>
-        <summary><h2>Tạo vai trò mới</h2></summary>
-        <form method="post" action="/quan-tri/phan-quyen" class="rl-form" data-perms>{csrf}
-          <label>Tên vai trò<input name="name" required /></label>
-          <label class="rl-copy">Sao chép quyền từ<select data-copy>
-            <option value="">Không sao chép</option>
-            {editable.map((r) => <option value={r.permissions.join(' ')}>{r.name}</option>)}
-          </select></label>
-          <PermFields checked={[]} />
-          <div class="right"><button class="btn primary">Tạo vai trò</button></div>
-        </form>
-      </details>
+      {!inDialog && <FlashMsg f={flash} />}
+      <Dialog id="role-new" title="Tạo vai trò" wide open={open?.id === 'new'} flash={flash}>
+        {form('new', '/quan-tri/phan-quyen')}
+        <div class="pp-foot"><span class="grow" /><button type="button" class="btn" data-dialog-close>Huỷ</button><button class="btn primary" form="vt-new">Tạo vai trò</button></div>
+      </Dialog>
       <div class="rl-list">
-      {roles.map((r) => {
-        const who = people.filter((p) => p.role_id === r.id).map((p) => p.name);
-        const count = r.is_owner ? TOTAL : r.permissions.length;
-        const head = (
-          <div class="rl-head">
-            <h2>{r.name}</h2>
-            <span>{count}/{TOTAL} quyền · {who.length ? who.join(', ') : 'chưa có ai'}</span>
-          </div>
-        );
-        if (r.is_owner) return <section class="ad-card rl-owner">{head}<p class="hint">Luôn có mọi quyền, không sửa hay xoá được.</p></section>;
-        const base = `/quan-tri/phan-quyen/${r.id}`;
-        return (
-          <details class="ad-card fold rl-role">
-            <summary>{head}</summary>
-            <form id={`luu-${r.id}`} method="post" action={base} class="rl-form" data-perms>{csrf}
-              <label>Tên vai trò<input name="name" value={r.name} required /></label>
-              <PermFields checked={r.permissions} />
-            </form>
-            {who.length > 0 && <p class="hint">Muốn xoá vai trò này, hãy chuyển {who.length} người đang dùng sang vai trò khác trước.</p>}
-            <div class="right">
-              {who.length === 0 && <form method="post" action={`${base}/xoa`} class="inline" data-confirm={`Xoá vai trò "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá vai trò</button></form>}
-              <button class="btn primary" form={`luu-${r.id}`}>Lưu vai trò</button>
-            </div>
-          </details>
-        );
-      })}
+        {roles.map((r) => {
+          const who = people.filter((p) => p.role_id === r.id).map((p) => p.name);
+          const count = r.is_owner ? TOTAL : r.permissions.length;
+          const areas = r.is_owner ? ['Mọi quyền'] : PERMISSION_GROUPS.filter((g) => g.items.some((i) => r.permissions.includes(i.key))).map((g) => g.title);
+          const base = `/quan-tri/phan-quyen/${r.id}`;
+          return (
+            <section class="ad-card rl-card">
+              <h2>{r.name}</h2>
+              <strong class="rl-count">{count}/{TOTAL} quyền</strong>
+              <p class="rl-who">{who.length ? `Người dùng: ${who.join(', ')}` : 'Chưa có ai dùng'}</p>
+              <p class="rl-areas">{areas.map((a) => <span class="st">{a}</span>)}</p>
+              {r.is_owner ? <p class="hint">Luôn có mọi quyền, không sửa hay xoá được.</p> : (
+                <>
+                  <button type="button" class="btn rl-edit" data-dialog={`role-${r.id}`}>Sửa quyền</button>
+                  <Dialog id={`role-${r.id}`} title="Sửa vai trò" wide open={open?.id === r.id} flash={flash}>
+                    {form(r.id, base, r)}
+                    {who.length > 0 && <p class="hint">Muốn xoá vai trò này, hãy chuyển {who.length} người đang dùng sang vai trò khác trước.</p>}
+                    <div class="pp-foot">
+                      {who.length === 0 && <form method="post" action={`${base}/xoa`} data-confirm={`Xoá vai trò "${r.name}"? Hành động này không hoàn tác được.`}>{csrf}<button class="btn danger">Xoá vai trò</button></form>}
+                      <span class="grow" />
+                      <button type="button" class="btn" data-dialog-close>Huỷ</button>
+                      <button class="btn primary" form={`vt-${r.id}`}>Lưu vai trò</button>
+                    </div>
+                  </Dialog>
+                </>
+              )}
+            </section>
+          );
+        })}
       </div>
     </AdminLayout>
   );
 }
 
-export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash }) {
+export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash; open?: OpenForm }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const activeOwnerCount = rows.filter((r) => r.is_owner && r.is_active).length;
   const isSoleOwner = (r: StaffRow) => !!r.is_owner && !!r.is_active && activeOwnerCount <= 1;
   const defaultRole = roles.find((ro) => !ro.is_owner && ro.id === 'role_sales')
     ?? roles.find((ro) => !ro.is_owner && ro.name === 'Nhân viên bán hàng');
   const names = new Map(rows.map((r) => [r.id, r.name]));
+  const inDialog = !!open && (open.id === 'new' || rows.some((r) => r.id === open.id));
+  const typed = open?.id === 'new' ? open.values : undefined;
+  const val = (k: string) => String(typed?.[k] ?? '');
+  const newRole = typed ? val('roleId') : defaultRole?.id;
   const card = (r: StaffRow) => {
     const soleOwner = isSoleOwner(r);
     const reports = rows.filter((x) => x.manager_id === r.id);
     const base = `/quan-tri/nhan-vien/${r.id}`;
     return (
       <li class={r.is_active ? 'sf-item' : 'sf-item locked'}>
-        <div class="sf-head">
-          <Avatar name={r.name} avatar={r.avatar_key} />
-          <div class="sf-who">
-            <strong>{r.name}</strong>
-            <span>{r.email}</span>
-            <span class="sf-tags"><span class="st">{r.role_name}</span>{soleOwner && <span class="st">Chủ duy nhất</span>}{!r.is_active && <span class="st st-cancelled">Đã khoá</span>}</span>
-          </div>
+        <Avatar name={r.name} avatar={r.avatar_key} />
+        <div class="sf-who">
+          <strong>{r.name}</strong>
+          <span>{r.email}</span>
         </div>
+        <span class="sf-tags"><span class="st">{r.role_name}</span>{soleOwner && <span class="st">Chủ duy nhất</span>}{!r.is_active && <span class="st st-cancelled">Đã khoá</span>}</span>
         <p class="sf-line">
           {r.manager_id && <>Quản lý trực tiếp: <b>{names.get(r.manager_id)}</b><br /></>}
           {reports.length > 0 && <>Cấp dưới: {reports.map((x) => x.name).join(', ')}<br /></>}
           {r.last_login_at ? `Đăng nhập gần nhất ${fmtTime(r.last_login_at)}` : 'Chưa đăng nhập'}
         </p>
-        <details class="sf-edit">
-          <summary>Sửa</summary>
-          <form method="post" action={`${base}/cap-bac`} class="sf-form" data-levels>{csrf}<LevelFields rows={rows} self={r} /><button class="btn">Lưu cấp bậc</button></form>
-          {!soleOwner && (
-            <form method="post" action={`${base}/vai-tro`} class="sf-form">{csrf}
-              <label>Vai trò (quyền thao tác)<select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id}>{ro.name}</option>)}</select></label>
-              <button class="btn">Lưu vai trò</button>
-            </form>
-          )}
-          <form method="post" action={`${base}/mat-khau`} class="sf-form">{csrf}
-            <label>Mật khẩu mới (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
-            <button class="btn">Đặt lại</button>
+        <button type="button" class="btn sf-btn" data-dialog={`staff-${r.id}`} aria-label={`Sửa ${r.name}`}>Sửa</button>
+        <Dialog id={`staff-${r.id}`} title={`Sửa ${r.name}`} open={open?.id === r.id} flash={flash}>
+          <form method="post" action={base} class="sf-form" data-levels>{csrf}
+            <h3>Vị trí và quyền</h3>
+            {!soleOwner && <label class="span">Vai trò<select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id}>{ro.name}</option>)}</select></label>}
+            <LevelFields rows={rows} self={r} />
+            <div class="span end"><button class="btn primary">Lưu thay đổi</button></div>
           </form>
-          <div class="right">
+          <form method="post" action={`${base}/mat-khau`} class="sf-form">{csrf}
+            <h3>Đặt lại mật khẩu</h3>
+            <label class="span">Mật khẩu mới (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
+            <div class="span end"><button class="btn">Đặt lại mật khẩu</button></div>
+          </form>
+          <p class="hint">Đổi vai trò, khoá hoặc đặt lại mật khẩu đều buộc nhân viên đăng nhập lại.</p>
+          <div class="pp-foot">
+            {!soleOwner && <form method="post" action={`${base}/${r.is_active ? 'khoa' : 'mo-khoa'}`} data-confirm={r.is_active ? `Khoá tài khoản ${r.name}?` : undefined}>{csrf}<button class={r.is_active ? 'btn danger' : 'btn'}>{r.is_active ? 'Khoá tài khoản' : 'Mở khoá'}</button></form>}
+            <span class="grow" />
             <a class="btn" href={r.id === staff.id ? '/quan-tri/tai-khoan' : `${base}/anh`}>{r.avatar_key ? 'Đổi ảnh' : 'Thêm ảnh'}</a>
-            {!soleOwner && <form method="post" action={`${base}/${r.is_active ? 'khoa' : 'mo-khoa'}`} class="inline" data-confirm={r.is_active ? `Khoá tài khoản ${r.name}?` : undefined}>{csrf}<button class={r.is_active ? 'btn danger' : 'btn'}>{r.is_active ? 'Khoá tài khoản' : 'Mở khoá'}</button></form>}
+            <button type="button" class="btn" data-dialog-close>Đóng</button>
           </div>
-        </details>
+        </Dialog>
       </li>
     );
   };
   return (
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=3" />
-      <PageHead title="Nhân viên" count={`${rows.length} người`} sub="Tài khoản đăng nhập trang quản trị, xếp theo cấp bậc." />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=4" />
+      <PageHead title="Nhân viên" count={`${rows.length} người`} sub="Tài khoản đăng nhập trang quản trị, xếp theo cấp bậc.">
+        <button type="button" class="btn primary" data-dialog="staff-new">+ Thêm nhân viên</button>
+      </PageHead>
       <PeopleTabs on="staff" />
-      <FlashMsg f={flash} />
+      {!inDialog && <FlashMsg f={flash} />}
+      <Dialog id="staff-new" title="Thêm nhân viên" open={open?.id === 'new'} flash={flash}>
+        <form method="post" action="/quan-tri/nhan-vien" class="sf-form" data-levels>{csrf}
+          <label class="span">Họ tên<input name="name" value={val('name')} required /></label>
+          <label class="span">Email đăng nhập<input name="email" type="email" value={val('email')} required /></label>
+          <label class="span">Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
+          <label class="span">Vai trò<select name="roleId" required>
+            {!newRole && <option value="" selected>Chọn vai trò</option>}
+            {roles.map((ro) => <option value={ro.id} selected={newRole === ro.id}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}
+          </select></label>
+          <LevelFields rows={rows} level={typed ? Number(val('level')) : undefined} manager={val('managerId')} />
+          <p class="hint span">Mật khẩu do anh chị đặt và đưa trực tiếp cho nhân viên.</p>
+          <div class="span end"><button type="button" class="btn" data-dialog-close>Huỷ</button><button class="btn primary">Tạo tài khoản</button></div>
+        </form>
+      </Dialog>
       {STAFF_LEVELS.map((l) => {
         const group = rows.filter((r) => r.level === l.level);
         return group.length > 0 && (
@@ -151,21 +199,6 @@ export function StaffPage({ staff, rows, roles, flash }: { staff: Staff; rows: S
         );
       })}
       <p class="hint">Cấp bậc cho biết ai quản lý ai. Quyền xem và thao tác vẫn theo vai trò, đặt ở trang <a href="/quan-tri/phan-quyen">Phân quyền</a>.</p>
-      <details class="ad-card fold" open={!!flash?.err}>
-        <summary><h2>Thêm nhân viên</h2></summary>
-        <form method="post" action="/quan-tri/nhan-vien" class="stack sf-new" data-levels>{csrf}
-          <label>Họ tên<input name="name" required /></label>
-          <label>Email đăng nhập<input name="email" type="email" required /></label>
-          <label>Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
-          <label>Vai trò (quyền thao tác)<select name="roleId" required>
-            {!defaultRole && <option value="" selected>Chọn vai trò</option>}
-            {roles.map((ro) => <option value={ro.id} selected={defaultRole?.id === ro.id}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}
-          </select></label>
-          <LevelFields rows={rows} />
-          <div class="right"><button class="btn primary">Tạo tài khoản</button></div>
-        </form>
-        <p class="hint">Mật khẩu do anh chị đặt và đưa trực tiếp cho nhân viên. Đổi vai trò, khoá hoặc đặt lại mật khẩu đều buộc nhân viên đăng nhập lại.</p>
-      </details>
     </AdminLayout>
   );
 }
