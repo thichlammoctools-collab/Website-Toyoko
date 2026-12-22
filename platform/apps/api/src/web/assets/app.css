@@ -153,6 +153,9 @@ body:has(.sticky-buy) .ftr{padding-bottom:80px}
 /* Chân trang */
 .ftr p{word-break:break-word}
 .ftr a{color:#e3e5e8}
+/* Trang ngắn hơn màn hình: đẩy chân trang xuống sát đáy, không để hở nền xám bên dưới */
+body{min-height:100vh;min-height:100dvh}
+.ftr{position:sticky;top:100vh}
 .ftr{background:#16181d;color:#c9ccd2;margin-top:32px;padding:28px 0 16px;font-size:.92rem}
 .ftr-grid{display:grid;gap:20px}
 .ftr h2{color:#fff;font-size:1rem}
