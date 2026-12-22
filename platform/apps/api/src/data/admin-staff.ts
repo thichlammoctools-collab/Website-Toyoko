@@ -1,14 +1,15 @@
 import { ApiError, notFound } from '../lib/errors';
 import { hashPassword } from '../lib/password';
+import { checkManager, DEFAULT_LEVEL, parseLevel } from './staff-level';
 import { ALL_PERMISSIONS, withRequiredReads } from '../admin/permissions';
 
-export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number }
+export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number; avatar_key: string | null; level: number; manager_id: string | null }
 export interface RoleRow { id: string; name: string; permissions: string[]; staff_count: number; is_owner: boolean }
 
 const isOwnerPerms = (p: string) => (JSON.parse(p) as string[]).includes('*');
 
 export async function listStaff(db: D1Database): Promise<StaffRow[]> {
-  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.created_at`).all<StaffRow & { permissions: string }>();
+  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, s.avatar_key, s.level, s.manager_id, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.level, s.is_active DESC, s.created_at`).all<StaffRow & { permissions: string }>();
   return results.map(({ permissions, ...s }) => ({ ...s, is_owner: isOwnerPerms(permissions) ? 1 : 0 }));
 }
 
@@ -34,21 +35,23 @@ async function getStaff(db: D1Database, id: string) {
 }
 const checkPassword = (p: string) => { if (p.length < 12) throw new ApiError(422, 'weak_password', 'Mật khẩu tối thiểu 12 ký tự'); };
 
-export async function createStaff(db: D1Database, actor: string, p: { email: string; name: string; password: string; roleId: string }, now = Date.now()) {
+export async function createStaff(db: D1Database, actor: string, p: { email: string; name: string; password: string; roleId: string; level?: unknown; managerId?: string }, now = Date.now()) {
   const email = p.email.trim().toLowerCase(); const name = p.name.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(422, 'bad_email', 'Email không hợp lệ');
   if (name.length < 2 || name.length > 100) throw new ApiError(422, 'bad_name', 'Nhập họ tên nhân viên');
   checkPassword(p.password);
   if (!p.roleId) throw new ApiError(422, 'bad_role', 'Hãy chọn vai trò cho nhân viên');
   if (!(await db.prepare('SELECT 1 AS x FROM roles WHERE id = ?').bind(p.roleId).first())) throw new ApiError(422, 'bad_role', 'Vai trò không tồn tại');
+  const level = p.level === undefined ? DEFAULT_LEVEL : parseLevel(p.level); const managerId = p.managerId || null;
+  await checkManager(db, level, managerId);
   const id = crypto.randomUUID();
   try {
-    await db.prepare('INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, email, name, await hashPassword(p.password), p.roleId, now, now).run();
+    await db.prepare('INSERT INTO staff (id, email, name, password_hash, role_id, level, manager_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, email, name, await hashPassword(p.password), p.roleId, level, managerId, now, now).run();
   } catch (e) {
     if (String(e).includes('staff.email')) throw new ApiError(409, 'email_taken', 'Email này đã có tài khoản');
     throw e;
   }
-  await audit(db, actor, 'staff.create', 'staff', id, null, { email, name, roleId: p.roleId }, now);
+  await audit(db, actor, 'staff.create', 'staff', id, null, { email, name, roleId: p.roleId, level, managerId }, now);
 }
 
 export async function setStaffRole(db: D1Database, actor: string, staffId: string, roleId: string, now = Date.now()) {

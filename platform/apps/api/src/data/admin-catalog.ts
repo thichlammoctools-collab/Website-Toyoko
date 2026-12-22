@@ -65,7 +65,7 @@ export async function deleteCategory(db: D1Database, actor: string, id: string, 
 // ───────────── Sản phẩm ─────────────
 export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
 export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
-export interface AdminVariant { id: string; sku: string; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
+export interface AdminVariant { id: string; sku: string; barcode: string | null; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export async function listProducts(db: D1Database, f: { q?: string; page: number }) {
   const like = likeOf(f.q);
@@ -81,7 +81,7 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
   const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
-  const { results } = await db.prepare('SELECT id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
+  const { results } = await db.prepare('SELECT id, sku, barcode, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
   return { ...p, variants: results, images: imgs.results };
 }
@@ -99,28 +99,33 @@ export function sniffImage(b: Uint8Array): { ext: string; type: string } | null 
   return null;
 }
 
-/** Đổi sang WebP, cạnh dài tối đa 1600px. Lỗi hoặc không có dịch vụ thì giữ nguyên bản. */
-export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
+/** Đổi sang WebP, mặc định cạnh dài tối đa 1600px. Lỗi hoặc không có dịch vụ thì giữ nguyên bản. */
+export async function toWebp(images: ImagesBinding | undefined, bytes: Uint8Array, kind: { ext: string; type: string }, size: number | ImageTransform = 1600): Promise<{ bytes: Uint8Array; ext: string; type: string }> {
   if (!images || kind.ext === 'webp') return { bytes, ...kind };
   try {
-    const out = await images.input(new Blob([bytes]).stream()).transform({ width: 1600, height: 1600, fit: 'scale-down' }).output({ format: 'image/webp', quality: 80 });
+    const out = await images.input(new Blob([bytes]).stream()).transform(typeof size === 'number' ? { width: size, height: size, fit: 'scale-down' } : size).output({ format: 'image/webp', quality: 80 });
     const res = new Uint8Array(await out.response().arrayBuffer());
     return res.length > 0 && res.length < bytes.length ? { bytes: res, ext: 'webp', type: 'image/webp' } : { bytes, ...kind };
   } catch { return { bytes, ...kind }; }
 }
 
-export async function addProductImage(db: D1Database, bucket: R2Bucket, actor: string, productId: string, file: unknown, alt: string, now = Date.now(), images?: ImagesBinding) {
+/** Đọc file ảnh từ form: kiểm tra dung lượng và nội dung thật của file. */
+export async function readImageFile(file: unknown): Promise<{ bytes: Uint8Array; kind: { ext: string; type: string } }> {
   if (!file || typeof file === 'string' || typeof (file as File).arrayBuffer !== 'function' || (file as File).size === 0) throw new ApiError(422, 'no_file', 'Chưa chọn ảnh');
-  const f = file as File;
-  if (f.size > MAX_IMAGE_BYTES) throw new ApiError(422, 'too_big', 'Ảnh tối đa 5 MB');
+  if ((file as File).size > MAX_IMAGE_BYTES) throw new ApiError(422, 'too_big', 'Ảnh tối đa 5 MB');
+  const bytes = new Uint8Array(await (file as File).arrayBuffer());
+  const kind = sniffImage(bytes);
+  if (!kind) throw new ApiError(422, 'bad_type', 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
+  return { bytes, kind };
+}
+
+export async function addProductImage(db: D1Database, bucket: R2Bucket, actor: string, productId: string, file: unknown, alt: string, now = Date.now(), images?: ImagesBinding) {
+  const { bytes, kind } = await readImageFile(file);
   const prod = await db.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
   if (!prod) throw notFound('Không tìm thấy sản phẩm');
   const n = await db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(sort_order), -1) AS m FROM product_images WHERE product_id = ?').bind(productId).first<{ n: number; m: number }>();
   if ((n?.n ?? 0) >= MAX_IMAGES) throw new ApiError(422, 'too_many', `Mỗi sản phẩm tối đa ${MAX_IMAGES} ảnh`);
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  const sniffed = sniffImage(bytes);
-  if (!sniffed) throw new ApiError(422, 'bad_type', 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
-  const out = await toWebp(images, bytes, sniffed);
+  const out = await toWebp(images, bytes, kind);
   const id = crypto.randomUUID();
   const key = `products/${id}.${out.ext}`;
   await bucket.put(key, out.bytes, { httpMetadata: { contentType: out.type } });
@@ -241,6 +246,13 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+function parseBarcode(v: unknown): string | null {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  if (!/^[\x21-\x7e]{4,64}$/.test(s)) throw new ApiError(422, 'bad_barcode', 'Mã vạch từ 4 đến 64 ký tự, không dấu và không có khoảng trắng');
+  return s;
+}
+
 export async function updateProduct(db: D1Database, actor: string, id: string, f: Record<string, unknown>, now = Date.now()) {
   const before = await getProductForEdit(db, id);
   const name = String(f.name ?? '').trim();
@@ -278,12 +290,20 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
       db.prepare('INSERT OR REPLACE INTO redirects (from_path, to_path, status_code, created_at) VALUES (?, ?, 301, ?)').bind(oldPath, newPath, now),
     );
   }
+  const seen = new Set<string>();
   for (const v of before.variants) {
     if (!(`price_${v.id}` in f)) continue;
     const price = intIn(f[`price_${v.id}`], 0, 1_000_000_000, `Giá của ${v.sku}`)!;
     const compare = intIn(f[`compare_${v.id}`], 0, 1_000_000_000, `Giá gạch của ${v.sku}`, true);
     const dealer = intIn(f[`dealer_${v.id}`], 0, 1_000_000_000, `Giá đại lý của ${v.sku}`, true);
-    stmts.push(db.prepare('UPDATE product_variants SET price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
+    const barcode = `barcode_${v.id}` in f ? parseBarcode(f[`barcode_${v.id}`]) : v.barcode;
+    if (barcode && barcode !== v.barcode) {
+      const dup = await db.prepare('SELECT sku FROM product_variants WHERE barcode = ? AND product_id != ?').bind(barcode, id).first<{ sku: string }>();
+      if (dup) throw new ApiError(409, 'barcode_taken', `Mã vạch ${barcode} đang dùng cho SKU ${dup.sku}`);
+    }
+    if (barcode && seen.has(barcode)) throw new ApiError(409, 'barcode_taken', `Mã vạch ${barcode} bị nhập cho hai phiên bản`);
+    if (barcode) seen.add(barcode);
+    stmts.push(db.prepare('UPDATE product_variants SET barcode = ?, price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(barcode, price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
   }
   try { await db.batch(stmts); }
   catch (e) { if (String(e).includes('products.slug')) throw new ApiError(409, 'slug_taken', 'Slug sản phẩm đã tồn tại'); throw e; }
@@ -338,18 +358,34 @@ export async function deleteProduct(db: D1Database, bucket: R2Bucket, actor: str
 }
 
 // ───────────── Tồn kho ─────────────
-export interface StockRow { variant_id: string; sku: string; name: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
+export interface StockRow { variant_id: string; sku: string; name: string; variant_name: string | null; image_key: string | null; status: string; on_hand: number | null; reserved: number | null; allow_backorder: number }
 
-export async function listStock(db: D1Database, f: { q?: string; page: number }) {
+/** Có thể bán từ mức này trở xuống thì coi là cần nhập thêm (khớp số "Sắp hết hàng" ở Tổng quan). */
+export const LOW_STOCK = 3;
+export const STOCK_FILTERS = ['can-nhap', 'du-hang', 'chua-theo-doi'] as const;
+export type StockFilter = (typeof STOCK_FILTERS)[number];
+const STOCK_COND: Record<StockFilter, string> = {
+  'can-nhap': `(i.on_hand - i.reserved <= ${LOW_STOCK} AND p.status = 'active')`,
+  'du-hang': `(i.on_hand - i.reserved > ${LOW_STOCK})`,
+  'chua-theo-doi': '(i.on_hand IS NULL)',
+};
+const STOCK_COLS = `v.id AS variant_id, v.sku, p.name, p.status, v.name AS variant_name, i.on_hand, i.reserved, v.allow_backorder,
+  (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key`;
+const STOCK_FROM = 'FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id AND i.warehouse_id = ?1';
+
+export async function listStock(db: D1Database, f: { q?: string; page: number; loc?: StockFilter }) {
   const like = likeOf(f.q);
-  const where = like ? 'WHERE p.name LIKE ?1 OR v.sku LIKE ?1' : '';
-  const args = like ? [like] : [];
+  const search = like ? '(p.name LIKE ?2 OR v.sku LIKE ?2)' : '1';
   const wh = await defaultWarehouse(db);
-  const [rows, total] = await Promise.all([
-    db.prepare(`SELECT v.id AS variant_id, v.sku, p.name, i.on_hand, i.reserved, v.allow_backorder FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id AND i.warehouse_id = '${wh?.id ?? ''}' ${where} ORDER BY p.name, v.sku LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<StockRow>(),
-    db.prepare(`SELECT COUNT(*) AS n FROM product_variants v JOIN products p ON p.id = v.product_id ${where}`).bind(...args).first<{ n: number }>(),
+  const args = [wh?.id ?? '', ...(like ? [like] : [])];
+  const order = f.loc === 'can-nhap' ? 'i.on_hand - i.reserved, p.name, v.sku' : 'p.name, v.sku';
+  const [rows, n] = await Promise.all([
+    db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE ${search} AND ${f.loc ? STOCK_COND[f.loc] : '1'} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(f.page - 1) * PAGE}`).bind(...args).all<StockRow>(),
+    db.prepare(`SELECT COUNT(*) AS "all", ${STOCK_FILTERS.map((k) => `COALESCE(SUM(${STOCK_COND[k]}), 0) AS "${k}"`).join(', ')} ${STOCK_FROM} WHERE ${search}`).bind(...args).first<Record<StockFilter | 'all', number>>(),
   ]);
-  return { rows: rows.results, warehouse: wh, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+  const counts = n!;
+  const total = counts[f.loc ?? 'all'];
+  return { rows: rows.results, warehouse: wh, counts, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
 export async function defaultWarehouse(db: D1Database) {
@@ -392,11 +428,13 @@ export async function setStock(db: D1Database, staffId: string, variantId: strin
   await mv(db, variantId, wh.id, delta, 'stocktake', staffId, now).run();
 }
 
+export interface StockMove { delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null; order_code: string | null }
 export async function stockHistory(db: D1Database, variantId: string) {
-  const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<{ delta_on_hand: number; delta_reserved: number; reason: string; created_at: number; staff_name: string | null }>();
-  const v = await db.prepare('SELECT v.sku, p.name FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?').bind(variantId).first<{ sku: string; name: string }>();
-  if (!v) throw notFound('Không tìm thấy sản phẩm');
-  return { variant: v, rows: results };
+  const wh = await defaultWarehouse(db);
+  const stock = await db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE v.id = ?2`).bind(wh?.id ?? '', variantId).first<StockRow>();
+  if (!stock) throw notFound('Không tìm thấy sản phẩm');
+  const { results } = await db.prepare(`SELECT m.delta_on_hand, m.delta_reserved, m.reason, m.created_at, s.name AS staff_name, o.code AS order_code FROM stock_movements m LEFT JOIN staff s ON s.id = m.staff_id LEFT JOIN orders o ON m.ref_type = 'order' AND o.id = m.ref_id WHERE m.variant_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 30`).bind(variantId).all<StockMove>();
+  return { stock, rows: results };
 }
 
 // ───────────── Mã giảm giá ─────────────

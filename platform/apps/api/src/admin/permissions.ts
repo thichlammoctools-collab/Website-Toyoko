@@ -31,8 +31,10 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
 ];
 /** Ai xử lý hoặc theo dõi tiền thì xem được trang hoàn tiền; chỉ xem đơn (như kho) thì không. */
 export const REFUND_VIEW = ['refunds.write', 'payments.read', 'orders.write'];
+/** Người xử lý đơn hoặc kế toán công nợ nhập được số hóa đơn. */
+export const INVOICE_EDIT = ['orders.write', 'debts.write'];
 /** Quyền thao tác luôn cần quyền xem trang chứa thao tác đó. */
-const NEEDS: Record<string, string> = {
+export const NEEDS: Record<string, string> = {
   'orders.write': 'orders.read', 'refunds.write': 'orders.read', 'payments.read': 'orders.read', 'shipments.write': 'orders.read',
   'customers.write': 'customers.read', 'debts.write': 'debts.read', 'products.write': 'products.read', 'inventory.write': 'inventory.read', 'warranty.write': 'warranty.read',
 };

@@ -2,10 +2,23 @@ import { Hono } from 'hono';
 import appCss from './assets/app.css';
 import adminCss from './assets/admin.css';
 import promoCss from './assets/admin-promo.css';
+import reportCss from './assets/admin-report.css';
+import staffCss from './assets/admin-staff.css';
+import settingsCss from './assets/admin-settings.css';
 import promoJs from './assets/admin-promo.client.js';
 import appJs from './assets/app.client.js';
 import adminJs from './assets/admin.client.js';
+import orderNewCss from './assets/order-new.css';
+import orderNewJs from './assets/order-new.client.js';
+import scanCss from './assets/scan.css';
+import scanJs from './assets/scan.client.js';
+import zxingJs from '@zxing/library/umd/index.min.js';
+import stockCss from './assets/admin-stock.css';
+import stockJs from './assets/admin-stock.client.js';
 import productJs from './assets/product-form.client.js';
+import warrantyScanJs from './assets/warranty-scan.client.js';
+import webpJs from './assets/webp.client.js';
+import paymentJs from './assets/admin-payment.client.js';
 import pwaJs from './assets/pwa.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
@@ -17,10 +30,24 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'app.css': { body: appCss, type: 'text/css; charset=utf-8' },
   'admin.css': { body: adminCss, type: 'text/css; charset=utf-8' },
   'admin-promo.css': { body: promoCss, type: 'text/css; charset=utf-8' },
+  'admin-report.css': { body: reportCss, type: 'text/css; charset=utf-8' },
+  'admin-staff.css': { body: staffCss, type: 'text/css; charset=utf-8' },
+  'admin-settings.css': { body: settingsCss, type: 'text/css; charset=utf-8' },
   'admin-promo.js': { body: promoJs, type: 'text/javascript; charset=utf-8' },
   'app.js': { body: appJs, type: 'text/javascript; charset=utf-8' },
   'admin.js': { body: adminJs, type: 'text/javascript; charset=utf-8' },
+  'order-new.css': { body: orderNewCss, type: 'text/css; charset=utf-8' },
+  'order-new.js': { body: orderNewJs, type: 'text/javascript; charset=utf-8' },
+  'scan.css': { body: scanCss, type: 'text/css; charset=utf-8' },
+  'scan.js': { body: scanJs, type: 'text/javascript; charset=utf-8' },
+  // Chỉ tải khi trình duyệt không có sẵn bộ đọc mã vạch (iPhone, máy tính)
+  'zxing.js': { body: zxingJs, type: 'text/javascript; charset=utf-8' },
+  'admin-stock.css': { body: stockCss, type: 'text/css; charset=utf-8' },
+  'admin-stock.js': { body: stockJs, type: 'text/javascript; charset=utf-8' },
   'product-form.js': { body: productJs, type: 'text/javascript; charset=utf-8' },
+  'warranty-scan.js': { body: warrantyScanJs, type: 'text/javascript; charset=utf-8' },
+  'webp.js': { body: webpJs, type: 'text/javascript; charset=utf-8' },
+  'admin-payment.js': { body: paymentJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },

@@ -1,0 +1,214 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { env, exports } from 'cloudflare:workers';
+import { createFirstOwner, login } from '../src/admin/auth';
+import { hashPassword } from '../src/lib/password';
+import { expirePendingOrders } from '../src/data/orders';
+
+const now = Date.now();
+const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri/don-hang${path}`, { redirect: 'manual', ...init });
+const P = 'mat-khau-dai-123';
+const who: Record<string, { cookie: string; csrf: string }> = {};
+const post = (path: string, fields: Record<string, string>, as = 'sales') =>
+  call('/tao' + path, { method: 'POST', headers: { cookie: who[as]!.cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: who[as]!.csrf, ...fields }).toString() });
+const read = async (r: Response) => (await r.json()) as { data?: any; error?: { code: string; message: string } };
+const items = (qty = 1, id = 'vn1') => JSON.stringify([{ id, qty }]);
+const base = () => ({ key: crypto.randomUUID(), loai: 'le', items: items(), name: 'Anh Tư', phone: '0938 895 961', delivery: 'ship', provinceCode: 'hcm', ward: 'Phường 10', street: '234 Bình Thới', payment: 'cod' });
+const dealer = () => ({ ...base(), loai: 'dai-ly', dealer_id: 'dn1', name: 'Chị Năm', phone: '0938895962' });
+const row = (code: string) => env.DB.prepare('SELECT * FROM orders WHERE code = ?').bind(code).first<Record<string, any>>();
+const reserved = async () => (await env.DB.prepare("SELECT reserved FROM inventory WHERE variant_id = 'vn2'").first<{ reserved: number }>())!.reserved;
+
+beforeAll(async () => {
+  const run = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
+  await env.DB.batch([
+    run("INSERT INTO categories (id, slug, name, created_at, updated_at) VALUES ('cn','khoan-n','K',1,1)"),
+    run("INSERT INTO warehouses (id, code, name, is_default, created_at) VALUES ('wn','KHON','Kho',1,1)"),
+    run("INSERT INTO products (id, slug, name, category_id, created_at, updated_at) VALUES ('pn1','n1','Máy khoan </script> N1','cn',1,1), ('pn2','n2','Máy cắt N2','cn',1,1)"),
+    run("INSERT INTO product_variants (id, product_id, sku, price_retail, price_dealer, allow_backorder, created_at, updated_at) VALUES ('vn1','pn1','N1',100000,77777,1,1,1), ('vn2','pn2','N2',500000,NULL,0,1,1)"),
+    run("INSERT INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES ('vn2','wn',3,0,1)"),
+    run("INSERT INTO settings (key, value, updated_at) VALUES ('bank', ?, 1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify({ bankId: 'VCB', accountNo: '1', accountName: 'X' })),
+    run("INSERT INTO customer_groups (id, name, discount_percent, debt_days, debt_mode, credit_limit, created_at) VALUES ('gn','Bạc N',10,30,'per_order',500000,1)"),
+    run("INSERT INTO customer_accounts (id, email, name, type, company_name, tax_code, group_id, created_at) VALUES ('dn1','daily-n@d.test','Năm','dealer','Cty N','0312345678','gn',1), ('dn2','khongnhom@d.test','Sáu','dealer',NULL,NULL,NULL,1), ('rn1','le-n@d.test','Lẻ','retail',NULL,NULL,NULL,1)"),
+    run(`INSERT INTO roles (id, name, permissions) VALUES ('r_only','Chỉ đơn','["orders.read","orders.write"]')`),
+  ]);
+  await createFirstOwner(env.DB, { email: 'chu@n.vn', name: 'Chủ', password: P });
+  const h = await hashPassword(P);
+  for (const [id, role] of [['sales', 'role_sales'], ['kho', 'role_warehouse'], ['only', 'r_only']] as const) await run('INSERT INTO staff (id, email, name, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1)', id, `${id}@n.vn`, 'NV ' + id, h, role).run();
+  let i = 0;
+  for (const k of ['chu', 'sales', 'kho', 'only']) {
+    const cookie = `qp_admin=${await login(env.DB, `${k}@n.vn`, P, `8.8.8.${++i}`, 't')}`;
+    who[k] = { cookie, csrf: /name="_csrf" value="([^"]+)"/.exec(await (await call('', { headers: { cookie } })).text())![1]! };
+  }
+});
+
+describe('nhân viên tạo đơn lẻ', () => {
+  it('đơn COD vào thẳng trạng thái đã xác nhận, ghi người tạo và dùng giá lẻ', async () => {
+    const r = await post('', { ...base(), email: 'tu@k.test', note: 'Gọi trước' });
+    const { data } = await read(r);
+    expect(r.status).toBe(200);
+    const o = (await row(data.code))!;
+    expect(o).toMatchObject({ channel: 'admin', status: 'confirmed', created_by: 'sales', customer_type: 'retail', customer_phone: '0938895961', customer_email: 'tu@k.test', subtotal: 100000, shipping_fee: 30000, total: 130000, customer_note: 'Gọi trước' });
+    expect(o.confirmed_at).toBeGreaterThan(0);
+    const page = await (await call('/' + data.code, { headers: { cookie: who.sales!.cookie } })).text();
+    expect(page).toContain('NV sales'); expect(page).toContain('Nhân viên tạo đơn');
+  });
+  it('gửi lại cùng khoá chỉ tạo một đơn', async () => {
+    const f = base();
+    const [a, b] = [await read(await post('', f)), await read(await post('', f))];
+    expect(a.data.code).toBe(b.data.code);
+  });
+  it('phí giao: nhập riêng, bằng 0, nhận tại cửa hàng, và sai định dạng', async () => {
+    const fee = async (x: Record<string, string>) => (await row((await read(await post('', { ...base(), ...x }))).data.code))!;
+    expect((await fee({ shipping_fee: '55.000' })).shipping_fee).toBe(55000);
+    expect((await fee({ shipping_fee: '20000', items: items(30) })).shipping_fee).toBe(20000); // vượt ngưỡng miễn phí vẫn giữ phí đã nhập
+    expect((await fee({ shipping_fee: '0' })).shipping_fee).toBe(0);
+    const p = await fee({ delivery: 'pickup', provinceCode: '', ward: '', street: '' });
+    expect(p.shipping_fee).toBe(0);
+    expect(JSON.parse(p.shipping_address)).toMatchObject({ street: 'Khách nhận tại cửa hàng', ward: '' });
+    expect((await read(await post('', { ...base(), shipping_fee: '-5' }))).error!.code).toBe('bad_fee');
+  });
+  it('chuyển khoản giữ hàng 24 giờ rồi mới tự huỷ', async () => {
+    const { data } = await read(await post('', { ...base(), payment: 'bank_transfer', items: items(1, 'vn2') }));
+    const o = (await row(data.code))!;
+    expect(o.status).toBe('pending_payment'); expect(o.confirmed_at).toBeNull();
+    expect(await reserved()).toBe(1);
+    await expirePendingOrders(env.DB, now + 23 * 3600_000);
+    expect((await row(data.code))!.status).toBe('pending_payment');
+    await expirePendingOrders(env.DB, now + 25 * 3600_000);
+    expect((await row(data.code))!.status).toBe('cancelled');
+    expect(await reserved()).toBe(0);
+  });
+  it('không bán quá tồn kho và báo lỗi tiếng Việt theo từng ô', async () => {
+    expect((await read(await post('', { ...base(), items: items(4, 'vn2') }))).error!.code).toBe('out_of_stock');
+    const err = async (x: Record<string, string>) => (await read(await post('', { ...base(), ...x }))).error!.message;
+    expect(await err({ items: '[]' })).toBe('Chọn ít nhất một sản phẩm');
+    expect(await err({ items: 'hỏng' })).toBe('Chọn ít nhất một sản phẩm');
+    expect(await err({ items: items(0) })).toContain('Số lượng');
+    expect(await err({ name: '' })).toContain('tên khách');
+    expect(await err({ phone: '123' })).toContain('Số điện thoại');
+    expect(await err({ email: 'sai' })).toContain('Email');
+    expect(await err({ provinceCode: '' })).toContain('tỉnh');
+    expect(await err({ payment: 'payos' })).toContain('chưa được hỗ trợ');
+    expect(await err({ payment: 'credit' })).toContain('đại lý');
+    expect(await err({ invoice: '1', inv_company: 'A' })).toContain('hoá đơn');
+  });
+  it('lưu thông tin xuất hoá đơn', async () => {
+    const { data } = await read(await post('', { ...base(), invoice: '1', inv_company: 'Cty A', inv_tax: '0312345678', inv_address: '1 Lê Lợi' }));
+    expect(JSON.parse((await row(data.code))!.invoice_info)).toEqual({ companyName: 'Cty A', taxCode: '0312345678', address: '1 Lê Lợi' });
+  });
+});
+
+describe('nhân viên tạo đơn đại lý', () => {
+  it('tính giá đại lý, chiết khấu nhóm và ghi công nợ trong hạn mức', async () => {
+    const f = { ...dealer(), items: items(2), shipping_fee: '0', payment: 'credit' };
+    const q = (await read(await post('/tinh-gia', f))).data;
+    expect(q).toMatchObject({ subtotal: 155554, groupDiscount: 15555, total: 139999 });
+    const { data } = await read(await post('', f));
+    expect(await row(data.code)).toMatchObject({ customer_type: 'dealer', customer_email: 'daily-n@d.test', on_credit: 1, debt_days: 30, group_name: 'Bạc N', total: 139999, status: 'confirmed' });
+    const over = { ...dealer(), items: items(9), shipping_fee: '0', payment: 'credit' };
+    expect((await read(await post('', over))).error!.message).toBe('Đơn này vượt hạn mức công nợ của đại lý');
+    expect((await read(await post('', { ...over, key: crypto.randomUUID() }, 'chu'))).error!.message).toContain('360.001');
+  });
+  it('điền sẵn liên hệ của đơn gần nhất; hạn mức chỉ hiện khi được xem công nợ', async () => {
+    const get = async (as: string) => (await read(await call('/tao/dai-ly/dn1', { headers: { cookie: who[as]!.cookie } }))).data;
+    const s = await get('sales');
+    expect(s.prefill).toMatchObject({ name: 'Chị Năm', phone: '0938895962', provinceCode: 'hcm', ward: 'Phường 10', companyName: 'Cty N', taxCode: '0312345678' });
+    expect(s.credit).toEqual({ days: 30, mode: 'per_order', remaining: null });
+    expect((await get('chu')).credit.remaining).toBe(360001);
+  });
+  it('từ chối khách không phải đại lý và đại lý chưa có công nợ', async () => {
+    expect((await read(await post('', { ...dealer(), dealer_id: 'rn1' }))).error!.code).toBe('bad_dealer');
+    expect((await read(await post('', { ...dealer(), dealer_id: '' }))).error!.code).toBe('bad_dealer');
+    expect((await read(await post('', { ...dealer(), dealer_id: 'dn2', payment: 'credit' }))).error!.message).toBe('Đại lý này chưa được ghi công nợ');
+  });
+});
+
+describe('giảm giá, ghi chú từng sản phẩm và mã vạch', () => {
+  const line = (x: Record<string, unknown>) => ({ ...base(), shipping_fee: '0', items: JSON.stringify([{ id: 'vn1', qty: 3, ...x }]) });
+  const saved = async (f: Record<string, string>) => {
+    const { data } = await read(await post('', f));
+    return { code: data.code, order: (await row(data.code))!, item: (await env.DB.prepare('SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.code = ?').bind(data.code).first<Record<string, any>>())! };
+  };
+  it('giảm theo tiền trên mỗi sản phẩm, kèm ghi chú hiện ở chi tiết đơn', async () => {
+    const s = await saved(line({ discountKind: 'amount', discount: '10.000', note: ' Lấy hộp mới ' }));
+    expect(s.item).toMatchObject({ unit_price: 90000, unit_discount: 10000, note: 'Lấy hộp mới' });
+    expect(s.order).toMatchObject({ subtotal: 270000, total: 270000 });
+    const page = await (await call('/' + s.code, { headers: { cookie: who.sales!.cookie } })).text();
+    expect(page).toContain('Ghi chú: Lấy hộp mới'); expect(page).toContain('Đã giảm 10.000đ mỗi sản phẩm, từ 100.000đ');
+  });
+  it('giảm theo phần trăm, kể cả số lẻ, và cộng với chiết khấu nhóm đại lý', async () => {
+    expect((await saved(line({ discountKind: 'percent', discount: '7,5' }))).item).toMatchObject({ unit_price: 92500, unit_discount: 7500 });
+    const q = (await read(await post('/tinh-gia', { ...line({ discountKind: 'percent', discount: '10' }), loai: 'dai-ly', dealer_id: 'dn1' }))).data;
+    expect(q).toMatchObject({ subtotal: 210000, groupDiscount: 21000, total: 189000 }); // 77.777 - 7.777 = 70.000 mỗi cái
+    expect(q.lines[0]).toEqual({ id: 'vn1', unitPrice: 70000, unitDiscount: 7777 });
+  });
+  it('sản phẩm đang khuyến mãi: ô chọn hàng hiện giá đã giảm, nhân viên giảm tiếp trên giá đó', async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO promotions (id, name, kind, value, scope, allow_coupon, is_active, created_at, updated_at) VALUES ('km1','KM N2','percent',20,'product',1,1,1,1)"),
+      env.DB.prepare("INSERT INTO promotion_targets (promotion_id, target_id) VALUES ('km1','pn2')"),
+    ]);
+    const page = await (await call('/tao?loai=le', { headers: { cookie: who.sales!.cookie } })).text();
+    expect(page).toMatch(/"sku":"N2"[^}]*"price":400000/);
+    const s = await saved({ ...line({}), items: JSON.stringify([{ id: 'vn2', qty: 1, discountKind: 'percent', discount: '10' }]) });
+    expect(s.item).toMatchObject({ list_price: 500000, unit_price: 360000, unit_discount: 40000, promotion_id: 'km1' });
+    await env.DB.prepare("UPDATE promotions SET is_active = 0 WHERE id = 'km1'").run();
+  });
+  it('chặn giảm quá giá, quá 100% và nhập sai', async () => {
+    for (const x of [{ discount: '100001' }, { discountKind: 'percent', discount: '101' }, { discount: '-5' }, { discount: 'abc' }]) expect((await read(await post('', line(x)))).error!.code).toBe('bad_discount');
+    expect((await saved(line({ discountKind: 'percent', discount: '100' }))).order.total).toBe(0); // hàng tặng
+  });
+  it('lưu mã vạch ở trang sản phẩm, không cho trùng, và trang tạo đơn tìm được', async () => {
+    const save = (pid: string, vid: string, code: string) => (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri/san-pham/${pid}`, {
+      method: 'POST', redirect: 'manual', headers: { cookie: who.chu!.cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ _csrf: who.chu!.csrf, name: 'Máy cắt N2', status: 'active', warranty_months: '12', [`price_${vid}`]: '500000', [`active_${vid}`]: '1', [`barcode_${vid}`]: code }).toString(),
+    });
+    expect((await save('pn2', 'vn2', '8934567890123')).status).toBe(303);
+    expect(await (await call('/tao?loai=le', { headers: { cookie: who.sales!.cookie } })).text()).toContain('"barcode":"8934567890123"');
+    const dup = await save('pn1', 'vn1', '8934567890123');
+    expect(dup.status).toBe(409); expect(await dup.text()).toContain('đang dùng cho SKU N2');
+    expect((await save('pn1', 'vn1', 'có dấu')).status).toBe(422);
+  });
+});
+
+it('bộ đọc mã vạch dự phòng được đóng gói nguyên tệp', async () => {
+  const js = await (await (exports as { default: Fetcher }).default.fetch('https://shop.test/assets/zxing.js')).text();
+  expect(js.length).toBeGreaterThan(100_000); // sai cấu hình "rules" thì tệp chỉ còn "[object Object]"
+});
+
+describe('trang đơn lẻ và trang đơn đại lý tách riêng', () => {
+  it('mỗi trang chỉ có đơn, số đếm và nút tạo của loại mình; chi tiết quay về đúng trang', async () => {
+    const web = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri${path}`, { headers: { cookie: who.sales!.cookie } })).text();
+    const r = (await read(await post('', base()))).data.code; const d = (await read(await post('', dealer()))).data.code;
+    const le = await web('/don-le'); const dl = await web('/don-dai-ly');
+    expect(le).toContain(r); expect(le).not.toContain(d); expect(le).toContain('+ Tạo đơn lẻ'); expect(le).not.toContain('+ Tạo đơn đại lý');
+    expect(dl).toContain(d); expect(dl).not.toContain(r); expect(dl).toContain('+ Tạo đơn đại lý'); expect(dl).toContain('Cty N');
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE customer_type = 'dealer'").first<{ n: number }>())!.n;
+    expect(dl).toContain(`Tất cả (${n})`);
+    expect(await web('/don-dai-ly?q=Cty N')).toContain(d); expect(await web('/don-le?q=Cty N')).not.toContain(d);
+    const all = await web('/don-hang'); expect(all).toContain(r); expect(all).toContain(d);
+    expect(await web('/don-hang/' + d)).toContain('<a href="/quan-tri/don-dai-ly">← Đơn đại lý</a>');
+    expect(await web('/don-hang/' + r)).toContain('<a href="/quan-tri/don-le">← Đơn lẻ</a>');
+  });
+});
+
+describe('quyền và trang tạo đơn', () => {
+  it('kho không tạo được đơn và không thấy nút', async () => {
+    expect((await call('/tao', { headers: { cookie: who.kho!.cookie } })).status).toBe(403);
+    expect((await post('', base(), 'kho')).status).toBe(403);
+    expect(await (await call('', { headers: { cookie: who.kho!.cookie } })).text()).not.toContain('don-hang/tao');
+    expect((await call('/tao')).status).toBe(302);
+    expect((await post('', { ...base(), _csrf: 'sai' })).status).toBe(403);
+  });
+  it('không có quyền xem khách thì chỉ tạo đơn lẻ', async () => {
+    const list = await (await call('', { headers: { cookie: who.only!.cookie } })).text();
+    expect(list).toContain('+ Tạo đơn lẻ'); expect(list).not.toContain('+ Tạo đơn đại lý');
+    expect((await post('', dealer(), 'only')).status).toBe(403);
+    expect((await call('/tao/dai-ly/dn1', { headers: { cookie: who.only!.cookie } })).status).toBe(403);
+  });
+  it('trang đơn lẻ không chứa giá đại lý; tên sản phẩm không thoát khỏi thẻ script', async () => {
+    const page = async (loai: string) => (await call('/tao?loai=' + loai, { headers: { cookie: who.sales!.cookie } })).text();
+    const le = await page('le');
+    expect(le).not.toContain('77777'); expect(le).not.toContain('khoan </script>'); expect(le).toContain('khoan \\u003c/script> N1');
+    const dl = await page('dai-ly');
+    expect(dl).toContain('77777'); expect(dl).toContain('Cty N (daily-n@d.test)'); expect(dl).not.toContain('le-n@d.test');
+  });
+});

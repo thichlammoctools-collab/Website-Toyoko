@@ -11,7 +11,7 @@ const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" 
 /** Khung chung: tệp CSS và JS riêng của phần khuyến mãi. */
 const Page = ({ title, staff, children }: { title: string; staff: Staff; children: Child }) => (
   <AdminLayout title={title} staff={staff} nav="coupons">
-    <link rel="stylesheet" href="/assets/admin-promo.css?v=1" />
+    <link rel="stylesheet" href="/assets/admin-promo.css?v=2" />
     <script src="/assets/admin-promo.js?v=1" defer></script>
     <div class="pm">{children}</div>
   </AdminLayout>

@@ -4,33 +4,49 @@ import { deleteCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 import { ApiError, errorResponse } from '../lib/errors';
 import { clientIp } from '../lib/ratelimit';
-import { REFUND_VIEW } from './permissions';
+import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
 import { safeEqual } from '../lib/payos';
 import { can, sameOrigin, createFirstOwner, login, logout, requireStaff, setSessionCookie, loadStaff } from './auth';
-import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
-import { createAccount, listAccounts, setAccountType } from '../data/dealers';
+import { addNote, getOrderDetail, listOrders, listRefundRequests, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
+import { createAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
+import { PAY_FILTERS } from '../data/pay-state';
 import { buildRetail } from '../data/retail';
 import { buildDashboard } from '../data/dashboard';
 import { dealerBoard, dealerDetail } from '../data/dealer-stats';
-import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup } from '../data/groups';
+import { accountLedger, assignGroup, vnDay, debtSummary, listGroups, recordDebtPayment, saveGroup, undeliveredCredit, creditOrderState, voidDebtPayment } from '../data/groups';
 import { completeRefund } from '../data/payments';
+import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
+import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
 import { canRequestRefund, cancelRefundRequest, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
+import { ReportPage } from './report-views';
+import { RolesPage, StaffPage } from './staff-views';
+import { setStaffLevel } from '../data/staff-level';
+import { AvatarPage } from './avatar-views';
+import { deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { ghnConfig } from '../lib/ghn';
+import { orderNew } from './order-new';
 import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
-import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, stockHistory, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
-import { activateWarranty, listAudit, listClaims, listWarranties, updateClaim } from '../data/admin-extra';
+import { addProductImage, addVariant, createCategory, createProduct, deleteCategory, deleteProduct, deleteProductImage, deleteVariant, getProductForEdit, listCategoriesAdmin, listProducts, listStock, makeFirstImage, receiveStock, setStock, STOCK_FILTERS, stockHistory, type StockFilter, updateCategory, updateProduct, updateProductImageAlt } from '../data/admin-catalog';
+import { activateWarranty, getWarrantyImage, listAudit, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
+import { approveWarrantyRequest, countWarrantyRequests, getRequestImage, listWarrantyRequests, rejectWarrantyRequest, resolveScan } from '../data/warranty-requests';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { buildExport } from '../data/exports';
 import { buildReport } from '../data/reports';
-import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ReportPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, StockHistoryPage, StockPage, RolesPage, StaffPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
+import { CategoriesPage, ClaimsPage, CustomersPage, DashboardPage, RetailPage, DealerDetailPage, DealersPage, DebtDetailPage, DebtsPage, GroupsPage, ExportPage, NotifyPage, AuditPage, WarrantyPage, WarrantyRequestsPage, LoginPage, MessagePage, ProductEditPage, ProductNewPage, ProductsPage, OrderDetailPage, OrdersPage, RefundsPage, SetupPage } from './views';
 import { promo } from './promo';
+import { StockHistoryPage, StockPage, stockQuery } from './stock-views';
 
 export const admin = new Hono<AppEnv>();
 
-admin.use('*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); c.header('X-Robots-Tag', 'noindex, nofollow'); });
+admin.use('*', async (c, next) => {
+  await next();
+  // Trang quản trị không được lưu đệm; riêng ảnh nhân viên tự đặt "private" để khỏi tải lại ở mỗi trang.
+  if (!(c.req.path.startsWith('/quan-tri/anh-nhan-vien/') && c.res.status === 200)) c.header('Cache-Control', 'no-store');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+});
 admin.get('/manifest.webmanifest', (c) => c.json({
   id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/tong-quan', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
   icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
@@ -85,22 +101,31 @@ admin.get('/tong-quan', requireStaff(), async (c) => {
 admin.get('/ban-le', requireStaff('reports.read'), async (c) => c.html(<RetailPage staff={c.get('staff')} r={await buildRetail(c.env.DB, Number(c.req.query('ngay')) || 30)} />));
 
 // ── Đơn hàng ──
-admin.get('/don-hang', requireStaff('orders.read'), async (c) => {
+const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   const status = c.req.query('status') || undefined;
   const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
   const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
-  const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
-  const r = await listOrders(c.env.DB, { status, q, type, page });
-  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} />);
-});
+  const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
+  const r = await listOrders(c.env.DB, { status, q, type, pay, page });
+  return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} />);
+};
+admin.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
+admin.get('/don-dai-ly', requireStaff('orders.read'), (c) => ordersList(c, 'dealer'));
+/** Gộp cả hai loại: các ô "Việc cần xử lý" ở Tổng quan mở trang này vì số đếm gồm cả đơn lẻ lẫn đơn đại lý. */
+admin.get('/don-hang', requireStaff('orders.read'), (c) => ordersList(c));
 
-const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
+// Phải đứng trước /don-hang/:code để "tao" không bị hiểu là mã đơn
+admin.route('/don-hang/tao', orderNew);
+
+const flashOf = (c: Context<AppEnv>): Flash | undefined => (c.req.query('ok') ? { ok: c.req.query('ok')! } : c.req.query('err') ? { err: c.req.query('err')! } : undefined);
+const detail = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
   {
     const d = await getOrderDetail(c.env.DB, c.req.param('code')!);
-    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} />, status);
+    const credit = d.order.on_credit && can(c.get('staff'), 'debts.read') ? await creditOrderState(c.env.DB, d.order as { code: string; customer_email: string | null }) : null;
+    return c.html(<OrderDetailPage staff={c.get('staff')} d={d} shipments={await getShipments(c.env.DB, d.order.id)} ghnEnabled={!!ghnConfig(c.env)} flash={flash} credit={credit} payForm={payForm} />, status);
   };
 
-admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
+admin.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, flashOf(c)));
 
 const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm = 'orders.write') =>
   admin.post(`/don-hang/:code/${name}`, requireStaff(perm), async (c) => {
@@ -116,8 +141,47 @@ const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, st
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
 act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write');
 act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
+const media = (c: Context<AppEnv>) => ({ bucket: c.env.MEDIA, images: c.env.IMAGES });
+// Đơn thường: người xử lý đơn ghi nhận. Đơn công nợ: người thu công nợ ghi nhận, tiền vào sổ công nợ của đại lý.
+admin.post('/don-hang/:code/thanh-toan', requireStaff(['orders.write', 'debts.write']), async (c) => {
+  const code = c.req.param('code'); const st = c.get('staff');
+  const f = await c.req.parseBody({ all: true });
+  const o = await c.env.DB.prepare('SELECT code, on_credit, customer_email FROM orders WHERE code = ?').bind(code).first<{ code: string; on_credit: number; customer_email: string | null }>();
+  if (!o) return c.notFound();
+  if (!can(st, o.on_credit ? 'debts.write' : 'orders.write')) throw new ApiError(403, 'forbidden', 'Bạn không có quyền ghi nhận thanh toán cho đơn này');
+  try {
+    let ok = 'Đã ghi nhận thanh toán';
+    if (o.on_credit) {
+      const credit = await creditOrderState(c.env.DB, o);
+      if (!credit) throw new ApiError(409, 'no_account', 'Không tìm thấy tài khoản đại lý của đơn này');
+      await recordDebtPayment(c.env.DB, st.id, credit.accountId, { ...f, order_code: code }, media(c));
+    } else if (await recordOrderPayment(c.env.DB, code, st.id, await parsePayForm(f, ORDER_METHODS), media(c)) === 'refund_requested') ok = 'Đơn đã huỷ trước đó nên hệ thống đã tạo yêu cầu hoàn tiền';
+    return c.redirect(`/quan-tri/don-hang/${code}?ok=${encodeURIComponent(ok)}`, 303);
+  } catch (e) {
+    if (e instanceof ApiError) return detail(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
+    throw e;
+  }
+});
+act('thanh-toan/:pid/huy', 'Đã huỷ ghi nhận thanh toán', (c, code, id) => voidOrderPayment(c.env.DB, code, c.req.param('pid')!, { id, canApprove: can(c.get('staff'), 'refunds.write') }));
+// Chứng từ có thông tin tài khoản khách nên chỉ mở cho người được xem tiền, không đi qua /media công khai.
+admin.get('/chung-tu/:id', requireStaff(), async (c) => {
+  const r = await findReceipt(c.env.DB, c.req.param('id'));
+  if (!can(c.get('staff'), r.kind === 'debt' ? 'debts.read' : REFUND_VIEW)) throw new ApiError(403, 'forbidden', 'Bạn không có quyền xem chứng từ này');
+  const obj = await c.env.MEDIA.get(r.key);
+  if (!obj) return c.notFound();
+  return c.body(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+});
 act('huy', 'Đã huỷ đơn', async (c, code, id) => staffCancel(c.env.DB, code, id, String((await c.req.parseBody()).reason ?? '')));
 act('ghi-chu', 'Đã thêm ghi chú', async (c, code, id) => addNote(c.env.DB, code, id, String((await c.req.parseBody()).body ?? '')));
+// Nhập được từ trang đơn, trang đại lý và trang công nợ: `ve` cho biết trang cần quay lại.
+admin.post('/don-hang/:code/hoa-don', requireStaff(INVOICE_EDIT), async (c) => {
+  const code = c.req.param('code')!; const f = await c.req.parseBody();
+  const back = /^(dai-ly|cong-no)\/[\w-]+$/.test(String(f.ve ?? '')) ? String(f.ve) : `don-hang/${encodeURIComponent(code)}`;
+  let flash = 'ok=' + encodeURIComponent('Đã lưu số hóa đơn');
+  try { await setInvoice(c.env.DB, code, c.get('staff').id, f); }
+  catch (e) { if (!(e instanceof ApiError) || e.status === 404) throw e; flash = 'err=' + encodeURIComponent(e.message); }
+  return c.redirect(`/quan-tri/${back}?${flash}`, 303);
+});
 
 const ship = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>) => act(name, ok, fn, 'shipments.write');
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined; };
@@ -186,11 +250,10 @@ admin.post('/hoan-tien/:id/huy', requireStaff('orders.read'), refundCreator, asy
 
 // ── Nhân viên và phân quyền (chỉ chủ cửa hàng) ──
 const OWNER = '*';
-const flashOf = (c: Context<AppEnv>) => (c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined);
 const staffPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
   c.html(<StaffPage staff={c.get('staff')} rows={await listStaff(c.env.DB)} roles={await listRoles(c.env.DB)} flash={flash} />, status);
 const rolesPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) =>
-  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} flash={flash} />, status);
+  c.html(<RolesPage staff={c.get('staff')} roles={await listRoles(c.env.DB)} people={await listStaff(c.env.DB)} flash={flash} />, status);
 
 const run = (base: string, render: typeof staffPage, path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, string | File | (string | File)[]>) => Promise<void>) =>
   admin.post(path, requireStaff(OWNER), async (c) => {
@@ -202,11 +265,31 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : v ? [str(v)] : []);
 
 admin.get('/nhan-vien', requireStaff(OWNER), (c) => staffPage(c, flashOf(c)));
-run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId) }));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien', 'Đã tạo tài khoản nhân viên', (c, f) => createStaff(c.env.DB, c.get('staff').id, { email: str(f.email), name: str(f.name), password: str(f.password), roleId: str(f.roleId), level: f.level, managerId: str(f.managerId) }));
+run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/cap-bac', 'Đã lưu cấp bậc', (c, f) => setStaffLevel(c.env.DB, c.get('staff').id, c.req.param('id')!, f.level, str(f.managerId)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/vai-tro', 'Đã đổi vai trò', (c, f) => setStaffRole(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.roleId)));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/khoa', 'Đã khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, false));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mo-khoa', 'Đã mở khoá tài khoản', (c) => setStaffActive(c.env.DB, c.get('staff').id, c.req.param('id')!, true));
 run('/quan-tri/nhan-vien', staffPage, '/nhan-vien/:id/mat-khau', 'Đã đặt lại mật khẩu', (c, f) => resetStaffPassword(c.env.DB, c.get('staff').id, c.req.param('id')!, str(f.password)));
+
+// Ảnh đại diện: ai cũng đổi được ảnh của mình, chủ cửa hàng đổi được ảnh của mọi nhân viên.
+const avatarRoutes = (path: string, page: string, perm: string | undefined, idOf: (c: Context<AppEnv>) => string) => {
+  const render = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
+    c.html(<AvatarPage staff={c.get('staff')} who={await getAvatarStaff(c.env.DB, idOf(c))} flash={flash} />, status);
+  const act = (p: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<void>) =>
+    admin.post(p, requireStaff(perm), async (c) => {
+      try { await fn(c, await c.req.parseBody()); return c.redirect(`${page.replace(':id', idOf(c))}?ok=${encodeURIComponent(ok)}`, 303); }
+      catch (e) { if (e instanceof ApiError && e.status === 422) return render(c, { err: e.message }, 422); throw e; }
+    });
+  act(path, 'Đã lưu ảnh đại diện', (c, f) => setStaffAvatar(c.env.DB, c.env.MEDIA, c.get('staff').id, idOf(c), f.image, c.env.IMAGES));
+  act(`${path}/xoa`, 'Đã xoá ảnh đại diện', (c) => deleteStaffAvatar(c.env.DB, c.env.MEDIA, c.get('staff').id, idOf(c)));
+  return render;
+};
+const myAvatar = avatarRoutes('/tai-khoan/anh', '/quan-tri/tai-khoan', undefined, (c) => c.get('staff').id);
+const staffAvatar = avatarRoutes('/nhan-vien/:id/anh', '/quan-tri/nhan-vien/:id/anh', OWNER, (c) => c.req.param('id')!);
+admin.get('/tai-khoan', requireStaff(), (c) => myAvatar(c, flashOf(c)));
+admin.get('/nhan-vien/:id/anh', requireStaff(OWNER), (c) => staffAvatar(c, flashOf(c)));
+admin.get('/anh-nhan-vien/:name', requireStaff(), async (c) => { const a = await readAvatar(c.env.MEDIA, c.req.param('name')!); return c.body(a.body, 200, a.headers); });
 
 admin.get('/phan-quyen', requireStaff(OWNER), (c) => rolesPage(c, flashOf(c)));
 run('/quan-tri/phan-quyen', rolesPage, '/phan-quyen', 'Đã tạo vai trò', (c, f) => createRole(c.env.DB, c.get('staff').id, str(f.name), strs(f.perm)));
@@ -279,60 +362,77 @@ imgRoute('/san-pham/:id/anh/:img/alt', 'Đã lưu mô tả ảnh', (c, f) => upd
 imgRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 imgRoute('/san-pham/:id/anh/:img/dau', 'Đã đặt làm ảnh đại diện', (c) => makeFirstImage(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
 
-const stockPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
-  const q = qOf(c); const page = pageNo(c);
-  return c.html(<StockPage staff={c.get('staff')} {...(await listStock(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+const stockView = (c: Context<AppEnv>) => {
+  const loc = c.req.query('loc') as StockFilter;
+  return { q: qOf(c), page: pageNo(c), loc: STOCK_FILTERS.includes(loc) ? loc : undefined };
 };
+const stockPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const v = stockView(c);
+  let r = await listStock(c.env.DB, v);
+  // Vừa nhập xong mã cuối của trang cuối thì danh sách lọc ngắn lại: lùi về trang còn dữ liệu.
+  if (v.page > r.pages) { v.page = r.pages; r = await listStock(c.env.DB, v); }
+  return c.html(<StockPage staff={c.get('staff')} {...r} view={v} flash={flash} />, status);
+};
+const stockHistoryPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
+  c.html(<StockHistoryPage staff={c.get('staff')} h={await stockHistory(c.env.DB, c.req.param('id')!)} flash={flash} />, status);
 admin.get('/ton-kho', requireStaff('inventory.read'), (c) => stockPage(c, flashOf(c)));
-admin.get('/ton-kho/:id', requireStaff('inventory.read'), async (c) => c.html(<StockHistoryPage staff={c.get('staff')} h={await stockHistory(c.env.DB, c.req.param('id')!)} />));
-const stockAct = (path: string, ok: string, fn: (c: Context<AppEnv>, qty: number) => Promise<void>) =>
+admin.get('/ton-kho/:id', requireStaff('inventory.read'), (c) => stockHistoryPage(c, flashOf(c)));
+/** Gửi từ trang chi tiết (?ve=chi-tiet) thì quay lại đó; gửi từ danh sách thì giữ nguyên bộ lọc và vị trí dòng. */
+const stockAct = (path: string, ok: (qty: number) => string, fn: (c: Context<AppEnv>, qty: number) => Promise<void>) =>
   admin.post(path, requireStaff('inventory.write'), async (c) => {
-    const qty = Number(String((await c.req.parseBody()).qty ?? '').trim());
-    try { await fn(c, qty); return c.redirect(`/quan-tri/ton-kho?ok=${encodeURIComponent(ok)}`, 303); }
-    catch (e) { if (e instanceof ApiError) return stockPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+    const id = c.req.param('id')!;
+    const detail = c.req.query('ve') === 'chi-tiet';
+    const raw = String((await c.req.parseBody()).qty ?? '').trim();
+    const qty = raw === '' ? NaN : Number(raw);
+    try {
+      await fn(c, qty);
+      const { stock } = await stockHistory(c.env.DB, id);
+      const msg = `${stock.sku}: ${ok(qty)}, tồn hiện tại ${stock.on_hand}`;
+      return c.redirect(detail ? `/quan-tri/ton-kho/${id}?ok=${encodeURIComponent(msg)}` : `/quan-tri/ton-kho${stockQuery({ ...stockView(c), ok: msg })}#v-${id}`, 303);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status === 404) throw e;
+      return (detail ? stockHistoryPage : stockPage)(c, { err: e.message }, e.status === 409 ? 409 : 422);
+    }
   });
-stockAct('/ton-kho/:id/nhap', 'Đã nhập kho', (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
-stockAct('/ton-kho/:id/kiem-ke', 'Đã cập nhật tồn kho theo số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
+stockAct('/ton-kho/:id/nhap', (n) => `đã nhập thêm ${n}`, (c, qty) => receiveStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
+stockAct('/ton-kho/:id/kiem-ke', () => 'đã lưu số kiểm kê', (c, qty) => setStock(c.env.DB, c.get('staff').id, c.req.param('id')!, qty));
 
 admin.route('/', promo);
 
 // ── Khách hàng / đại lý ──
-const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
-  const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
-  const type = c.req.query('type') || undefined;
-  const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
-  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type, page }))} groups={await listGroups(c.env.DB)} page={page} q={q} type={type} flash={flash} />, status);
+const customersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) => {
+  const type = c.req.query('type') === 'dealer' || c.req.query('type') === 'retail' ? c.req.query('type') : undefined;
+  const q = qOf(c); const page = pageNo(c); const filter = parseAccountFilter((k) => c.req.query(k), type);
+  return c.html(<CustomersPage staff={c.get('staff')} {...(await listAccounts(c.env.DB, { q, type, page, ...filter }))} groups={await listGroups(c.env.DB)} page={page} q={q} type={type} filter={filter} flash={flash} form={form} editId={editId} />, status);
 };
 admin.get('/khach-hang', requireStaff('customers.read'), (c) => customersPage(c, flashOf(c)));
 admin.post('/khach-hang', requireStaff('customers.write'), async (c) => {
+  const f = await c.req.parseBody();
   try {
-    const acc = await createAccount(c.env.DB, c.get('staff').id, await c.req.parseBody());
+    const acc = await createAccount(c.env.DB, c.get('staff').id, f);
     return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent(acc.type === 'dealer' ? 'Đã tạo đại lý' : 'Đã tạo khách hàng')}`, 303);
   } catch (e) {
-    if (e instanceof ApiError) return customersPage(c, { err: e.message }, e.status === 409 ? 409 : 422);
+    if (e instanceof ApiError) return customersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
     throw e;
   }
 });
 admin.post('/khach-hang/:id', requireStaff('customers.write'), async (c) => {
-  try { await setAccountType(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody() as { type: string }); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật khách hàng')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422); throw e; }
-});
-
-admin.post('/khach-hang/:id/nhom', requireStaff('customers.write'), async (c) => {
-  try { await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody()); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật nhóm của khách')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422); throw e; }
+  const f = await c.req.parseBody(); const id = c.req.param('id')!;
+  try { await setAccountType(c.env.DB, c.get('staff').id, id, f as { type: string }); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật khách hàng')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422, f, id); throw e; }
 });
 
 // ── Đại lý: doanh số và hạng ──
-const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) =>
-  c.html(<DealersPage staff={c.get('staff')} rows={await dealerBoard(c.env.DB)} groups={await listGroups(c.env.DB)} flash={flash} />, status);
+const dealersPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>, editId?: string) =>
+  c.html(<DealersPage staff={c.get('staff')} rows={await dealerBoard(c.env.DB)} groups={await listGroups(c.env.DB)} q={qOf(c)} flash={flash} form={form} editId={editId} />, status);
 admin.get('/dai-ly', requireStaff('customers.read'), (c) => dealersPage(c, flashOf(c)));
 admin.post('/dai-ly', requireStaff('customers.write'), async (c) => {
+  const f = await c.req.parseBody();
   try {
-    await createAccount(c.env.DB, c.get('staff').id, { ...(await c.req.parseBody()), type: 'dealer' });
+    await createAccount(c.env.DB, c.get('staff').id, { ...f, type: 'dealer' });
     return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã tạo đại lý')}`, 303);
   } catch (e) {
-    if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422);
+    if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f);
     throw e;
   }
 });
@@ -344,6 +444,11 @@ admin.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
 admin.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c) => {
   try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
   catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
+});
+admin.post('/dai-ly/:id/nhom', requireStaff('customers.write'), async (c) => {
+  const f = await c.req.parseBody(); const id = c.req.param('id')!;
+  try { await assignGroup(c.env.DB, c.get('staff').id, id, f); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã cập nhật nhóm của đại lý')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422, f, id); throw e; }
 });
 
 // ── Nhóm khách ──
@@ -358,13 +463,19 @@ groupSave('/nhom-khach', () => null, 'Đã tạo nhóm');
 groupSave('/nhom-khach/:id', (c) => c.req.param('id')!, 'Đã lưu nhóm');
 
 // ── Công nợ ──
-admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage staff={c.get('staff')} rows={await debtSummary(c.env.DB)} />));
-const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>
-  c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} />, status);
+admin.get('/cong-no', requireStaff('debts.read'), async (c) => c.html(<DebtsPage staff={c.get('staff')} rows={await debtSummary(c.env.DB)} pending={await undeliveredCredit(c.env.DB)} q={qOf(c)} overdueOnly={c.req.query('loc') === 'qua-han'} />));
+const debtDetail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) =>
+  c.html(<DebtDetailPage staff={c.get('staff')} d={await accountLedger(c.env.DB, c.req.param('id')!)} flash={flash} prefill={c.req.query('thu') === 'all' ? 'all' : c.req.query('thu') === 'late' ? 'late' : undefined} payForm={payForm} />, status);
 admin.get('/cong-no/:id', requireStaff('debts.read'), (c) => debtDetail(c, flashOf(c)));
 admin.post('/cong-no/:id/thanh-toan', requireStaff('debts.write'), async (c) => {
-  try { await recordDebtPayment(c.env.DB, c.get('staff').id, c.req.param('id')!, await c.req.parseBody() as { amount: unknown; method: unknown }); return c.redirect(`/quan-tri/cong-no/${c.req.param('id')}?ok=${encodeURIComponent('Đã ghi nhận thanh toán')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return debtDetail(c, { err: e.message }, 422); throw e; }
+  const f = await c.req.parseBody({ all: true });
+  try { await recordDebtPayment(c.env.DB, c.get('staff').id, c.req.param('id')!, f, media(c)); return c.redirect(`/quan-tri/cong-no/${c.req.param('id')}?ok=${encodeURIComponent('Đã ghi nhận thanh toán')}`, 303); }
+  catch (e) { if (e instanceof ApiError && e.status !== 404) return debtDetail(c, { err: e.message }, e.status === 409 ? 409 : 422, f); throw e; }
+});
+admin.post('/cong-no/:id/thanh-toan/:pid/huy', requireStaff('debts.write'), async (c) => {
+  const id = c.req.param('id');
+  try { await voidDebtPayment(c.env.DB, c.get('staff').id, id, c.req.param('pid')); return c.redirect(`/quan-tri/cong-no/${id}?ok=${encodeURIComponent('Đã huỷ ghi nhận, công nợ được cộng lại')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return debtDetail(c, { err: e.message }, 409); throw e; }
 });
 
 // ── Nhật ký và bảo hành ──
@@ -372,16 +483,38 @@ admin.get('/nhat-ky', requireStaff(OWNER), async (c) => {
   const q = qOf(c); const page = pageNo(c);
   return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, { q, page }))} page={page} q={q} />);
 });
-const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, form?: Record<string, unknown>) => {
   const q = qOf(c); const page = pageNo(c);
-  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} flash={flash} />, status);
+  const [dealers, skus] = can(c.get('staff'), 'warranty.write') ? await Promise.all([listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]) : [[], []];
+  return c.html(<WarrantyPage staff={c.get('staff')} {...(await listWarranties(c.env.DB, { q, page }))} page={page} q={q} waiting={await countWarrantyRequests(c.env.DB)} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
 };
 admin.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
 admin.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody();
   try {
-    const r = await activateWarranty(c.env.DB, c.get('staff').id, await c.req.parseBody());
+    const r = await activateWarranty(c.env.DB, c.get('staff').id, f, Date.now(), { bucket: c.env.MEDIA, images: c.env.IMAGES });
     return c.redirect(`/quan-tri/bao-hanh?ok=${encodeURIComponent('Đã kích hoạt bảo hành, mã ' + r.code)}`, 303);
-  } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+  } catch (e) { if (e instanceof ApiError) return warrantyPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f); throw e; }
+});
+admin.get('/bao-hanh/doc-ma', requireStaff('warranty.write'), async (c) => c.json({ data: await resolveScan(c.env.DB, c.req.query('code')) }));
+const requestsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
+  const [rows, dealers, skus] = await Promise.all([listWarrantyRequests(c.env.DB), listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]);
+  return c.html(<WarrantyRequestsPage staff={c.get('staff')} rows={rows} dealers={dealers} skus={skus} flash={flash} />, status);
+};
+admin.get('/bao-hanh/cho-duyet', requireStaff('warranty.read'), (c) => requestsPage(c, flashOf(c)));
+admin.post('/bao-hanh/cho-duyet/:id', requireStaff('warranty.write'), async (c) => {
+  const f = await c.req.parseBody(); const id = c.req.param('id')!; const actor = c.get('staff').id;
+  try {
+    const ok = f.to === 'reject'
+      ? (await rejectWarrantyRequest(c.env.DB, c.env.MEDIA, actor, id, f.reason), 'Đã từ chối yêu cầu')
+      : 'Đã duyệt, mã bảo hành ' + (await approveWarrantyRequest(c.env.DB, actor, id, f)).code;
+    return c.redirect(`/quan-tri/bao-hanh/cho-duyet?ok=${encodeURIComponent(ok)}`, 303);
+  } catch (e) { if (e instanceof ApiError) return requestsPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
+});
+const photo = (c: Context<AppEnv>, obj: R2ObjectBody) => c.body(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+admin.get('/bao-hanh/cho-duyet/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c) => photo(c, await getRequestImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n')))));
+admin.get('/bao-hanh/:id/anh/:n{[01]}', requireStaff('warranty.read'), async (c) => {
+  return photo(c, await getWarrantyImage(c.env.DB, c.env.MEDIA, c.req.param('id'), Number(c.req.param('n'))));
 });
 
 const notifyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200) =>

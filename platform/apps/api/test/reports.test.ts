@@ -3,7 +3,9 @@ import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
 import { createOrder } from '../src/data/orders';
-import { buildReport } from '../src/data/reports';
+import { buildReport, reportRange } from '../src/data/reports';
+import { buildDashboard } from '../src/data/dashboard';
+import { bucketize, niceTop } from '../src/admin/report-views';
 
 const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
@@ -44,5 +46,68 @@ describe('báo cáo', () => {
     expect(html).toContain('Báo cáo bán hàng');
     expect(html).toContain('Máy khoan H1');
     expect((await call('/quan-tri/bao-cao', { headers: { cookie: whCk } })).status).toBe(403);
+  });
+
+  // Các đơn mẫu đặt ở tháng 3/2024 để không lẫn với đơn của ca kiểm thử khác.
+  const vn = (iso: string) => Date.parse(`${iso}+07:00`);
+  const order = (id: string, o: { status?: string; at: string; sub: number; discount?: number; ship?: number; pay?: string; type?: string; sku?: string; name?: string; qty?: number }) => {
+    const at = vn(o.at); const total = o.sub - (o.discount ?? 0) + (o.ship ?? 0); const st = o.status ?? 'delivered';
+    return env.DB.batch([
+      env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, subtotal, discount, shipping_fee, total, customer_name, customer_phone, shipping_address, customer_type, delivered_at, cancelled_at, created_at, updated_at)
+        VALUES (?, ?, 'web', ?, ?, ?, ?, ?, ?, 'K', '0900000000', '{}', ?, ?, ?, ?, ?)`).bind(id, id, st, o.pay ?? 'cod', o.sub, o.discount ?? 0, o.ship ?? 0, total, o.type ?? 'retail', st === 'cancelled' ? null : at, st === 'cancelled' ? at : null, at, at),
+      env.DB.prepare('INSERT INTO order_items (id, order_id, sku, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)').bind(`i-${id}`, id, o.sku ?? 'RA', o.name ?? 'Máy A', o.sub / (o.qty ?? 1), o.qty ?? 1),
+    ]);
+  };
+
+  it('số liệu khớp từng đồng với đơn mẫu: phí ship, giảm giá, ranh giới ngày, kỳ trước, hoàn tiền', async () => {
+    await order('R1', { at: '2024-03-10T00:00:00', sub: 1_000_000, discount: 100_000, ship: 30_000 });
+    await order('R2', { at: '2024-03-12T23:59:59', sub: 600_000, ship: 20_000, qty: 2, name: 'Máy A tên mới', pay: 'bank_transfer', type: 'dealer', status: 'completed' });
+    await order('R3', { at: '2024-03-13T00:00:00', sub: 9_000_000 }); // sang ngày sau, ngoài kỳ
+    await order('R4', { at: '2024-03-09T23:59:59', sub: 500_000, ship: 10_000 }); // kỳ trước
+    await order('R5', { at: '2024-03-11T10:00:00', sub: 7_000_000, status: 'cancelled' });
+    await order('R6', { at: '2024-03-11T10:00:00', sub: 8_000_000, status: 'returned' });
+    await env.DB.batch(['R1', 'R6'].map((id) => env.DB.prepare("INSERT INTO refunds (id, order_id, amount, method, created_at) VALUES (?, ?, 50000, 'cash', ?)").bind(`f-${id}`, id, vn('2024-03-11T12:00:00'))));
+    const r = await buildReport(env.DB, '2024-03-10', '2024-03-12');
+    expect(r.totals).toEqual({ orders: 2, revenue: 1_500_000, avgOrder: 750_000, subtotal: 1_600_000, discount: 100_000, shipping: 50_000, collected: 1_550_000, cancelled: 1, refunded: 50_000 });
+    expect(r.prev).toMatchObject({ orders: 1, revenue: 500_000 });
+    expect([r.prevFrom, r.prevTo]).toEqual(['2024-03-07', '2024-03-09']);
+    expect(r.byDay).toEqual([{ day: '2024-03-10', orders: 1, revenue: 900_000 }, { day: '2024-03-11', orders: 0, revenue: 0 }, { day: '2024-03-12', orders: 1, revenue: 600_000 }]);
+    expect(r.top).toEqual([{ sku: 'RA', name: 'Máy A tên mới', quantity: 3, revenue: 1_600_000 }]);
+    for (const g of [r.byDay, r.byPayment, r.byType]) expect((g as { revenue: number }[]).reduce((s, x) => s + x.revenue, 0)).toBe(r.totals.revenue);
+  });
+
+  it('doanh thu hôm nay bằng số ở trang Tổng quan', async () => {
+    await env.DB.prepare("UPDATE orders SET shipping_fee = 25000, total = total + 25000 WHERE status = 'delivered' AND delivered_at = ?").bind(now).run();
+    const day = new Date(now + 7 * 3600_000).toISOString().slice(0, 10);
+    const d = await buildDashboard(env.DB, { orders: false, reports: true, inventory: false, warranty: false, refunds: false, debts: false, customers: false }, now);
+    const r = await buildReport(env.DB, day, day, now);
+    expect(r.totals.revenue).toBeGreaterThan(0);
+    expect(r.totals.revenue).toBe(d.sales!.today);
+  });
+
+  it('khoảng ngày chọn sai được chỉnh lại và báo rõ', async () => {
+    const at = vn('2024-05-20T00:30:00');
+    const range = (a?: string, b?: string) => { const x = reportRange(a, b, at); return [new Date(x.from + 7 * 3600_000).toISOString().slice(0, 10), new Date(x.to + 7 * 3600_000).toISOString().slice(0, 10), x.notice != null]; };
+    expect(range()).toEqual(['2024-04-21', '2024-05-20', false]);
+    expect(range('2024-05-10', '2024-05-01')).toEqual(['2024-05-01', '2024-05-10', true]);
+    expect(range('2024-05-10', '2024-06-30')).toEqual(['2024-05-10', '2024-05-20', true]);
+    expect(range('2022-01-01', '2024-05-20')).toEqual(['2023-05-21', '2024-05-20', true]);
+    expect(range('2024-02-31', '2024-05-20')).toEqual(['2024-04-21', '2024-05-20', false]);
+  });
+
+  it('gộp tuần và tháng không làm mất tiền; đỉnh trục luôn đủ cao', () => {
+    const days = (n: number) => Array.from({ length: n }, (_, i) => ({ day: new Date(Date.UTC(2024, 0, 3 + i)).toISOString().slice(0, 10), orders: 1, revenue: 10 }));
+    for (const [n, unit] of [[31, 'ngày'], [90, 'tuần'], [366, 'tháng']] as const) {
+      const b = bucketize(days(n));
+      expect(b.unit).toBe(unit);
+      expect(b.rows.reduce((s, x) => s + x.revenue, 0)).toBe(n * 10);
+    }
+    for (const v of [1, 999, 1_500_000, 7_100_000, 10_000_000, 95_000_000]) { expect(niceTop(v)).toBeGreaterThanOrEqual(v); expect(niceTop(v)).toBeLessThan(v * 2.01); }
+  });
+
+  it('trang báo cáo trống có hướng dẫn thay vì bảng rỗng', async () => {
+    const html = await (await call('/quan-tri/bao-cao?from=2023-01-01&to=2023-01-02', { headers: { cookie: ownerCk } })).text();
+    expect(html).toContain('Chưa có đơn nào giao trong khoảng này');
+    expect(html).not.toContain('Bán chạy nhất');
   });
 });

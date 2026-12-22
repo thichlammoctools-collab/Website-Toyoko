@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@toyoko/shared": "workspace:*",
+    "@zxing/library": "^0.23.0",
     "hono": "^5.0.3",
     "zod": "^4.6.7"
   },
