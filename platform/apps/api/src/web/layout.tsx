@@ -69,7 +69,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <link rel="stylesheet" href="/assets/app.css?v=20" />
+        <link rel="stylesheet" href="/assets/app.css?v=21" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -91,6 +91,14 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
             <a href={telHref(phone)} class="hdr-call">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" /></svg>
               <span>{phone}</span>
+            </a>
+            <a href="/tra-cuu-don" class="hdr-link d-only" aria-label="Tra cứu đơn" title="Tra cứu đơn">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.3v9.4L12 21l-8-4.3V7.3zM4 7.3l8 4.4 8-4.4M12 11.7V21" /></svg>
+              <span>Tra cứu đơn</span>
+            </a>
+            <a href="/tai-khoan" class="hdr-link d-only" aria-label="Tài khoản" title="Tài khoản">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5z" /></svg>
+              <span>Tài khoản</span>
             </a>
             <a href="/gio-hang" class="cart-btn" aria-label="Giỏ hàng">
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.9 2H21l-3.4 7.1c-.3.6-1 .9-1.6.9H8.1l-.9 1.6V16H19v2H7c-1.5 0-2.4-1.6-1.7-2.9L6.6 13 3 4H1V2h3.3l.9 2z" /></svg>
