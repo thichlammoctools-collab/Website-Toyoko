@@ -25,9 +25,9 @@ export function saleSql(o: { price: string; productId: string; categoryId: strin
   return { off: `COALESCE((SELECT ${off} ${from}), 0)`, id: `(SELECT pr.id ${from})` };
 }
 
-/** Chương trình đang chạy cho khách lẻ, để hiện trên website. */
-export async function runningPromotions(db: D1Database, now = Date.now()) {
-  const { results } = await db.prepare(`SELECT pr.id, pr.name, pr.ends_at, pr.allow_coupon FROM promotions pr WHERE ${running(now, 'retail')} ORDER BY pr.created_at DESC`).all<Pick<PromotionRow, 'id' | 'name' | 'ends_at' | 'allow_coupon'>>();
+/** Chương trình đang chạy cho một loại khách, để hiện trên website. */
+export async function runningPromotions(db: D1Database, now = Date.now(), type: CustomerType = 'retail') {
+  const { results } = await db.prepare(`SELECT pr.id, pr.name, pr.ends_at, pr.allow_coupon FROM promotions pr WHERE ${running(now, type)} ORDER BY pr.created_at DESC`).all<Pick<PromotionRow, 'id' | 'name' | 'ends_at' | 'allow_coupon'>>();
   return results;
 }
 

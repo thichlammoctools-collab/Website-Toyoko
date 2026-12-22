@@ -323,6 +323,7 @@ export function CheckoutPage({ provinces }: { provinces: { code: string; name: s
         <aside class="cart-summary">
           <h2>Đơn hàng</h2>
           <div data-checkout-lines></div>
+          <div data-checkout-stock role="status"></div>
           <div class="coupon"><input name="couponCode" placeholder="Mã giảm giá" autocomplete="off" /><button type="button" class="btn" data-apply-coupon>Áp dụng</button></div>
           <p class="coupon-msg" data-coupon-msg role="alert" hidden></p>
           <div class="row"><span>Tạm tính</span><span data-q-subtotal>0đ</span></div>
@@ -354,6 +355,7 @@ export function TrackPage({ code }: { code?: string }) {
 
 const icon = (d: string) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 export const ACCOUNT_VIEWS = [
+  { key: 'dealer', path: '/tai-khoan/dat-hang', label: 'Đặt hàng', icon: 'M3 4h2.5l2.2 11h10.6L20.5 7H6.3M9 20.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zM17 20.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z' },
   { key: 'orders', path: '/tai-khoan', label: 'Đơn hàng', icon: 'M12 3l8 4.3v9.4L12 21l-8-4.3V7.3zM4 7.3l8 4.4 8-4.4M12 11.7V21' },
   { key: 'delivery', path: '/tai-khoan/giao-hang', label: 'Giao hàng', icon: 'M3 6h11v10H3zM14 9.5h4l3 3.5v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z' },
   { key: 'payments', path: '/tai-khoan/thanh-toan', label: 'Thanh toán', icon: 'M3 6h18v12.5H3zM3 10.5h18M7 15h4' },
@@ -364,10 +366,10 @@ export const ACCOUNT_VIEWS = [
 export function AccountPage({ view, code, provinces }: { view: (typeof ACCOUNT_VIEWS)[number]['key']; code?: string; provinces: readonly { code: string; name: string }[] }) {
   return (
     <div class="wrap sec acc" data-account={view} data-code={code}>
-      <link rel="stylesheet" href="/assets/account.css?v=1" />
+      <link rel="stylesheet" href="/assets/account.css?v=2" />
       <nav class="acc-nav" aria-label="Tài khoản" data-account-nav hidden>
         <p class="acc-who" data-account-who></p>
-        {ACCOUNT_VIEWS.map((v) => <a href={v.path} aria-current={v.key === view ? 'page' : undefined}>{icon(v.icon)}{v.label}</a>)}
+        {ACCOUNT_VIEWS.map((v) => <a href={v.path} aria-current={v.key === view ? 'page' : undefined} data-dealer-only={v.key === 'dealer'} hidden={v.key === 'dealer'}>{icon(v.icon)}{v.label}</a>)}
       </nav>
       <div class="acc-main">
         <p class="error" data-account-error role="alert" hidden></p>

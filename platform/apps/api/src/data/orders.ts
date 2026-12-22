@@ -3,6 +3,7 @@ import {
   shippingFeeFor, stockEffect, type CheckoutInput, type Coupon, type OrderStatus, type Quote, type ShippingConfig,
 } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
+import { stockFor } from './dealer-order';
 import { outstandingFor, type Terms, syncCreditOrder } from './groups';
 import { createPayosLink, type PayosConfig } from '../lib/payos';
 import { ensureRefundRequest, PAID_SUM } from './payments';
@@ -81,6 +82,8 @@ export async function resolveCoupon(db: D1Database, code: string, subtotal: numb
 /** Người mua là đại lý đăng nhập: email tài khoản và điều khoản nhóm đang hiệu lực (nếu có). */
 export interface Buyer { email: string; terms: Terms | null }
 
+export interface StockLine { variantId: string; requested: number; available: number | null; enough: boolean; backorder: boolean }
+
 export interface CartQuote {
   lines: QuoteLineOut[];
   quote: Quote;
@@ -88,16 +91,19 @@ export interface CartQuote {
   shippingFeeBase: number;
   settings: ShopSettings;
   groupDiscount: number;
+  /** Tồn kho từng dòng, chỉ có khi gọi với reportStock. available null: chưa nhập tồn kho. */
+  stock: StockLine[] | null;
   _variants: Map<string, VariantRow>;
   _coupon: CouponResolved | null;
 }
 
 /** Tính lại toàn bộ giá từ cơ sở dữ liệu. Không bao giờ tin số tiền từ trình duyệt/app. */
-export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string; dealer?: boolean; terms?: Terms | null; shippingFee?: number; adjust?: Map<string, LineAdjust> }): Promise<CartQuote> {
+export async function quoteCart(db: D1Database, input: { items: { variantId: string; quantity: number }[]; provinceCode?: string; couponCode?: string; phone?: string; dealer?: boolean; terms?: Terms | null; shippingFee?: number; adjust?: Map<string, LineAdjust>; /** Báo tồn kho từng dòng thay vì dừng ở dòng thiếu hàng đầu tiên. Chỉ để xem giá, không dùng khi tạo đơn. */ reportStock?: boolean }): Promise<CartQuote> {
   const items = mergeItems(input.items);
   const variants = await loadVariants(db, items.map((i) => i.variantId), !!input.dealer);
   const promos = await promotionsByIds(db, [...variants.values()].map((v) => v.promotion_id));
   const lines: QuoteLineOut[] = [];
+  const stock: StockLine[] = [];
   for (const it of items) {
     const v = variants.get(it.variantId);
     if (!v || !v.is_active || v.status !== 'active') throw new ApiError(422, 'variant_unavailable', 'Có sản phẩm trong giỏ không còn bán. Vui lòng xoá khỏi giỏ và thử lại.', { variantId: it.variantId });
@@ -105,7 +111,10 @@ export async function quoteCart(db: D1Database, input: { items: { variantId: str
     const salePrice = listPrice - v.sale_off;
     const promo = v.promotion_id ? promos.get(v.promotion_id) : undefined;
     if (salePrice <= 0) throw new ApiError(422, 'price_on_request', `Sản phẩm "${v.name}" cần liên hệ để báo giá`, { variantId: v.id });
-    if (!v.allow_backorder && v.available < it.quantity) {
+    if (input.reportStock) {
+      const available = stockFor(v.has_inventory ? v.available : null, v.allow_backorder);
+      stock.push({ variantId: v.id, requested: it.quantity, available, enough: available == null || available >= it.quantity, backorder: v.allow_backorder === 1 });
+    } else if (!v.allow_backorder && v.available < it.quantity) {
       throw new ApiError(409, 'out_of_stock', `"${v.name}" chỉ còn ${Math.max(v.available, 0)} sản phẩm`, { variantId: v.id, available: Math.max(v.available, 0) });
     }
     const adj = input.adjust?.get(v.id);
@@ -138,7 +147,7 @@ export async function quoteCart(db: D1Database, input: { items: { variantId: str
   const pct = input.dealer ? input.terms?.discount_percent ?? 0 : 0;
   const groupDiscount = pct > 0 ? Math.floor(((quote.subtotal - quote.discount) * pct) / 100) : 0;
   if (groupDiscount) { quote.discount += groupDiscount; quote.total -= groupDiscount; }
-  return { lines, quote, coupon: couponOut, shippingFeeBase, settings, groupDiscount, _variants: variants, _coupon: resolved };
+  return { lines, quote, coupon: couponOut, shippingFeeBase, settings, groupDiscount, stock: input.reportStock ? stock : null, _variants: variants, _coupon: resolved };
 }
 
 // ───────────── Kho: giữ hàng / trả hàng giữ ─────────────

@@ -77,7 +77,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <script src="/assets/pwa.js?v=2" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=24" />
+        <link rel="stylesheet" href="/assets/app.css?v=25" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -156,8 +156,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
           </a>
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
-        <script src="/assets/app.js?v=21" defer></script>
-        {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=1" defer></script>}
+        <script src="/assets/app.js?v=22" defer></script>
+        {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=2" defer></script>}
       </body>
     </html>
   );
