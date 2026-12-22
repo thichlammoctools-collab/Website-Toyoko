@@ -274,7 +274,7 @@ describe('quản trị: giao hàng', () => {
     expect((await post(`${base}/dong-goi`, salesCookie, { _csrf: sc })).status).toBe(403);
     expect((await post(`${base}/dong-goi`, cookie, { _csrf: csrf })).status).toBe(303);
     expect((await post(`${base}/van-chuyen`, salesCookie, { _csrf: sc, carrier: 'store' })).status).toBe(403);
-    expect((await post(`${base}/van-chuyen`, cookie, { _csrf: csrf, carrier: 'store', trackingCode: 'TAY123' })).status).toBe(303);
+    expect((await post(`${base}/van-chuyen`, cookie, { _csrf: csrf, carrier: 'store', trackingCode: 'TAY123', courier: 'ext', courierName: 'Anh Tư', courierPhone: '0909888777' })).status).toBe(303);
     expect((await post(`${base}/van-chuyen`, cookie, { _csrf: csrf, carrier: 'store' })).status).toBe(409);
     expect((await post(`${base}/da-giao`, cookie, { _csrf: csrf })).status).toBe(303);
     const html = await (await call(base, { headers: { cookie } })).text();
