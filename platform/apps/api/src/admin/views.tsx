@@ -1,6 +1,5 @@
 import type { Child } from 'hono/jsx';
 import { canRequestRefund } from '../data/refunds';
-import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import { formatVnd, ORDER_STATUS_LABEL } from '@toyoko/shared';
 import type { Staff } from './auth';
 import { can } from './auth';
@@ -9,7 +8,6 @@ import { Ic, type AdminIcon } from './icons';
 import { PAY_STATE_LABEL, payStateOf } from '../data/pay-state';
 import { avatarUrl } from '../data/staff-avatar';
 import type { AdminCategory, AdminProduct } from '../data/admin-catalog';
-import type { NotifRow } from '../data/notifications';
 import type { AccountFilter, AccountRow } from '../data/dealers';
 import type { Dashboard } from '../data/dashboard';
 import type { Retail } from '../data/retail';
@@ -30,6 +28,9 @@ const PAYTX_LABEL: Record<string, string> = { pending: 'đang chờ', succeeded:
 export const payState = (o: Parameters<typeof payStateOf>[0]) => PAY_STATE_LABEL[payStateOf(o)];
 export const PayBadge = ({ o }: { o: Parameters<typeof payStateOf>[0] }) => <span class={`st pay-${payStateOf(o)}`}>{payState(o)}</span>;
 
+/** Chuông thông báo: không có JS thì là liên kết tới trang Thông báo, có JS thì mở ô việc mới. */
+const Bell = () => <a class="nf-bell" href="/quan-tri/thong-bao" data-notif aria-label="Thông báo" aria-expanded="false" aria-controls="nf-pop"><Ic name="bell" /><b data-notif-count hidden /></a>;
+
 /** `parent` là trang danh sách chứa trang này, hiện ở giữa thanh đường dẫn. */
 export function AdminLayout({ title, staff, nav, parent, children }: { title: string; staff?: Staff; nav?: NavKey; parent?: { path: string; title: string }; children: Child }) {
   return (
@@ -44,11 +45,11 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=28" />
+        <link rel="stylesheet" href="/assets/admin.css?v=29" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=3" />}
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
-        <script src="/assets/admin.js?v=23" defer></script>
+        <script src="/assets/admin.js?v=24" defer></script>
       </head>
       <body>
         {staff ? (
@@ -57,6 +58,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
             <header class="ad-top">
               <label for="ad-menu" class="ad-burger" aria-label="Mở menu">☰</label>
               <strong>Quản trị Toyoko</strong>
+              <Bell />
             </header>
             <label for="ad-menu" class="ad-scrim"></label>
             <aside class="ad-side">
@@ -74,10 +76,11 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
             <div class="ad-content">
               <div class="ad-bar">
                 <p><a href="/quan-tri/tong-quan">Quản trị Toyoko</a><Ic name="chev" size={13} />{parent && <><a href={parent.path}>{parent.title}</a><Ic name="chev" size={13} /></>}<b>{title}</b></p>
-                <span><Ic name="calendar" size={15} />{new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+                <div class="ad-tools"><Bell /><span><Ic name="calendar" size={15} />{new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })}</span></div>
               </div>
               <main class="ad-main">{children}</main>
             </div>
+            <div id="nf-pop" class="nf-pop" role="dialog" aria-label="Thông báo mới" hidden />
           </div>
         ) : (
           <main class="ad-main">{children}</main>
@@ -640,38 +643,6 @@ export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, deal
       </table></div>
       )}
       <Pager base="/quan-tri/bao-hanh" page={page} pages={pages} q={q} />
-    </AdminLayout>
-  );
-}
-
-export function NotifyPage({ staff, emails, rows, channels, flash, envRecipient }: { staff: Staff; emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; flash?: Flash; envRecipient?: boolean }) {
-  const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
-  const ST: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };
-  return (
-    <AdminLayout title="Thông báo" staff={staff} nav="notify">
-      <PageHead title="Thông báo đơn hàng" sub={<>Email gửi cho khách: {channels.email ? 'đang bật' : 'chưa bật (chưa cấu hình Cloudflare Email Sending)'}. Telegram cho admin: {channels.telegram ? 'đang bật' : 'chưa bật'}.</>} />
-      <FlashMsg f={flash} />
-      {emails.length === 0 && !envRecipient && <p class="alert" role="alert">Chưa cài email nhận thông báo đơn mới. Hệ thống đang gửi về địa chỉ mặc định {DEFAULT_ADMIN_EMAIL} cho tới khi anh chị thêm email ở ô bên dưới.</p>}
-      <div class="st-split rev">
-      <section class="ad-card st-side">
-        <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>
-        <form method="post" action="/quan-tri/thong-bao">{csrf}
-          <label>Các email (cách nhau bằng dấu phẩy hoặc xuống dòng)<textarea name="emails" rows={3}>{emails.join(', ')}</textarea></label>
-          <div class="right"><button class="btn primary">Lưu</button></div>
-        </form>
-      </section>
-      <div>
-      <h2 class="sec">30 thông báo gần nhất</h2>
-      {rows.length === 0 ? <EmptyList title="Chưa có thông báo nào được gửi" text="Email báo đơn mới và thay đổi đơn sẽ được liệt kê ở đây." /> : (
-      <div class="table-wrap"><table>
-        <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td><span class={`st ${r.status === 'sent' ? 'st-completed' : r.status === 'failed' ? 'st-cancelled' : ''}`}>{ST[r.status]}</span>{r.last_error ? ` (${r.last_error})` : ''}</td></tr>
-        ))}</tbody>
-      </table></div>
-      )}
-      </div>
-      </div>
     </AdminLayout>
   );
 }

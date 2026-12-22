@@ -180,3 +180,54 @@ document.addEventListener('click', function (e) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+
+// Chuông thông báo: tải ô "việc mới" về mỗi phút, bấm chuông thì mở.
+(function () {
+  function start() {
+    var pop = document.getElementById('nf-pop');
+    if (!pop) return;
+    var bells = document.querySelectorAll('[data-notif]');
+    var last = '';
+    function paint(html) {
+      if (html === last) return; // không vẽ lại khi người dùng sắp bấm vào một dòng
+      last = html;
+      pop.innerHTML = html; // máy chủ đã escape
+      var root = pop.firstElementChild;
+      var n = root ? Number(root.getAttribute('data-unread')) : 0;
+      bells.forEach(function (b) {
+        var badge = b.querySelector('[data-notif-count]');
+        badge.hidden = !n;
+        badge.textContent = n ? root.getAttribute('data-label') : '';
+        b.setAttribute('aria-label', n ? 'Thông báo, ' + n + ' chưa đọc' : 'Thông báo');
+      });
+    }
+    var loaded = false;
+    function load() {
+      return fetch('/quan-tri/thong-bao/moi', { credentials: 'same-origin' }).then(function (r) {
+        // Hết phiên thì máy chủ chuyển sang trang đăng nhập: không chèn vào ô.
+        if (!r.ok || r.redirected) return;
+        return r.text().then(function (t) { loaded = true; paint(t); });
+      }).catch(function () {});
+    }
+    function show(open) {
+      pop.hidden = !open;
+      bells.forEach(function (b) { b.setAttribute('aria-expanded', String(open)); });
+    }
+    document.addEventListener('click', function (e) {
+      var bell = e.target.closest('[data-notif]');
+      // Chưa tải được thì để liên kết đưa sang trang Thông báo
+      if (bell) { if (!loaded) return; e.preventDefault(); show(pop.hidden); if (!pop.hidden) load(); return; }
+      if (!pop.hidden && !e.target.closest('#nf-pop')) show(false);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') show(false); });
+    pop.addEventListener('submit', function (e) {
+      var f = e.target.closest('[data-notif-read]');
+      if (!f) return;
+      e.preventDefault();
+      fetch(f.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(f)) }).then(load);
+    });
+    load();
+    setInterval(function () { if (!document.hidden) load(); }, 60000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
