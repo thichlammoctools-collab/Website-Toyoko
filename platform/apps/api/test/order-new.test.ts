@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
+import { ORDER_STATUSES } from '@toyoko/shared';
+import { ORDER_BOARD } from '../src/admin/views';
 import { expirePendingOrders } from '../src/data/orders';
 
 const now = Date.now();
@@ -187,6 +189,28 @@ describe('trang đơn lẻ và trang đơn đại lý tách riêng', () => {
     const all = await web('/don-hang'); expect(all).toContain(r); expect(all).toContain(d);
     expect(await web('/don-hang/' + d)).toContain('<a href="/quan-tri/don-dai-ly">← Đơn đại lý</a>');
     expect(await web('/don-hang/' + r)).toContain('<a href="/quan-tri/don-le">← Đơn lẻ</a>');
+  });
+});
+
+describe('bảng theo dõi nhanh trạng thái đơn', () => {
+  const web = async (path: string) => (await (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri${path}`, { headers: { cookie: who.sales!.cookie } })).text();
+  const tile = (html: string, label: string) => { const m = html.match(new RegExp(`<a href="([^"]*)"([^>]*)><span>${label}</span><strong>(\\d+)</strong><small title="([^"]*)"`))!; return { href: m[1]!, attrs: m[2]!, n: Number(m[3]), value: Number(m[4]!.replace(/\D/g, '')) }; };
+  it('mỗi trạng thái nằm trong đúng một ô', () => {
+    expect(ORDER_BOARD.flatMap((t) => t.statuses).sort()).toEqual([...ORDER_STATUSES].sort());
+  });
+  it('đếm và cộng tiền riêng từng loại đơn; bấm vào ô ra đúng số đơn đó', async () => {
+    const add = (id: string, type: string, status: string, total: number) => env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, payment_status, subtotal, total, customer_name, customer_phone, customer_type, shipping_address, created_at, updated_at)
+      VALUES (?1, ?1, 'web', ?2, 'cod', 'unpaid', ?3, ?3, 'K', '0938895963', ?4, '{}', 1, 1)`).bind(id, status, total, type);
+    const before = await web('/don-le'); const dealerBefore = await web('/don-dai-ly');
+    await env.DB.batch([add('BRD1', 'retail', 'confirmed', 1000), add('BRD2', 'retail', 'packing', 2000), add('BRD3', 'dealer', 'packing', 5000)]);
+    const le = tile(await web('/don-le'), 'Cần đóng gói'); const dl = tile(await web('/don-dai-ly?q=khong-co'), 'Cần đóng gói');
+    const le0 = tile(before, 'Cần đóng gói'); const dl0 = tile(dealerBefore, 'Cần đóng gói');
+    expect([le.n - le0.n, le.value - le0.value]).toEqual([2, 3000]);
+    expect([dl.n - dl0.n, dl.value - dl0.value]).toEqual([1, 5000]); // không đổi theo từ khoá đang tìm
+    expect(le.attrs).toContain('hot'); expect(le.href).toBe('/quan-tri/don-le?status=confirmed,packing');
+    const picked = await web(le.href.replace('/quan-tri', ''));
+    expect(picked).toContain('BRD1'); expect(picked).toContain('BRD2'); expect(picked).not.toContain('BRD3');
+    expect(picked).toContain(`<small>(${le.n})</small>`); expect(tile(picked, 'Cần đóng gói').attrs).toContain('aria-current'); expect(tile(picked, 'Tất cả đơn').attrs).not.toContain('aria-current');
   });
 });
 
