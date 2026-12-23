@@ -1,6 +1,6 @@
 # Toyoko platform
 
-Hệ thống bán hàng đang chạy tại quangphugroup.com và admin.quangphugroup.com. Website cũ nằm ở thư mục gốc của repo.
+Hệ thống bán hàng đang chạy tại quangphugroup.com và admin.quangphugroup.com. Website cũ (HTML tĩnh, worker `toyokoquangphu`) đã xóa khỏi repo; bản cuối nằm ở commit `86070db`.
 
 ```
 apps/api          Worker API (Hono + D1 + R2)
