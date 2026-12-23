@@ -1,10 +1,10 @@
-// Thông báo ra màn hình điện thoại cho sale. Mỗi lần đăng nhập lại thì gắn máy này với phiên mới, vì đăng xuất đã gỡ.
+// Thông báo ra màn hình điện thoại cho nhân viên. Mỗi lần đăng nhập lại thì gắn máy này với phiên mới, vì đăng xuất đã gỡ.
 (function () {
   var BASE = '/quan-tri/doanh-thu-cua-toi/';
   var csrf = (document.querySelector('input[name="_csrf"]') || {}).value;
   var card = document.querySelector('[data-push]');
-  var text = card && card.querySelector('[data-push-text]'), on = card && card.querySelector('[data-push-on]'), off = card && card.querySelector('[data-push-off]');
-  function say(t, showOn, showOff) { if (!card) return; card.hidden = false; if (t) text.textContent = t; on.hidden = !showOn; off.hidden = !showOff; }
+  var text = card && card.querySelector('[data-push-text]'), on = card && card.querySelector('[data-push-on]'), off = card && card.querySelector('[data-push-off]'), test = card && card.querySelector('[data-push-test]');
+  function say(t, showOn, showOff) { if (!card) return; card.hidden = false; if (t) text.textContent = t; on.hidden = !showOn; off.hidden = test.hidden = !showOff; }
   if (!csrf) return;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -13,8 +13,8 @@
   function post(path, data) { data._csrf = csrf; return fetch(BASE + path, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(data) }).then(function (r) { if (!r.ok || r.redirected) throw new Error('save'); }); }
   function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function save(s) { return post('bat-thong-bao', { endpoint: s.endpoint, p256dh: b64(s.getKey('p256dh')), auth: b64(s.getKey('auth')) }).then(function () { localStorage.setItem('push-sync', csrf.slice(0, 12)); }); }
-  var ready = function () { say('Máy này đang nhận thông báo khi khách thanh toán.', false, true); };
-  var ask = function () { say('Khi khách thanh toán, màn hình hiện ngay số tiền và thưởng dự kiến, kể cả lúc đang tắt ứng dụng.', true, false); };
+  var ready = function () { say('Máy này đang nhận thông báo lương thưởng.', false, true); };
+  var ask = function () { say(text && text.getAttribute('data-push-text'), true, false); };
   var blocked = function () { say('Thông báo đang bị chặn trên máy này. Anh chị mở cài đặt của trình duyệt, cho phép thông báo cho trang này rồi tải lại.', false, false); };
   var reg = navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; });
   reg.then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {
@@ -35,6 +35,14 @@
         return x[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       }).then(save).then(ready);
     }).catch(function () { say('Chưa bật được thông báo. Anh chị kiểm tra mạng rồi bấm lại.', true, false); }).then(function () { on.disabled = false; });
+  });
+  test.addEventListener('click', function () {
+    test.disabled = true;
+    reg.then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {
+      if (!s) return ask();
+      return fetch(BASE + 'thu-thong-bao', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ _csrf: csrf, endpoint: s.endpoint }) }).then(function (r) { return r.json(); })
+        .then(function (r) { say(r.ok ? 'Đã gửi. Thông báo thử sẽ hiện trên máy này trong vài giây.' : r.error, false, true); });
+    }).catch(function () { say('Chưa gửi được thông báo thử. Anh chị kiểm tra mạng rồi bấm lại.', false, true); }).then(function () { test.disabled = false; });
   });
   off.addEventListener('click', function () {
     reg.then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {

@@ -13,6 +13,7 @@ import { PAY_STATE_LABEL, payStateOf } from './pay-state';
 import { promotionsByIds, saleSql } from './promotions';
 import { getShopSettings, type BankInfo, type ShopSettings } from './shop-config';
 import { deductStatements, restockStatements } from './stock';
+import { deliveredCredit, undoCredit } from './work-credits';
 
 // ───────────── Báo giá ─────────────
 interface VariantRow {
@@ -441,6 +442,8 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
   if (effect === 'restock') stmts.push(...(await restockStatements(db, order.id, now)));
   // Giao xong không có nghĩa là đã nhận tiền (shipper còn giữ tiền thu hộ, đơn công nợ trả sau): nhân viên ghi nhận tiền riêng.
   if (to === 'delivered') stmts.push(db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL').bind(now, order.id));
+  if (to === 'delivered') stmts.push(deliveredCredit(db, order.id, now));
+  if (to === 'cancelled' || to === 'returning') stmts.push(undoCredit(db, order.id, now));
   if (to === 'cancelled') {
     stmts.push(
       db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),

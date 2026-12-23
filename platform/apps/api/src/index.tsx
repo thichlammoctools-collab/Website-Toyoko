@@ -1,4 +1,4 @@
-import { sendSalePushes } from './data/sale-push';
+import { sendBonusPushes } from './data/bonus-push';
 import { runNotifications } from './data/notifications';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
@@ -69,7 +69,7 @@ export default {
   /** Cron mỗi phút: huỷ đơn chờ thanh toán quá hạn, gửi thông báo đơn hàng. */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(expirePendingOrders(env.DB));
-    ctx.waitUntil(sendSalePushes(env).catch((e) => console.error('sale push failed', e)));
+    ctx.waitUntil(sendBonusPushes(env).catch((e) => console.error('sale push failed', e)));
     ctx.waitUntil(runNotifications(env.DB, env).catch((e) => console.error('notify failed', e)));
   },
 };

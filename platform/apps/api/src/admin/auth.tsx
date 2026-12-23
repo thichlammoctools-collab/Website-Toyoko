@@ -6,11 +6,13 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from '../lib/password';
 import { safeReturnPath } from '../data/order-link';
 import { MessagePage } from './views';
 import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
+import { guessBasis, type Basis } from '../data/bonus';
+import { vnMonth } from '../data/groups';
 
 export const COOKIE = 'qp_admin';
 const SESSION_MS = 12 * 3600 * 1000;
 
-export interface Staff { id: string; email: string; name: string; role: string; avatar: string | null; permissions: string[]; sessionId: string; csrf: string; /** Đang phụ trách khách hoặc có thiết lập lương thưởng: hiện mục Doanh thu của tôi. */ isSale?: boolean }
+export interface Staff { id: string; email: string; name: string; role: string; avatar: string | null; permissions: string[]; sessionId: string; csrf: string; /** Cách tính thưởng của người này; chủ cửa hàng không có thiết lập thì null. */ bonus?: Basis | null }
 
 async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -54,13 +56,14 @@ export async function logout(c: Context<AppEnv>) {
 export async function staffFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Staff | null> {
   if (!token) return null;
   const sid = await sha256Hex(token);
-  const r = await db.prepare(`SELECT st.id, st.email, st.name, st.avatar_key, ro.name AS role, ro.permissions,
-      (EXISTS (SELECT 1 FROM customer_accounts a WHERE a.sales_staff_id = st.id) OR EXISTS (SELECT 1 FROM bonus_plans p WHERE p.staff_id = st.id)
-        OR EXISTS (SELECT 1 FROM settings t WHERE t.key = 'retail_sales' AND json_extract(t.value, '$.staffId') = st.id)) AS is_sale
+  const r = await db.prepare(`SELECT st.id, st.email, st.name, st.avatar_key, ro.name AS role, ro.permissions, st.role_id,
+      (SELECT basis FROM bonus_plans p WHERE p.staff_id = st.id AND p.month <= ?3 ORDER BY p.month DESC LIMIT 1) AS basis,
+      (EXISTS (SELECT 1 FROM customer_accounts a WHERE a.sales_staff_id = st.id)
+        OR EXISTS (SELECT 1 FROM settings t WHERE t.key = 'retail_sales' AND json_extract(t.value, '$.staffId') = st.id)) AS care
     FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
-    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; avatar_key: string | null; role: string; permissions: string; is_sale: number }>();
+    WHERE se.id = ?1 AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ?2 AND st.is_active = 1`).bind(sid, now, vnMonth(now)).first<{ id: string; email: string; name: string; avatar_key: string | null; role: string; permissions: string; role_id: string; basis: Basis | null; care: number }>();
   if (!r) return null;
-  return { id: r.id, email: r.email, name: r.name, role: r.role, avatar: r.avatar_key, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf'), isSale: !!r.is_sale };
+  return { id: r.id, email: r.email, name: r.name, role: r.role, avatar: r.avatar_key, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf'), bonus: r.basis ?? (r.role_id === 'role_owner' && !r.care ? null : guessBasis({ care: !!r.care, roleId: r.role_id, role: r.role })) };
 }
 
 export async function revokeStaffToken(db: D1Database, token: string, now = Date.now()) {
