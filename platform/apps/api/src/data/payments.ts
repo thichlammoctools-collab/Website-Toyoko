@@ -2,6 +2,7 @@ import { ApiError } from '../lib/errors';
 import { hmacHex, safeEqual, signString, type PayosConfig } from '../lib/payos';
 import { transitionOrder } from './orders';
 import type { OrderStatus } from '@toyoko/shared';
+import { orderCredit, ORPHAN_REASON } from './sales-credits';
 
 /** Số tiền còn phải hoàn cho đơn = tiền đã nhận − đã hoàn − đang chờ hoàn. */
 export async function refundableAmount(db: D1Database, orderId: string): Promise<number> {
@@ -51,6 +52,7 @@ export async function completeRefund(db: D1Database, requestId: string, by: { st
     db.prepare(`UPDATE orders SET updated_at = ?2, payment_status = CASE
         WHEN COALESCE((SELECT SUM(amount) FROM refunds WHERE order_id = ?1), 0) >= COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = ?1 AND status = 'succeeded'), 0) THEN 'refunded'
         ELSE 'partially_refunded' END WHERE id = ?1`).bind(req.order_id, now),
+    orderCredit(db, req.order_id, 'refund', now),
   ]);
 }
 
@@ -82,16 +84,17 @@ export async function handlePayosWebhook(db: D1Database, cfg: PayosConfig, body:
 
   const orphanRefund = (reason: string) => db.prepare('INSERT INTO refund_requests (id, order_id, payment_id, amount, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), order.id, pay.id, d.amount as number, reason, now).run();
 
-  if (pay.status === 'succeeded') { await orphanRefund('Khách thanh toán trùng cho cùng một đơn'); return 'refund_requested'; }
+  if (pay.status === 'succeeded') { await orphanRefund(ORPHAN_REASON.duplicate); return 'refund_requested'; }
   if (d.amount !== pay.amount) {
     await db.prepare("UPDATE payments SET status = 'failed', raw = ? WHERE id = ?").bind(JSON.stringify(body), pay.id).run();
-    await orphanRefund(`Sai số tiền: nhận ${d.amount}, cần ${pay.amount}`);
+    await orphanRefund(`${ORPHAN_REASON.wrongAmount}: nhận ${d.amount}, cần ${pay.amount}`);
     return 'refund_requested';
   }
 
   await db.batch([
     db.prepare("UPDATE payments SET status = 'succeeded', paid_at = ?, raw = ? WHERE id = ?").bind(now, JSON.stringify(body), pay.id),
     db.prepare("UPDATE orders SET payment_status = 'paid', updated_at = ? WHERE id = ?").bind(now, order.id),
+    orderCredit(db, order.id, 'payment', now),
   ]);
   await db.batch(settleStatements(db, order.id, now)); // khách trả đủ qua PayOS thì không còn khoản chờ thu khi giao
   if (order.status === 'pending_payment') {

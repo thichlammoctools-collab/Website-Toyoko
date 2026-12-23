@@ -2,6 +2,7 @@ import { formatVnd, type OrderStatus } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 import { transitionOrder } from './orders';
 import { ensureRefundRequest, PAID_SUM, refundableAmount, settleStatements } from './payments';
+import { orderCredit } from './sales-credits';
 import { lineId, withReceipts, type Media, type PayInput } from './receipts';
 
 interface Row { id: string; status: OrderStatus; payment_status: string; total: number; on_credit: number; paid: number }
@@ -40,6 +41,7 @@ export async function recordOrderPayment(db: D1Database, code: string, staffId: 
         .bind(lineId(p.requestId, i), providerOf(l.method), l.method, l.amount, l.reference, p.note, keys[i] ?? null, staffId, p.paidAt, now, o.id, i === 0 ? p.total : first)),
       db.prepare(`UPDATE orders SET payment_expires_at = NULL WHERE id = ? AND ${done}`).bind(o.id, first),
       ...settleStatements(db, o.id, now),
+      orderCredit(db, o.id, 'payment', now),
       db.prepare(`INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, after_json, created_at) SELECT ?, ?, 'order.payment', 'order', ?, ?, ? WHERE ${done}`)
         .bind(crypto.randomUUID(), staffId, o.id, JSON.stringify({ code, note: p.note, lines: p.lines.map((l, i) => ({ method: l.method, amount: l.amount, reference: l.reference, receipt: keys[i] ?? null })) }), now, first),
     ]);
@@ -65,7 +67,7 @@ export async function recordOrderPayment(db: D1Database, code: string, staffId: 
 /** Huỷ một khoản ghi nhầm: tiền trả về "còn phải thu". Không áp dụng cho tiền PayOS tự báo về hoặc khoản đã đem hoàn cho khách. */
 export async function voidOrderPayment(db: D1Database, code: string, paymentId: string, staff: { id: string; canApprove: boolean }, now = Date.now()): Promise<void> {
   const o = await load(db, code);
-  const p = await db.prepare("SELECT id, provider, amount, staff_id FROM payments WHERE id = ? AND order_id = ? AND status = 'succeeded'").bind(paymentId, o.id).first<{ id: string; provider: string; amount: number; staff_id: string | null }>();
+  const p = await db.prepare("SELECT id, provider, amount, staff_id, created_at FROM payments WHERE id = ? AND order_id = ? AND status = 'succeeded'").bind(paymentId, o.id).first<{ id: string; provider: string; amount: number; staff_id: string | null; created_at: number }>();
   if (!p) throw new ApiError(409, 'not_found', 'Khoản này không còn hiệu lực, vui lòng tải lại trang');
   if (o.on_credit || p.provider === 'payos') throw new ApiError(409, 'bad_state', 'Khoản này do hệ thống ghi nhận nên không huỷ được');
   if (!staff.canApprove && p.staff_id !== staff.id) throw new ApiError(403, 'forbidden', 'Bạn chỉ huỷ được khoản do mình ghi nhận');
@@ -74,6 +76,7 @@ export async function voidOrderPayment(db: D1Database, code: string, paymentId: 
     db.prepare("UPDATE payments SET status = 'cancelled', voided_at = ?1 WHERE id = ?2 AND status = 'succeeded' AND NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = ?3) AND NOT EXISTS (SELECT 1 FROM refund_requests WHERE order_id = ?3 AND status = 'pending')").bind(now, p.id, o.id),
     db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) SELECT ?, ?, 'order.payment_void', 'order', ?, ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), staff.id, o.id, JSON.stringify({ code, payment: p.id, amount: p.amount }), now),
     ...settleStatements(db, o.id, now),
+    orderCredit(db, o.id, 'void', now, p.created_at),
   ]);
   if (upd!.meta.changes !== 1) throw new ApiError(409, 'order_changed', 'Đơn vừa được cập nhật, vui lòng tải lại trang');
 }

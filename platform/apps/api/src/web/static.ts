@@ -5,6 +5,9 @@ import promoCss from './assets/admin-promo.css';
 import reportCss from './assets/admin-report.css';
 import staffCss from './assets/admin-staff.css';
 import salesCss from './assets/admin-sales.css';
+import bonusCss from './assets/admin-bonus.css';
+import bonusJs from './assets/admin-bonus.client.js';
+import pushJs from './assets/admin-push.client.js';
 import salesJs from './assets/admin-sales.client.js';
 import settingsCss from './assets/admin-settings.css';
 import shopConfigJs from './assets/shop-config.client.js';
@@ -45,6 +48,9 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'admin-staff.css': { body: staffCss, type: 'text/css; charset=utf-8' },
   'admin-sales.css': { body: salesCss, type: 'text/css; charset=utf-8' },
   'admin-sales.js': { body: salesJs, type: 'text/javascript; charset=utf-8' },
+  'admin-bonus.css': { body: bonusCss, type: 'text/css; charset=utf-8' },
+  'admin-bonus.js': { body: bonusJs, type: 'text/javascript; charset=utf-8' },
+  'admin-push.js': { body: pushJs, type: 'text/javascript; charset=utf-8' },
   'admin-settings.css': { body: settingsCss, type: 'text/css; charset=utf-8' },
   'shop-config.js': { body: shopConfigJs, type: 'text/javascript; charset=utf-8' },
   'admin-promo.js': { body: promoJs, type: 'text/javascript; charset=utf-8' },

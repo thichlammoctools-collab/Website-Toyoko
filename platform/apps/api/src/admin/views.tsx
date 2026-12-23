@@ -51,12 +51,13 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=43" />
+        <link rel="stylesheet" href="/assets/admin.css?v=44" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=5" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
         <script src="/assets/admin.js?v=28" defer></script>
+        {staff?.isSale && <script src="/assets/admin-push.js?v=1" defer></script>}
       </head>
       <body>
         {staff ? (
@@ -98,7 +99,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
   );
 }
 
-type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
+type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
 const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit', 'cfg-shipping', 'cfg-payment'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
@@ -108,6 +109,7 @@ function navGroups(staff: Staff): NavGroup[] {
   const groups: NavGroup[] = [
     { title: '', items: [
       { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: 'grid', show: true },
+      { key: 'my-sales', path: 'doanh-thu-cua-toi', label: 'Doanh thu của tôi', icon: 'chart', show: !!staff.isSale },
     ] },
     { title: 'Bán hàng', items: [
       { key: 'orders-retail', path: 'don-le', label: 'Đơn lẻ', icon: 'doc', show: can(staff, 'orders.read') },
@@ -129,6 +131,7 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
       { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
       { key: 'sales', path: 'phan-cong-sale', label: 'Phân công sale', icon: 'person', show: can(staff, 'customers.read') },
+      { key: 'bonus', path: 'luong-thuong-sale', label: 'Lương thưởng sale', icon: 'card', show: can(staff, 'payroll.write') },
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
     ] },
     { title: 'Báo cáo', items: [
@@ -176,9 +179,9 @@ const AccountMenu = ({ staff, nav }: { staff: Staff; nav?: NavKey }) => {
 };
 
 /** Đầu trang dùng chung: tiêu đề và số lượng bên trái, các nút bên phải, câu mô tả ở dưới. `back` là nút quay về danh sách. */
-export const PageHead = ({ title, count, sub, back, children }: { title: string; count?: string; sub?: Child; back?: { path: string; title: string }; children?: Child }) => (
+export const PageHead = ({ title, count, countCls, sub, back, children }: { title: string; count?: string; countCls?: string; sub?: Child; back?: { path: string; title: string }; children?: Child }) => (
   <div class="ad-head">
-    <h1>{title}{count && <> <small>{count}</small></>}</h1>
+    <h1>{title}{count && <> <small class={countCls}>{count}</small></>}</h1>
     {(back || children) && <div class="actions">{back && <a class="btn" href={back.path}>← {back.title}</a>}{children}</div>}
     {sub && <p class="sub">{sub}</p>}
   </div>
