@@ -8,7 +8,9 @@ import { addNote, getOrderDetail, listOrders, setInvoice, staffCancel, staffConf
 import { creditOrderState, recordDebtPayment } from '../data/groups';
 import { can, requireStaff } from './auth';
 import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
-import { OrderDetailPage, OrdersPage, PackPage } from './order-views';
+import { OrderDetailPage } from './order-views';
+import { OrdersPage } from './order-list-view';
+import { PackPage } from './order-pack-view';
 import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';

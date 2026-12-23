@@ -1,5 +1,4 @@
 import { Hono, type Context } from 'hono';
-import type { Child } from 'hono/jsx';
 import { productListQuerySchema } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { submitDealerApplication } from '../data/dealer-applications';
@@ -9,39 +8,29 @@ import { accountFromToken } from '../data/accounts';
 import { ApiError } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { findRedirect, getProduct, getSite, listCategories, listCategoryCovers, listProducts, popularProducts, type Category, type ProductCard } from '../data/catalog';
-import { checkContact, getPreorderSummary, preorderQty, preorderTarget, submitPreorder } from '../data/preorders';
 import { runningPromotions } from '../data/promotions';
-import { dayMonth, PromoStrip } from './promo';
-import { Layout, type Seo } from './layout';
+import { dayMonth } from './promo';
 import { PROVINCES } from '@toyoko/shared';
 import { getShopSettings } from '../data/shop-config';
-import { CartPage, CheckoutPage, TrackPage, ACCOUNT_VIEWS, AccountPage, WarrantyActivatePage, WarrantyPage, faqJsonLd, HomePage, ListingPage, ProductPage, SimplePage } from './pages';
-import { PreorderDonePage, PreorderPage } from './preorder';
+import { CartPage, CheckoutPage, TrackPage } from './checkout-pages';
+import { ACCOUNT_VIEWS, AccountPage } from './account-page';
+import { WarrantyActivatePage, WarrantyPage } from './warranty-pages';
+import { faqJsonLd, SimplePage } from './pages';
+import { HomePage } from './home-page';
+import { ListingPage, ProductPage } from './product-pages';
 import { breadcrumbLd } from './components';
+import { preorderRoutes } from './preorder-routes';
+import { feeds } from './feeds';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
-import { buildProductDescription, buildProductTitle, cleanText, itemListJsonLd, productJsonLd, truncateSeo, websiteJsonLd, xmlEsc } from './seo';
-
-const HTML_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
+import { buildProductDescription, buildProductTitle, cleanText, itemListJsonLd, productJsonLd, truncateSeo, websiteJsonLd } from './seo';
+import { render } from './render';
+import { notFoundPage } from './error-pages';
 
 const LEGACY: Record<string, string> = {
   '/index.html': '/', '/products.html': '/san-pham', '/product.html': '/san-pham', '/contact.html': '/lien-he',
   '/blog.html': '/tin-tuc', '/post.html': '/tin-tuc',
 };
-
-async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404 | 409 | 422 | 429 | 500; q?: string; private?: boolean } = {}) {
-  const [site, categories, promos] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB)]);
-  if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical) && !seo.canonical.startsWith('/dat-truoc/')) body = <><PromoStrip promos={promos} />{body}</>;
-  const origin = new URL(c.req.url).origin;
-  if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
-  c.header('Cache-Control', opts.status === 404 || opts.status === 500 || opts.private ? 'no-store' : HTML_CACHE);
-  if (seo.noindex) c.header('X-Robots-Tag', 'noindex');
-  // Thiếu doctype thì trình duyệt chạy chế độ cũ (quirks), dư khoảng trống dưới ô tìm kiếm.
-  return c.html(
-    <>{raw('<!DOCTYPE html>')}<Layout seo={seo} site={site} categories={categories} origin={origin} q={opts.q}>{body}</Layout></>,
-    opts.status ?? 200,
-  );
-}
 
 function listingUrl(path: string, current: Record<string, string | number | undefined>) {
   return (over: Record<string, string | number>) => {
@@ -219,42 +208,7 @@ web.get('/san-pham/:slug', async (c) => {
   }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
 });
 
-// ── Đặt trước: sản phẩm hết hàng nhưng còn nhận đặt, khách để lại số điện thoại ──
-type PreorderView = Omit<Parameters<typeof PreorderPage>[0], 'p' | 'v'>;
-const preorderPage = (c: Context<AppEnv>, p: Parameters<typeof PreorderPage>[0]['p'], v: Parameters<typeof PreorderPage>[0]['v'], view: PreorderView, status: 200 | 422 | 429 = 200) =>
-  render(c, { title: `Đặt trước ${p.name} | Toyoko Quang Phú`, canonical: `/dat-truoc/${p.slug}`, noindex: true }, <PreorderPage p={p} v={v} {...view} />, { private: true, status });
-const productPath = (slug: string, sku?: string) => `/san-pham/${slug}${sku ? `?sku=${encodeURIComponent(sku)}` : ''}`;
-
-web.get('/dat-truoc/da-nhan/:id', async (c) => {
-  const r = await getPreorderSummary(c.env.DB, c.req.param('id'));
-  return r ? render(c, { title: 'Đã nhận yêu cầu đặt trước | Toyoko Quang Phú', canonical: '/dat-truoc/da-nhan', noindex: true }, <PreorderDonePage r={r} />, { private: true }) : notFoundPage(c);
-});
-web.get('/dat-truoc/:slug', async (c) => {
-  const sku = c.req.query('sku');
-  const t = await preorderTarget(c.env.DB, c.req.param('slug'), sku);
-  if (!t) return notFoundPage(c);
-  // Hàng đã về hoặc mã ngừng nhận đặt: về trang sản phẩm để mua bình thường.
-  if (!t.variant) return c.redirect(productPath(t.product.slug, sku), 302);
-  return preorderPage(c, t.product, t.variant, { quantity: preorderQty(c.req.query('sl')) });
-});
-web.post('/dat-truoc/:slug', async (c) => {
-  const f = await c.req.parseBody();
-  const sku = typeof f.sku === 'string' ? f.sku : undefined;
-  const t = await preorderTarget(c.env.DB, c.req.param('slug'), sku);
-  if (!t) return notFoundPage(c);
-  if (!t.variant) return c.redirect(productPath(t.product.slug, sku), 303);
-  const quantity = preorderQty(f.sl);
-  const who = checkContact(f);
-  const form = { name: who.name, phone: who.rawPhone };
-  if (who.errors.name || who.errors.phone) return preorderPage(c, t.product, t.variant, { quantity, form, errors: who.errors }, 422);
-  try {
-    await rateLimit(c.env.DB, 'preorder', clientIp(c.req.raw), 10, 3600);
-  } catch (e) {
-    if (e instanceof ApiError) return preorderPage(c, t.product, t.variant, { quantity, form, error: 'Bạn đã gửi nhiều yêu cầu, vui lòng thử lại sau hoặc gọi hotline để được hỗ trợ ngay.' }, 429);
-    throw e;
-  }
-  return c.redirect(`/dat-truoc/da-nhan/${await submitPreorder(c.env.DB, c.env, t.product, t.variant, quantity, who)}`, 303);
-});
+web.route('/', preorderRoutes);
 
 web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
 
@@ -339,93 +293,4 @@ for (const [path, title] of Object.entries(COMING)) {
     <SimplePage title={title}><p class="empty">Trang này đang được hoàn thiện. Vui lòng gọi hotline hoặc nhắn Zalo để được hỗ trợ ngay.</p></SimplePage>));
 }
 
-web.get('/robots.txt', (c) => {
-  const origin = new URL(c.req.url).origin;
-  const body = c.env.APP_ENV === 'production'
-    ? `User-agent: *\nDisallow: /quan-tri\nDisallow: /gio-hang\nDisallow: /thanh-toan\nDisallow: /dat-truoc\nDisallow: /tai-khoan\nDisallow: /tim-kiem\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`
-    : 'User-agent: *\nDisallow: /\n';
-  return c.text(body, 200, { 'Cache-Control': 'public, max-age=3600' });
-});
-
-web.get('/sitemap.xml', async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const [{ results: prods }, { results: imgs }, { results: catUpdated }, cats] = await Promise.all([
-    c.env.DB.prepare("SELECT id, slug, name, updated_at FROM products WHERE status = 'active' ORDER BY updated_at DESC").all<{ id: string; slug: string; name: string; updated_at: number }>(),
-    c.env.DB.prepare("SELECT im.product_id, im.r2_key, im.alt FROM product_images im JOIN products p ON p.id = im.product_id WHERE p.status = 'active' ORDER BY im.product_id, im.sort_order, im.id").all<{ product_id: string; r2_key: string; alt: string | null }>(),
-    c.env.DB.prepare("SELECT category_id, MAX(updated_at) AS updated_at FROM products WHERE status = 'active' AND category_id IS NOT NULL GROUP BY category_id").all<{ category_id: string; updated_at: number }>(),
-    listCategories(c.env.DB),
-  ]);
-  const imgsByProd = new Map<string, { r2_key: string; alt: string | null }[]>();
-  for (const im of imgs) {
-    const arr = imgsByProd.get(im.product_id) ?? [];
-    if (arr.length < 5) arr.push({ r2_key: im.r2_key, alt: im.alt });
-    imgsByProd.set(im.product_id, arr);
-  }
-  const catMod = new Map(catUpdated.map((x) => [x.category_id, x.updated_at]));
-  const latestMod = prods[0]?.updated_at;
-  const urls: { loc: string; lastmod?: number; images?: { loc: string; title: string }[] }[] = [
-    { loc: '/', lastmod: latestMod },
-    { loc: '/san-pham', lastmod: latestMod },
-    { loc: '/bao-hanh' },
-    { loc: '/bao-hanh/kich-hoat' },
-    { loc: '/lien-he' },
-    { loc: '/dai-ly' },
-    ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
-    ...prods.map((p) => ({
-      loc: `/san-pham/${p.slug}`,
-      lastmod: p.updated_at,
-      images: (imgsByProd.get(p.id) ?? []).map((im) => ({ loc: `${origin}${mediaUrl(im.r2_key)}`, title: im.alt || p.name })),
-    })),
-  ];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls
-    .map((u) => {
-      const mod = u.lastmod ? `<lastmod>${new Date(u.lastmod).toISOString().slice(0, 10)}</lastmod>` : '';
-      const imXml = (u.images ?? []).map((im) => `<image:image><image:loc>${xmlEsc(im.loc)}</image:loc><image:title>${xmlEsc(im.title)}</image:title></image:image>`).join('');
-      return `  <url><loc>${xmlEsc(origin + u.loc)}</loc>${mod}${imXml}</url>`;
-    })
-    .join('\n')}\n</urlset>\n`;
-  return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-});
-
-/** Tệp gợi ý cho trợ lý AI (AEO): mô tả cửa hàng và các trang chính, không chứa dữ liệu riêng tư. */
-web.get('/llms.txt', async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const { results } = await c.env.DB.prepare("SELECT slug, name FROM products WHERE status = 'active' ORDER BY is_featured DESC, updated_at DESC LIMIT 50").all<{ slug: string; name: string }>();
-  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n`;
-  return c.body(c.env.APP_ENV === 'production' ? body : '', 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-});
-
-web.get('/manifest.webmanifest', (c) => c.json({
-  name: 'Toyoko Quang Phú', short_name: 'Toyoko', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#c9131c', lang: 'vi',
-  id: '/', scope: '/', description: 'Dụng cụ và máy công cụ Toyoko chính hãng, giao hàng toàn quốc',
-  icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
-}, 200, { 'Cache-Control': 'public, max-age=86400' }));
-
-export function notFoundPage(c: Context<AppEnv>) {
-  return render(c, { title: 'Không tìm thấy trang | Toyoko Quang Phú', canonical: new URL(c.req.url).pathname, noindex: true },
-    <SimplePage title="Không tìm thấy trang"><div class="empty"><p>Trang bạn tìm không tồn tại hoặc đã được chuyển.</p><a class="btn btn-primary" href="/san-pham">Xem tất cả sản phẩm</a></div></SimplePage>, { status: 404 });
-}
-
-/** Trang lỗi hệ thống. Nếu cả đầu trang cũng không dựng được (mất cơ sở dữ liệu) thì trả trang tối giản. */
-export async function faultPage(c: Context<AppEnv>, code: string) {
-  const url = new URL(c.req.url);
-  const body = (phone: string) => (
-    <div class="wrap sec page">
-      <div class="fault">
-        <span class="fault-mark" aria-hidden="true">!</span>
-        <h1>Trang đang gặp sự cố</h1>
-        <p>Lỗi từ phía chúng tôi, không phải do anh chị. Giỏ hàng vẫn được giữ nguyên. Vui lòng thử lại sau giây lát.</p>
-        <div class="acts"><a class="btn btn-primary" href={url.pathname + url.search}>Thử lại</a><a class="btn btn-ghost" href="/">Về trang chủ</a></div>
-        <small>Cần gấp? Gọi <a href={telHref(phone)}>{phone}</a> · Mã lỗi <b>{code}</b></small>
-      </div>
-    </div>
-  );
-  try {
-    const phone = (await getSite(c.env.DB)).footer?.phone || DEFAULT_PHONE;
-    return await render(c, { title: 'Trang đang gặp sự cố | Toyoko Quang Phú', canonical: url.pathname, noindex: true }, body(phone), { status: 500 });
-  } catch (e) {
-    console.error('Error page fallback', code, e);
-    c.header('Cache-Control', 'no-store');
-    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=30" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
-  }
-}
+web.route('/', feeds);

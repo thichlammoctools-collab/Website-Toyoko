@@ -17,7 +17,8 @@ import { warranty } from './routes/warranty';
 import { admin } from './admin';
 import { webhooks } from './routes/webhooks';
 import { expirePendingOrders } from './data/orders';
-import { web, faultPage, notFoundPage } from './web';
+import { web } from './web';
+import { faultPage, notFoundPage } from './web/error-pages';
 import { serviceWorker, staticAssets } from './web/static';
 
 const app = new Hono<AppEnv>();
