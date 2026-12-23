@@ -10,7 +10,7 @@ const ACTIONS: Record<string, string> = {
   'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
   'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
   'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
-  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.bonus': 'Xuất lương thưởng sale',
+  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.bonus': 'Xuất lương thưởng',
   'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
   'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
@@ -42,7 +42,7 @@ const FIELDS: Record<string, string> = {
   courier: 'Người giao', sale: 'Sale phụ trách', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
   hcmFee: 'Phí giao trong TP. Hồ Chí Minh', otherFee: 'Phí giao tỉnh thành khác', freeThreshold: 'Miễn phí giao từ', store: 'Tự giao', ghn: 'Giao Hàng Nhanh (GHN)', pickup: 'Khách nhận tại cửa hàng', pickupAddress: 'Địa chỉ nhận hàng', pickupHours: 'Giờ nhận hàng',
   cod: 'Thanh toán khi nhận hàng (COD)', bankTransfer: 'Chuyển khoản ngân hàng', payos: 'PayOS', holdWebMinutes: 'Giữ đơn khách đặt trên web (phút)', holdStaffHours: 'Giữ đơn nhân viên tạo (giờ)', provider: 'Kết nối', changed_keys: 'Khoá đã đổi',
-  plan_month: 'Áp dụng từ tháng', base_salary: 'Lương cứng', min_from: 'Mức tối thiểu từ', min_percent: 'Thưởng mức tối thiểu', hit_from: 'Mức đạt từ', hit_percent: 'Thưởng mức đạt', over_from: 'Mức vượt từ', over_percent: 'Thưởng mức vượt',
+  bonus_basis: 'Cách tính thưởng', plan_month: 'Áp dụng từ tháng', base_salary: 'Lương cứng', min_from: 'Mức tối thiểu từ', min_percent: 'Thưởng mức tối thiểu', hit_from: 'Mức đạt từ', hit_percent: 'Thưởng mức đạt', over_from: 'Mức vượt từ', over_percent: 'Thưởng mức vượt',
   source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch', format: 'Dạng xuất',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.

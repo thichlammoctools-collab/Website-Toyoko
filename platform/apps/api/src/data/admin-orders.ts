@@ -5,6 +5,7 @@ import { PAID_SUM } from './payments';
 import { payFilterSql, type PayFilter } from './pay-state';
 import { recordOrderPayment } from './order-payments';
 import { transitionOrder } from './orders';
+import { packedCredit } from './work-credits';
 
 export interface AdminOrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; total: number; customer_name: string; customer_phone: string; customer_type: string; on_credit: number; created_at: number; paid: number; company_name: string | null; packed_at: number | null; refunded?: number; refund_pending?: number }
 export interface OrderPayment { id: string; provider: string; method: string | null; amount: number; status: string; paid_at: number | null; provider_ref: string | null; reference: string | null; note: string | null; has_receipt: number; voided_at: number | null; staff_id: string | null; staff_name: string | null }
@@ -94,8 +95,11 @@ export async function staffPacked(db: D1Database, code: string, staffId: string,
   const o = await load(db, code);
   if (o.status !== 'confirmed' && o.status !== 'packing') throw new ApiError(409, 'bad_state', 'Đơn không ở bước đóng gói');
   if (o.status === 'confirmed') await transitionOrder(db, o, 'packing', { type: 'staff', id: staffId }, 'Bắt đầu đóng gói', now);
-  const r = await db.prepare("UPDATE orders SET packed_at = ?1, packed_by = ?2, updated_at = ?1 WHERE id = ?3 AND status = 'packing' AND packed_at IS NULL").bind(now, staffId, o.id).run();
-  if (r.meta.changes !== 1) throw new ApiError(409, 'already_packed', 'Đơn này đã được xác nhận đóng gói');
+  const [r] = await db.batch([
+    db.prepare("UPDATE orders SET packed_at = ?1, packed_by = ?2, updated_at = ?1 WHERE id = ?3 AND status = 'packing' AND packed_at IS NULL").bind(now, staffId, o.id),
+    packedCredit(db, o.id, staffId, now),
+  ]);
+  if (r!.meta.changes !== 1) throw new ApiError(409, 'already_packed', 'Đơn này đã được xác nhận đóng gói');
 }
 
 export async function staffCancel(db: D1Database, code: string, staffId: string, reason: string) {
