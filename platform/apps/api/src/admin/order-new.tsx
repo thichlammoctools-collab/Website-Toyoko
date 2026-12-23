@@ -28,7 +28,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
   const findable = !dealer && can(staff, 'customers.read');
   return (
     <AdminLayout title="Tạo đơn" staff={staff} nav={list.nav} parent={list}>
-      <link rel="stylesheet" href="/assets/order-new.css?v=5" />
+      <link rel="stylesheet" href="/assets/order-new.css?v=6" />
       <link rel="stylesheet" href="/assets/scan.css?v=2" />
       <div class="ad-head">
         <h1>Tạo {kind}</h1>
@@ -44,12 +44,15 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
           <input type="hidden" name="loai" value={dealer ? 'dai-ly' : 'le'} />
           <input type="hidden" name="items" value="[]" />
           <div class="stackv">
-            <Step n={1} title={dealer ? 'Chọn đại lý' : 'Thông tin khách hàng'} sub={dealer ? 'Tìm theo tên, email hoặc số điện thoại của đại lý.' : findable ? 'Gõ tên hoặc số điện thoại, khách đã mua sẽ hiện ra để chọn.' : 'Nhập họ tên và số điện thoại để liên hệ về đơn hàng.'}>
+            <Step n={1} title={dealer ? 'Chọn đại lý' : 'Thông tin khách hàng'} sub={dealer ? 'Tìm và chọn đại lý, thông tin liên hệ và địa chỉ sẽ tự điền.' : findable ? 'Gõ tên hoặc số điện thoại, khách đã mua sẽ hiện ra để chọn.' : 'Nhập họ tên và số điện thoại để liên hệ về đơn hàng.'}>
               {dealer && (
                 <>
-                  <label class="find"><Ic name="search" /><input id="on-dealer" type="search" placeholder="Tìm đại lý" aria-label="Tìm đại lý" /></label>
-                  <div id="on-dealers" class="on-results" hidden></div>
-                  <label>Đại lý đã chọn<select name="dealer_id"><option value="">Chọn đại lý</option>{dealers.map((d) => <option value={d.id} data-phone={d.phone}>{d.label === d.email ? d.email : `${d.label} (${d.email})`}</option>)}</select></label>
+                  <input type="hidden" name="dealer_id" value="" />
+                  <div class="on-sug" id="on-dealer-box">
+                    <label id="on-dealer-find">Đại lý *<span class="find"><Ic name="search" /><input id="on-dealer" type="search" placeholder="Gõ tên, email hoặc số điện thoại" /></span></label>
+                    <div id="on-dealers" class="on-results" role="group" aria-label="Danh sách đại lý" hidden></div>
+                    <div id="on-chosen" class="on-chosen" hidden><span></span><button type="button" class="btn" id="on-change">Đổi đại lý</button></div>
+                  </div>
                   <p id="on-terms" class="muted"></p>
                 </>
               )}
@@ -122,9 +125,9 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
           </section>
         </form>
       )}
-      <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, canEditDealer: can(staff, 'customers.write') }) }} />
+      <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, dealers, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=7" defer></script>
+      <script src="/assets/order-new.js?v=8" defer></script>
     </AdminLayout>
   );
 }
