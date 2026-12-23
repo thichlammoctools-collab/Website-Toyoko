@@ -5,7 +5,6 @@ import { hashPassword } from '../src/lib/password';
 import { activateWarranty } from '../src/data/admin-extra';
 import { approveWarrantyRequest, isGtin, listWarrantyRequests, resolveScan, submitWarrantyRequest } from '../src/data/warranty-requests';
 
-const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
 const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3])], 'a.png', { type: 'image/png' });
 const media = { bucket: env.MEDIA };

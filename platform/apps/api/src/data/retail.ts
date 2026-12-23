@@ -1,9 +1,7 @@
-import { vnDay, vnDayStart } from './groups';
+import { DAY, VN_OFFSET, vnDay, vnDayStart } from '../lib/vn-time';
 
-const DAY = 86_400_000;
-const VN = 7 * 3_600_000;
 const DONE = "('delivered','completed')";
-export const PERIODS = [7, 30, 90] as const;
+const PERIODS = [7, 30, 90] as const;
 
 export interface RetailKpi { revenue: number; orders: number; avgOrder: number }
 export interface Retail {
@@ -38,7 +36,7 @@ export async function buildRetail(db: D1Database, daysIn: number, now = Date.now
         SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
         SUM(CASE WHEN status IN ('returning','returned') THEN 1 ELSE 0 END) AS returned
       FROM orders WHERE customer_type = 'retail' AND created_at >= ? AND created_at < ?`).bind(from, to).first<{ created: number; confirmed: number | null; delivered: number | null; cancelled: number | null; returned: number | null }>(),
-    db.prepare(`SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE customer_type = 'retail' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at < ? GROUP BY day`).bind(VN, from, to).all<{ day: string; orders: number; revenue: number }>(),
+    db.prepare(`SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE customer_type = 'retail' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at < ? GROUP BY day`).bind(VN_OFFSET, from, to).all<{ day: string; orders: number; revenue: number }>(),
     db.prepare(`SELECT payment_method AS method, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE customer_type = 'retail' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at < ? GROUP BY payment_method ORDER BY revenue DESC`).bind(from, to).all<{ method: string; orders: number; revenue: number }>(),
     db.prepare(`SELECT COALESCE(json_extract(shipping_address, '$.provinceName'), 'Không rõ') AS province, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE customer_type = 'retail' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at < ? GROUP BY province ORDER BY revenue DESC LIMIT 8`).bind(from, to).all<{ province: string; orders: number; revenue: number }>(),
     db.prepare(`SELECT i.sku, i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_price) AS revenue FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.customer_type = 'retail' AND o.status IN ${DONE} AND o.delivered_at >= ? AND o.delivered_at < ? GROUP BY i.sku, i.name ORDER BY revenue DESC LIMIT 10`).bind(from, to).all<{ sku: string; name: string; quantity: number; revenue: number }>(),

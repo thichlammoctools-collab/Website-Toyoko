@@ -34,7 +34,7 @@ export function signString(obj: Record<string, unknown>): string {
   }).join('&');
 }
 
-export interface PayosLink { checkoutUrl: string; qrCode: string | null; paymentLinkId: string | null }
+interface PayosLink { checkoutUrl: string; qrCode: string | null; paymentLinkId: string | null }
 
 export async function createPayosLink(cfg: PayosConfig, p: { orderCode: number; amount: number; description: string; returnUrl: string; cancelUrl: string; expiredAt: number; items: { name: string; quantity: number; price: number }[] }): Promise<PayosLink> {
   const signature = await hmacHex(cfg.checksumKey, signString({ amount: p.amount, cancelUrl: p.cancelUrl, description: p.description, orderCode: p.orderCode, returnUrl: p.returnUrl }));

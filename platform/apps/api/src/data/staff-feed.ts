@@ -1,5 +1,5 @@
 import { formatVnd } from '@toyoko/shared';
-import { vnMonth } from './groups';
+import { vnMonth } from '../lib/vn-time';
 import { eventText, levelText, MY_SALES_PATH, worthTelling } from './bonus-push';
 import { bonusEvents, monthStart } from './bonus';
 

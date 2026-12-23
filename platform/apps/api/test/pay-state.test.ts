@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { listMyOrders } from '../src/data/customer-portal';
 import { listOrders } from '../src/data/admin-orders';
-import { getOrderView } from '../src/data/orders';
+import { getOrderView } from '../src/data/order-lookup';
 import { payStateOf, type PayFilter } from '../src/data/pay-state';
 
 const PHONE = '0938895911';

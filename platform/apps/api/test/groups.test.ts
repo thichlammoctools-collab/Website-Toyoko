@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { accountLedger, activeTerms, assignGroup, computeLedger, debtSummary, dueAt, dayRange, recordDebtPayment, saveGroup } from '../src/data/groups';
+import { accountLedger, activeTerms, assignGroup, computeLedger, debtSummary, dueAt, recordDebtPayment, saveGroup } from '../src/data/groups';
+import { dayRange } from '../src/lib/vn-time';
 
 const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test/api/v1${path}`, init);

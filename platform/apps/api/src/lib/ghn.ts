@@ -43,7 +43,7 @@ export const normName = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
     .replace(/\b(thanh pho|tinh|quan|huyen|thi xa|thi tran|phuong|xa|tp\.?|q\.?|p\.?)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 
-export interface GhnPlace { districtId: number; wardCode: string; districtName: string; wardName: string }
+interface GhnPlace { districtId: number; wardCode: string; districtName: string; wardName: string }
 
 /** Tìm quận/huyện và phường/xã GHN theo tên tỉnh và tên phường/xã khách nhập. Trả null nếu không khớp chắc chắn. */
 export async function resolveAddress(cfg: GhnConfig, provinceName: string, wardText: string): Promise<GhnPlace | null> {
@@ -61,7 +61,7 @@ export async function resolveAddress(cfg: GhnConfig, provinceName: string, wardT
   return matches.length === 1 ? matches[0]! : null; // trùng tên ở nhiều quận → để nhân viên chọn tay
 }
 
-export interface GhnOrderInput {
+interface GhnOrderInput {
   clientOrderCode: string; toName: string; toPhone: string; toAddress: string; toDistrictId: number; toWardCode: string;
   codAmount: number; insuranceValue: number; weightG: number; note?: string;
   items: { name: string; quantity: number; weight?: number }[];

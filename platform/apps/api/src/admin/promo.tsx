@@ -1,7 +1,8 @@
 import { pageParam } from './pager';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
-import { createCoupon, deleteCoupon, getCoupon, listCategoriesAdmin, listCoupons, setCouponActive, updateCoupon } from '../data/admin-catalog';
+import { createCoupon, deleteCoupon, getCoupon, listCoupons, setCouponActive, updateCoupon } from '../data/coupons';
+import { listCategoriesAdmin } from '../data/admin-categories';
 import { deletePromotion, getPromotion, listPromotions, promotionProducts, savePromotion, setPromotionActive } from '../data/promotions';
 import { ApiError } from '../lib/errors';
 import { requireStaff } from './auth';

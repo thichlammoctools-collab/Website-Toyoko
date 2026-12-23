@@ -1,14 +1,13 @@
 import { ApiError } from '../lib/errors';
 import type { DealerRow } from './dealer-stats';
-import { vnDayStart } from './groups';
+import { DAY, vnDayStart } from '../lib/vn-time';
 
 /** Phân công sale: mỗi đại lý một sale chăm sóc, cả kênh bán lẻ một sale phụ trách chung. Chỉ ghi nhận ai phụ trách, không giới hạn quyền xem. */
 export interface SaleOption { id: string; name: string; role_name: string; avatar_key: string | null }
 export interface RetailSale { id: string; name: string; avatar_key: string | null; is_active: number; since: number }
 
 const RETAIL_KEY = 'retail_sales';
-const DAY = 86_400_000;
-export const MAX_ASSIGN = 100;
+const MAX_ASSIGN = 100;
 
 /** Người giao việc được: tài khoản đang hoạt động và vai trò xem được khách hàng. */
 export async function listSaleOptions(db: D1Database): Promise<SaleOption[]> {

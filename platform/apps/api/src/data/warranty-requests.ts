@@ -2,7 +2,7 @@ import { ApiError, notFound } from '../lib/errors';
 import { checkDealer, checkWarrantyInput, imageKeys, newWarranty, readWarrantyPhotos, serialTaken, warrantySource, withStoredPhotos, type WarrantyMedia } from './admin-extra';
 
 // ───────────── Đọc mã quét được trên sản phẩm ─────────────
-export type ScanResult =
+type ScanResult =
   | { kind: 'product'; sku: string; name: string }
   | { kind: 'serial'; serial: string; sku: string | null; name: string | null }
   | { kind: 'unknown'; message: string };
@@ -15,7 +15,7 @@ export function isGtin(s: string): boolean {
   return d.reduce((sum, n, i) => sum + n * (i % 2 ? 3 : 1), 0) % 10 === 0;
 }
 /** Tách serial, SKU từ nội dung mã: đường dẫn có ?serial=&sku=, dạng "SN: ...", hoặc chỉ là một mã. */
-export function parseCode(raw: string): { serial?: string; sku?: string; plain?: string } {
+function parseCode(raw: string): { serial?: string; sku?: string; plain?: string } {
   const text = raw.trim().slice(0, 500);
   if (/^https?:\/\//i.test(text)) {
     let q: URLSearchParams;

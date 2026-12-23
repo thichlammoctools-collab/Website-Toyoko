@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { raw } from 'hono/html';
 import type { Child } from 'hono/jsx';
-import { formatVnd, ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
+import { formatVnd, type OrderStatus } from '@toyoko/shared';
 import type { AppEnv } from '../env';
 import { getOrderDetail } from '../data/admin-orders';
 import { getSite, type SiteConfig } from '../data/catalog';

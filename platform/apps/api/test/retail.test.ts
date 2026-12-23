@@ -3,8 +3,8 @@ import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
 import { buildRetail } from '../src/data/retail';
+import { DAY } from '../src/lib/vn-time';
 
-const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-20T08:00:00Z'); // 15:00 ngày 20/12 giờ VN
 const TO = Date.parse('2026-12-20T17:00:00Z'); // hết ngày 20/12 giờ VN
 const FROM7 = TO - 7 * DAY; // 00:00 ngày 14/12 giờ VN

@@ -24,7 +24,7 @@ export function RefundPickPage({ staff, rows, q, err }: { staff: Staff; rows: Re
   );
 }
 
-export interface RefundFormValues { requestId: string; amount: string; reason: string; bank: string; accountNo: string; accountName: string }
+interface RefundFormValues { requestId: string; amount: string; reason: string; bank: string; accountNo: string; accountName: string }
 
 /** Bước 2: nhập số tiền và lý do. */
 export function RefundFormPage({ staff, order: o, v, err }: { staff: Staff; order: Awaited<ReturnType<typeof getRefundable>>; v: RefundFormValues; err?: string }) {

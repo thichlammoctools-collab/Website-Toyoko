@@ -1,7 +1,7 @@
 import { formatVnd } from '@toyoko/shared';
 import type { Child } from 'hono/jsx';
-import { vnDay } from '../data/groups';
 import type { PayMethod } from '../data/receipts';
+import { vnDay } from '../lib/vn-time';
 
 export const METHOD_LABEL: Record<string, string> = { cash: 'Tiền mặt', bank_transfer: 'Chuyển khoản', card: 'Quẹt thẻ' };
 const money = (n: number) => n.toLocaleString('vi-VN');
@@ -51,7 +51,7 @@ export function PayDialog({ id, action, csrf, due, methods, targets, form, err, 
   );
 }
 
-export interface PayRow { id: string; label: string; amount: number; when: string; staff?: string | null; reference?: string | null; note?: string | null; receipt: boolean; voided: boolean; target?: string | null; voidAction?: string }
+interface PayRow { id: string; label: string; amount: number; when: string; staff?: string | null; reference?: string | null; note?: string | null; receipt: boolean; voided: boolean; target?: string | null; voidAction?: string }
 /** Các khoản đã nhận: tiền và nút nằm bên phải, thông tin đối chiếu bên trái. */
 export const PayList = ({ rows, csrf }: { rows: PayRow[]; csrf: string }) => (
   <ul class="pay-list">{rows.map((r) => (

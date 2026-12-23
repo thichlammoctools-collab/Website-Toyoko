@@ -1,5 +1,5 @@
 /** Trạng thái thanh toán của đơn, tách hẳn khỏi trạng thái giao hàng (orders.status). Dùng chung cho quản trị và trang khách. */
-export type PayState = 'unpaid' | 'partial' | 'paid' | 'credit' | 'partially_refunded' | 'refunded';
+type PayState = 'unpaid' | 'partial' | 'paid' | 'credit' | 'partially_refunded' | 'refunded';
 
 export const PAY_STATE_LABEL: Record<PayState, string> = {
   unpaid: 'Chưa thanh toán', partial: 'Đã thu một phần', paid: 'Đã thanh toán', credit: 'Ghi nợ', partially_refunded: 'Hoàn một phần', refunded: 'Đã hoàn tiền',

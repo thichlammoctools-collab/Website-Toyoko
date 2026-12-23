@@ -3,9 +3,9 @@ import type { Env } from '../env';
 import { getShopSettings } from './shop-config';
 import { ApiError } from '../lib/errors';
 import { adminEmails, DEFAULT_ADMIN_EMAIL, emailEnabled, sendOne, telegramEnabled } from '../lib/notify';
+import { DAY } from '../lib/vn-time';
 
 const SHOP = 'Quang Phú Toyoko';
-const DAY = 86_400_000;
 const CUSTOMER_STATUSES: Partial<Record<OrderStatus, string>> = {
   pending_payment: 'Chúng tôi đã nhận đơn của quý khách. Vui lòng thanh toán trong thời hạn để giữ hàng.',
   pending_confirm: 'Chúng tôi đã nhận đơn của quý khách và sẽ liên hệ xác nhận sớm.',
@@ -98,7 +98,7 @@ export async function getNotifyEmails(db: D1Database): Promise<string[]> {
   try { const v = JSON.parse(r?.value ?? '{}') as { emails?: unknown }; return Array.isArray(v.emails) ? v.emails.filter((e): e is string => typeof e === 'string' && EMAIL_RE.test(e)) : []; } catch { return []; }
 }
 /** Email admin nhận thông báo; chưa cài email nào thì dùng địa chỉ mặc định. */
-export async function adminRecipients(db: D1Database, env: Env): Promise<string[]> {
+async function adminRecipients(db: D1Database, env: Env): Promise<string[]> {
   const list = [...new Set([...adminEmails(env), ...(await getNotifyEmails(db))])];
   return list.length ? list : [DEFAULT_ADMIN_EMAIL];
 }

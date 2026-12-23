@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { ApiError, notFound } from '../lib/errors';
 import type { Account } from './accounts';
 import { lookupWarranty, submitClaim } from './admin-extra';
-import { cancelOrder, findOrder, orderView, type OrderRow } from './orders';
+import { cancelOrder } from './orders';
+import { findOrder, orderView, type OrderRow } from './order-lookup';
 import { PAY_STATE_LABEL, payStateOf } from './pay-state';
 import { PAID_SUM } from './payments';
 
@@ -18,7 +19,7 @@ const offset = (page: number) => (Math.max(1, Math.min(page || 1, 500)) - 1) * P
 const paged = <T>(rows: T[]) => ({ rows: rows.slice(0, PAGE), hasMore: rows.length > PAGE });
 
 // ───────────── Thông tin cá nhân ─────────────
-export interface Profile { email: string; name: string | null; type: 'retail' | 'dealer'; phone: string | null; address: { provinceCode: string; ward: string; street: string } | null }
+interface Profile { email: string; name: string | null; type: 'retail' | 'dealer'; phone: string | null; address: { provinceCode: string; ward: string; street: string } | null }
 export async function getProfile(db: D1Database, a: Account): Promise<Profile> {
   const r = await db.prepare('SELECT COALESCE(phone, contact_phone) AS phone, ship_address FROM customer_accounts WHERE id = ?').bind(a.id).first<{ phone: string | null; ship_address: string | null }>();
   return { email: a.email, name: a.name, type: a.type, phone: r?.phone ?? null, address: r?.ship_address ? JSON.parse(r.ship_address) : null };
@@ -40,7 +41,7 @@ export async function saveProfile(db: D1Database, a: Account, p: z.infer<typeof 
 
 // ───────────── Đơn hàng ─────────────
 /** Nhóm trạng thái dùng cho bộ lọc; "delivery" là các đơn đang trên đường tới khách, dùng cho mục Giao hàng. */
-export const ORDER_GROUPS: Record<string, OrderStatus[]> = {
+const ORDER_GROUPS: Record<string, OrderStatus[]> = {
   open: ['pending_payment', 'pending_confirm', 'confirmed', 'packing'],
   shipping: ['handed_over', 'shipping', 'returning'],
   done: ['delivered', 'completed'],
@@ -103,7 +104,7 @@ export async function linkOrder(db: D1Database, a: Account, code: string, phone:
 }
 
 // ───────────── Lịch sử thanh toán ─────────────
-export interface MyPayment { kind: 'payment' | 'refund' | 'debt'; method: string; amount: number; reference: string | null; at: number; code: string | null }
+interface MyPayment { kind: 'payment' | 'refund' | 'debt'; method: string; amount: number; reference: string | null; at: number; code: string | null }
 /** Tiền đã trả, tiền được hoàn và các lần trả công nợ. Khoản ghi nhầm đã huỷ thì không hiện; ghi chú nội bộ và chứng từ không trả về. */
 export async function listMyPayments(db: D1Database, a: Account, f: { code?: string; page?: number } = {}) {
   const { results } = await db.prepare(`SELECT kind, method, amount, reference, at, code FROM (

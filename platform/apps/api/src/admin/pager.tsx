@@ -11,7 +11,7 @@ export function paginate<T>(rows: T[], page: number, per = PER_PAGE) {
 }
 
 /** Trang đầu, trang cuối và hai bên trang đang xem; chỗ bỏ qua là null. */
-export function pageWindow(page: number, pages: number): (number | null)[] {
+function pageWindow(page: number, pages: number): (number | null)[] {
   const out: (number | null)[] = [];
   for (let p = 1; p <= pages; p++) {
     if (p === 1 || p === pages || Math.abs(p - page) <= 1) out.push(p);

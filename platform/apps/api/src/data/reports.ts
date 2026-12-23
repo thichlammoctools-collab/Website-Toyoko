@@ -1,7 +1,5 @@
-import { vnDay, vnDayStart } from './groups';
+import { DAY, VN_OFFSET, vnDay, vnDayStart } from '../lib/vn-time';
 
-const VN_OFFSET = 7 * 3600_000;
-const DAY = 86_400_000;
 const MAX_DAYS = 366;
 const DONE = "('delivered','completed')";
 /** Đọc ngày YYYY-MM-DD thành 00:00 giờ Việt Nam. Ngày không có thật (31/02) thì bỏ qua. */

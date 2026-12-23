@@ -45,7 +45,7 @@ describe('giao diện theo vai trò', () => {
       }
       expect(seen.size).toBeGreaterThan(1);
     }
-  });
+  }, 30_000); // mở hơn 600 trang nên lâu hơn mức chờ mặc định 5 giây
 
   it('menu có phần trên cho công việc, phần dưới cho cài đặt và đăng xuất', async () => {
     const split = async (who: string) => { const h = await page('/quan-tri/tong-quan', ck[who]!); const i = h.indexOf('class="ad-acct"'); expect(i).toBeGreaterThan(0); return [h.slice(h.indexOf('class="ad-side"'), i), h.slice(i, h.indexOf('</aside>'))] as const; };

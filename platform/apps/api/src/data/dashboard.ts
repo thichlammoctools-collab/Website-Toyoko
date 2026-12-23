@@ -1,16 +1,9 @@
-import { debtSummary, vnDay, vnDayStart } from './groups';
+import { debtSummary } from './groups';
 import { dealerBoard } from './dealer-stats';
+import { DAY, VN_OFFSET, vnDay, vnDayStart, vnMonthStart } from '../lib/vn-time';
 
-const DAY = 86_400_000;
-const VN = 7 * 3_600_000;
 const DONE = "('delivered','completed')";
-/** 00:00 giờ VN ngày đầu tháng chứa ts, cộng offset tháng (0 = tháng này, -1 = tháng trước, 1 = tháng sau). */
-export function vnMonthStart(ts: number, offset = 0): number {
-  const d = new Date(ts + VN);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1) - VN;
-}
-
-export interface Perms { orders: boolean; reports: boolean; inventory: boolean; warranty: boolean; refunds: boolean; debts: boolean; customers: boolean }
+interface Perms { orders: boolean; reports: boolean; inventory: boolean; warranty: boolean; refunds: boolean; debts: boolean; customers: boolean }
 
 export interface Dashboard {
   todo?: { preorders: number; pendingConfirm: number; pendingPayment: number; packing: number; inTransit: number; returning: number; refunds: number; claims: number; activations: number; lowStock: number };
@@ -49,7 +42,7 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
     const [t, y, m, lm, lmsp, days, top] = await Promise.all([
       rev(today, now + 1), rev(today - DAY, today), rev(month, now + 1), rev(lastMonth, month),
       rev(lastMonth, Math.min(lastMonth + (now - month), month)),
-      db.prepare(`SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ? GROUP BY day`).bind(VN, dayFrom, now).all<{ day: string; orders: number; revenue: number }>(),
+      db.prepare(`SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ? GROUP BY day`).bind(VN_OFFSET, dayFrom, now).all<{ day: string; orders: number; revenue: number }>(),
       db.prepare(`SELECT i.sku, i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_price) AS revenue FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status IN ${DONE} AND o.delivered_at >= ? AND o.delivered_at <= ? GROUP BY i.sku, i.name ORDER BY revenue DESC LIMIT 5`).bind(month, now).all<{ sku: string; name: string; quantity: number; revenue: number }>(),
     ]);
     const by = new Map(days.results.map((d) => [d.day, d]));

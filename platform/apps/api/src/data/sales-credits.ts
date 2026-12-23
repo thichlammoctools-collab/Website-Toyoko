@@ -1,5 +1,5 @@
 /** Ghi doanh thu cho sale mỗi khi tiền vào hoặc ra. Các câu lệnh chạy chung lô với câu ghi tiền nên không bao giờ lệch nhau. */
-export type CreditKind = 'payment' | 'debt' | 'refund' | 'void';
+type CreditKind = 'payment' | 'debt' | 'refund' | 'void';
 
 /** Lý do của khoản hoàn cho tiền chưa từng được ghi vào payments: hoàn khoản này không làm giảm doanh thu. */
 export const ORPHAN_REASON = { duplicate: 'Khách thanh toán trùng cho cùng một đơn', wrongAmount: 'Sai số tiền' };

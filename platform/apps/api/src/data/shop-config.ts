@@ -10,8 +10,8 @@ export interface ShippingSettings extends ShippingConfig { store: boolean; ghn: 
 export interface PaymentSettings { cod: boolean; bankTransfer: boolean; payos: boolean; holdWebMinutes: number; holdStaffHours: number }
 export interface ShopSettings { shipping: ShippingSettings; bank: BankInfo | null; payment: PaymentSettings }
 
-export const DEFAULT_SHIPPING_SETTINGS: ShippingSettings = { ...DEFAULT_SHIPPING, store: true, ghn: false, pickup: false, pickupAddress: '', pickupHours: '' };
-export const DEFAULT_PAYMENT: PaymentSettings = { cod: true, bankTransfer: true, payos: false, holdWebMinutes: 30, holdStaffHours: 24 };
+const DEFAULT_SHIPPING_SETTINGS: ShippingSettings = { ...DEFAULT_SHIPPING, store: true, ghn: false, pickup: false, pickupAddress: '', pickupHours: '' };
+const DEFAULT_PAYMENT: PaymentSettings = { cod: true, bankTransfer: true, payos: false, holdWebMinutes: 30, holdStaffHours: 24 };
 
 export async function getShopSettings(db: D1Database): Promise<ShopSettings> {
   const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('shipping','bank','payment')").all<{ key: string; value: string }>();
@@ -29,7 +29,7 @@ type Form = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
 const digits = (v: unknown) => text(v).replace(/[.,\s]/g, '');
 /** Tên chủ tài khoản đúng kiểu ngân hàng dùng: in hoa, không dấu. */
-export const plainUpper = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().trim();
+const plainUpper = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().trim();
 
 /** Giá trị đọc từ form để hiện lại khi báo lỗi, chưa kiểm tra. */
 export interface ShippingForm { hcmFee: string; otherFee: string; freeThreshold: string; store: boolean; ghn: boolean; pickup: boolean; pickupAddress: string; pickupHours: string }

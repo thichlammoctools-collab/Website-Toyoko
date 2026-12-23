@@ -1,11 +1,25 @@
 # Toyoko platform
 
-Hệ thống bán hàng mới (xem tài liệu thiết kế kỹ thuật). Chưa thay thế website hiện tại ở thư mục gốc.
+Hệ thống bán hàng đang chạy tại quangphugroup.com và admin.quangphugroup.com. Website cũ nằm ở thư mục gốc của repo.
 
 ```
 apps/api          Worker API (Hono + D1 + R2)
 packages/shared   Trạng thái đơn, tính tiền, kiểm tra dữ liệu (dùng chung web, admin, app)
+tools             Script chuyển dữ liệu từ website cũ
 ```
+
+## Cấu trúc apps/api/src
+
+| Thư mục | Nội dung |
+|---|---|
+| `admin/` | Trang quản trị. Mỗi mảng có `<mảng>.tsx` (đường dẫn, thao tác) và `<mảng>-views.tsx` (giao diện). `index.tsx` chỉ ghép các mảng lại. |
+| `admin/views.tsx` | Khung trang, menu và các mảnh giao diện dùng chung. `admin/request.ts`: hàm đọc yêu cầu dùng chung. |
+| `web/` | Trang khách hàng. `web/assets/`: CSS, JS, ảnh tĩnh. Sửa tệp nào thì tăng `?v=` ở nơi gọi tệp đó. |
+| `routes/` | API JSON `/api/v1`. |
+| `data/` | Đọc, ghi cơ sở dữ liệu và quy tắc nghiệp vụ, mỗi tệp một chủ đề. Không chứa giao diện. |
+| `lib/` | Tiện ích không phụ thuộc nghiệp vụ. Ngày giờ Việt Nam: luôn dùng `lib/vn-time.ts`. |
+
+Tệp nào dài quá khoảng 300 dòng hoặc ôm hai mảng việc thì tách ra.
 
 ## Chạy
 

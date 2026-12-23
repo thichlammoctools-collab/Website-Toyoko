@@ -1,6 +1,6 @@
 import type { Staff } from './auth';
 import { can } from './auth';
-import { LOW_STOCK, type listStock, type StockFilter, type StockRow } from '../data/admin-catalog';
+import { LOW_STOCK, type listStock, type StockFilter, type StockRow } from '../data/admin-stock';
 import { Pager, splitName } from './pager';
 import { EmptyList, PageHead, FindBox, AdminLayout, FlashMsg, STATUS_VI, type Flash } from './views';
 
@@ -26,7 +26,7 @@ export function StockState({ r }: { r: StockRow }) {
   return n <= LOW_STOCK ? <span class="sk-tag low">Sắp hết</span> : <span class="sk-tag good">Đủ hàng</span>;
 }
 export const Thumb = ({ r }: { r: StockRow }) => <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="56" height="56" />;
-export const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=5" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
+export const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=6" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
 
 /** Nút mở hộp nhập số ngay tại danh sách; không có JavaScript thì dẫn tới biểu mẫu ở trang chi tiết. */
 export const ActionButton = ({ r, mode, label, primary, main }: { r: StockRow; mode: 'nhap' | 'kiem-ke'; label: string; primary?: boolean; /** Nút chính của trang chi tiết: nền đỏ. */ main?: boolean }) => (

@@ -1,21 +1,21 @@
 import type { Feed, FeedItem } from '../data/staff-feed';
 import type { NotifRow } from '../data/notifications';
 import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
-import { vnDay } from '../data/groups';
 import type { Staff } from './auth';
 import { Ic, type AdminIcon } from './icons';
 import { AdminLayout, EmptyList, FlashMsg, PageHead, fmtDay, fmtTime, type Flash } from './views';
+import { vnDay } from '../lib/vn-time';
 
 const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store', sale: 'card', level: 'chart' };
 
-export function timeAgo(at: number, now = Date.now()) {
+function timeAgo(at: number, now = Date.now()) {
   const m = Math.floor((now - at) / 60_000);
   if (m < 1) return 'Vừa xong';
   if (m < 60) return `${m} phút trước`;
   if (m < 24 * 60) return `${Math.floor(m / 60)} giờ trước`;
   return fmtDay(at);
 }
-export const unreadLabel = (f: Feed) => (f.more && f.unread === f.items.length ? `${f.unread}+` : String(f.unread));
+const unreadLabel = (f: Feed) => (f.more && f.unread === f.items.length ? `${f.unread}+` : String(f.unread));
 
 const Item = ({ i }: { i: FeedItem }) => (
   <a class={i.unread ? 'nf-item unread' : 'nf-item'} href={i.href}>
@@ -39,7 +39,7 @@ export const NotifyPanel = ({ staff, feed }: { staff: Staff; feed: Feed }) => (
 );
 
 export type NotifyTab = 'moi' | 'email' | 'cai-dat';
-export interface NotifyOwnerData { emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; envRecipient: boolean }
+interface NotifyOwnerData { emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; envRecipient: boolean }
 
 export function NotifyPage({ staff, tab, feed, owner, flash }: { staff: Staff; tab: NotifyTab; feed: Feed; owner?: NotifyOwnerData; flash?: Flash }) {
   const ST: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };

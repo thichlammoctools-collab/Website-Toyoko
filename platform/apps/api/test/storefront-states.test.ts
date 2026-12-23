@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import app from '../src/index';
-import { createOrder, getOrderView, transitionOrder } from '../src/data/orders';
+import { createOrder, transitionOrder } from '../src/data/orders';
+import { getOrderView } from '../src/data/order-lookup';
 import { ensureRefundRequest } from '../src/data/payments';
 
 const now = Date.now();

@@ -40,10 +40,10 @@ export function parseVnd(s: string): number | null {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-export interface PayeeInput { bank: string; accountNo: string; accountName: string }
+interface PayeeInput { bank: string; accountNo: string; accountName: string }
 
 /** Tài khoản nhận tiền hoàn: bỏ trống cả ba ô, hoặc phải có đủ ngân hàng và số tài khoản. */
-export function parsePayee(p: PayeeInput): PayeeInput | null {
+function parsePayee(p: PayeeInput): PayeeInput | null {
   const bank = bankName(p.bank).slice(0, 60);
   const accountNo = p.accountNo.replace(/[\s.-]/g, '');
   const accountName = p.accountName.trim().slice(0, 100);

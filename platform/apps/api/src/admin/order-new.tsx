@@ -8,7 +8,8 @@ import { Ic } from './icons';
 import { ORDER_LIST } from './order-views';
 import { AdminLayout } from './views';
 import { findCustomers } from '../data/customer-find';
-import { createOrder, quoteCart } from '../data/orders';
+import { createOrder } from '../data/orders';
+import { quoteCart } from '../data/cart-quote';
 import { getShopSettings } from '../data/shop-config';
 import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 

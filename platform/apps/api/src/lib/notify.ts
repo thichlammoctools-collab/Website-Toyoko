@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 
-export interface Outgoing { channel: 'email' | 'telegram'; recipient: string; subject: string; body: string }
+interface Outgoing { channel: 'email' | 'telegram'; recipient: string; subject: string; body: string }
 /** Cloudflare Email Sending (binding send_email). Tự khai báo phần cần dùng để không phụ thuộc phiên bản kiểu. */
 export interface EmailBinding { send(m: { from: string | { email: string; name: string }; to: string | string[]; subject: string; text?: string; html?: string }): Promise<{ messageId: string }> }
 type Cfg = Pick<Env, 'EMAIL' | 'MAIL_FROM' | 'MAIL_FROM_NAME' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID' | 'ADMIN_NOTIFY_EMAIL'>;

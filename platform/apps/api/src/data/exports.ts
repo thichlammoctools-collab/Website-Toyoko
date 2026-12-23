@@ -1,9 +1,8 @@
 import { ApiError } from '../lib/errors';
+import { VN_OFFSET, vnDateStart } from '../lib/vn-time';
 
-export const EXPORT_TYPES = ['ban-hang', 'khach-hang', 'hang-hoa'] as const;
-export type ExportType = (typeof EXPORT_TYPES)[number];
-const VN_OFFSET = 7 * 3600_000;
-const dayStart = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!) - VN_OFFSET : null; };
+const EXPORT_TYPES = ['ban-hang', 'khach-hang', 'hang-hoa'] as const;
+type ExportType = (typeof EXPORT_TYPES)[number];
 const vnDate = (ms: number) => new Date(ms + VN_OFFSET).toISOString().slice(0, 10);
 
 /** Ô CSV: chặn công thức Excel (=,+,-,@) và đóng ngoặc kép đúng chuẩn. */
@@ -16,7 +15,7 @@ const toCsv = (head: string[], rows: unknown[][]) => '\uFEFF' + [head, ...rows].
 
 export async function buildExport(db: D1Database, actor: string, type: ExportType, from: string, to: string, now = Date.now()): Promise<{ filename: string; csv: string }> {
   if (!EXPORT_TYPES.includes(type)) throw new ApiError(404, 'not_found', 'Không có loại xuất này');
-  const a = dayStart(from); const b = dayStart(to);
+  const a = vnDateStart(from); const b = vnDateStart(to);
   if (a == null || b == null) throw new ApiError(422, 'bad_date', 'Chọn ngày bắt đầu và kết thúc');
   const end = b + 86_400_000;
   if (end <= a) throw new ApiError(422, 'bad_date', 'Ngày kết thúc phải sau ngày bắt đầu');

@@ -11,7 +11,7 @@ export function splitName(name: string): { title: string; spec: string } {
   return { title: name.slice(0, at), spec: spec.charAt(0).toUpperCase() + spec.slice(1) };
 }
 
-export function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: boolean; priority?: boolean; heading?: 'h2' | 'h3' }) {
+function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: boolean; priority?: boolean; heading?: 'h2' | 'h3' }) {
   const off = p.price_compare && p.price_compare > p.price_min ? Math.round((1 - p.price_min / p.price_compare) * 100) : 0;
   const { title, spec } = splitName(p.name);
   const canQuickAdd = (p.in_stock || p.allow_backorder === 1) && p.price_min > 0 && !!p.variant_id;

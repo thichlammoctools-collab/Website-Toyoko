@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
 import { ORDER_STATUSES } from '@toyoko/shared';
-import { ORDER_BOARD } from '../src/admin/order-views';
+import { ORDER_BOARD } from '../src/admin/order-list-view';
 import { expirePendingOrders } from '../src/data/orders';
 
 const now = Date.now();

@@ -3,7 +3,7 @@ import { splitAddress } from '../lib/address';
 import { ApiError } from '../lib/errors';
 import { activeTerms, outstandingFor, type Terms } from './groups';
 import { saleSql } from './promotions';
-import type { Buyer, LineAdjust } from './orders';
+import type { Buyer, LineAdjust } from './cart-quote';
 
 export interface PickVariant { id: string; sku: string; barcode: string | null; name: string; price: number; stock: number | null; backorder: number }
 
@@ -23,7 +23,7 @@ export async function pickDealers(db: D1Database) {
   return results;
 }
 
-export interface DealerBuyer extends Buyer { id: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null }
+interface DealerBuyer extends Buyer { id: string; name: string | null; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null }
 
 export async function dealerBuyer(db: D1Database, id: string): Promise<DealerBuyer> {
   const a = await db.prepare("SELECT id, email, name, company_name, tax_code, contact_name, contact_phone, address FROM customer_accounts WHERE id = ? AND type = 'dealer'").bind(id).first<Omit<DealerBuyer, 'terms'>>();
@@ -84,7 +84,7 @@ export function parseAdjust(f: Form): Map<string, LineAdjust> {
 
 /** Đơn khách nhận tại cửa hàng. Kiểm tra xong thì ward đổi thành '' để nhận ra đây không phải địa chỉ thật. */
 export const PICKUP_ADDRESS = { provinceCode: 'hcm', ward: 'Cửa hàng', street: 'Khách nhận tại cửa hàng' };
-export const isPickup = (f: Form) => f.delivery === 'pickup';
+const isPickup = (f: Form) => f.delivery === 'pickup';
 
 /** Phí giao nhân viên nhập (chấp nhận "30.000"); bỏ trống thì trả về undefined để tính tự động. */
 export function parseShippingFee(f: Form): number | undefined {

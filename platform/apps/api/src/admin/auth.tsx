@@ -7,7 +7,7 @@ import { safeReturnPath } from '../data/order-link';
 import { MessagePage } from './views';
 import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 import { guessBasis, type Basis } from '../data/bonus';
-import { vnMonth } from '../data/groups';
+import { vnMonth } from '../lib/vn-time';
 
 export const COOKIE = 'qp_admin';
 const SESSION_MS = 12 * 3600 * 1000;

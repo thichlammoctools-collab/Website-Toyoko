@@ -1,16 +1,16 @@
 /** Tạo file .xlsx tối giản: nhiều trang tính, cột chữ, số và ngày. Ô chữ luôn ghi dạng chữ nên không bao giờ thành công thức. */
+import { VN_OFFSET } from './vn-time';
 export type CellKind = 'text' | 'num' | 'date';
 export type CellValue = string | number | null;
 export interface Column { label: string; kind: CellKind; /** Cộng cột này ở dòng cuối bảng. */ sum?: boolean; width?: number }
 export interface Table { title?: string; cols: Column[]; rows: CellValue[][] }
 export interface Sheet { name: string; tables: Table[] }
 
-const VN_OFFSET = 7 * 3600_000;
 /** Bỏ ký tự điều khiển vì XML không cho phép, Excel sẽ báo file hỏng. */
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const colName = (i: number): string => (i >= 26 ? colName(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 /** Số ngày kiểu Excel của ngày theo giờ Việt Nam. */
-export const excelDay = (ms: number) => Math.floor((ms + VN_OFFSET) / 86_400_000) + 25569;
+const excelDay = (ms: number) => Math.floor((ms + VN_OFFSET) / 86_400_000) + 25569;
 
 export const sumOf = (t: Table, i: number) => t.rows.reduce((s, r) => s + Number(r[i] ?? 0), 0);
 export const hasTotal = (t: Table) => t.rows.length > 0 && t.cols.some((c) => c.sum);

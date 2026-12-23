@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createCategory, updateCategory } from '../src/data/admin-catalog';
+import { createCategory, updateCategory } from '../src/data/admin-categories';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { listStock, receiveStock, setStock, createCoupon } from '../src/data/admin-catalog';
+import { listStock, receiveStock, setStock } from '../src/data/admin-stock';
+import { createCoupon } from '../src/data/coupons';
 
 const now = Date.now();
 const call = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
@@ -289,7 +290,8 @@ describe('quản trị: SEO sản phẩm', () => {
     expect(prodHtml).toContain('<title>Máy khoan C1 chính hãng Toyoko</title>');
     expect(prodHtml).toContain('content="Mua máy khoan C1 chính hãng, bảo hành 12 tháng, giao toàn quốc."');
 
-    const { addProductImage, getProductForEdit } = await import('../src/data/admin-catalog');
+    const { addProductImage } = await import('../src/data/product-images');
+    const { getProductForEdit } = await import('../src/data/admin-catalog');
     await addProductImage(env.DB, env.MEDIA, 'owner', 'pc2', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3])], 'seo.png', { type: 'image/png' }), 'Alt cũ');
     const imgId = (await getProductForEdit(env.DB, 'pc2')).images[0]!.id;
     const altRes = await post(`/quan-tri/san-pham/pc2/anh/${imgId}/alt`, ownerCk, { alt: 'Máy khoan C2 góc nghiêng' });
@@ -324,7 +326,8 @@ describe('quản trị: mã giảm giá', () => {
 describe('ảnh sản phẩm', () => {
   const png = () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 1, 2, 3]);
   it('thêm, đặt đại diện, xoá và từ chối file không phải ảnh', async () => {
-    const { addProductImage, deleteProductImage, makeFirstImage, getProductForEdit } = await import('../src/data/admin-catalog');
+    const { addProductImage, deleteProductImage, makeFirstImage } = await import('../src/data/product-images');
+    const { getProductForEdit } = await import('../src/data/admin-catalog');
     const pid = 'pc1';
     await addProductImage(env.DB, env.MEDIA, 'owner', pid, new File([png()], 'a.png', { type: 'image/png' }), 'Ảnh A');
     await addProductImage(env.DB, env.MEDIA, 'owner', pid, new File([png()], 'b.png'), '');
@@ -347,7 +350,7 @@ describe('nén WebP khi tải ảnh', () => {
   const kind = { ext: 'png', type: 'image/png' };
   const fake = (out: Uint8Array | Error) => ({ input: () => ({ transform: () => ({ output: async () => { if (out instanceof Error) throw out; return { response: () => new Response(out) }; } }) }) }) as unknown as ImagesBinding;
   it('dùng bản WebP nhỏ hơn, giữ nguyên bản khi lỗi / không nhỏ hơn / không có dịch vụ', async () => {
-    const { toWebp } = await import('../src/data/admin-catalog');
+    const { toWebp } = await import('../src/data/images');
     expect((await toWebp(fake(new Uint8Array(300)), big, kind)).ext).toBe('webp');
     expect((await toWebp(fake(new Error('x')), big, kind)).ext).toBe('png');
     expect((await toWebp(fake(new Uint8Array(3000)), big, kind)).ext).toBe('png');
