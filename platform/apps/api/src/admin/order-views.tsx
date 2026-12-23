@@ -6,7 +6,8 @@ import { DEBT_METHODS, ORDER_METHODS } from '../data/receipts';
 import { can, type Staff } from './auth';
 import { Ic, type AdminIcon } from './icons';
 import { METHOD_LABEL, PayDialog, PayList } from './payment-views';
-import { REFUND_VIEW } from './permissions';
+import { PAY_RECORD, REFUND_VIEW } from './permissions';
+import { canRequestRefund } from '../data/refunds';
 import { AdminLayout, fmtDay, FlashMsg, fmtTime, InvoiceNo, PayBadge, payState, PAY_LABEL, type Flash } from './views';
 import { lower, timeOf } from './order-list-view';
 
@@ -39,6 +40,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
   const act = (name: string) => `/quan-tri/don-hang/${o.code}/${name}`;
   const pickup = a.ward === ''; // khách nhận tại cửa hàng: không có gì để giao
   const w = can(staff, 'orders.write');
+  const record = can(staff, PAY_RECORD);
   const sw = can(staff, 'shipments.write');
   const money = can(staff, REFUND_VIEW);
   const inv = o.invoice_info ? JSON.parse(o.invoice_info) as { companyName: string; taxCode: string; address: string; email?: string } : null;
@@ -47,7 +49,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
   const paid = o.on_credit ? credit?.paid ?? 0 : received;
   const closed = ['cancelled', 'returning', 'returned'].includes(status);
   const due = closed ? 0 : o.on_credit ? credit?.remaining ?? 0 : o.payment_status === 'unpaid' ? Math.max(0, o.total - received) : 0;
-  const canPay = due > 0 && (o.on_credit ? can(staff, 'debts.write') && !!credit : w);
+  const canPay = due > 0 && (o.on_credit ? can(staff, 'debts.write') && !!credit : record);
   const showMoney = o.on_credit ? !!credit : money;
   const ghnCod = shipments.find((s) => s.carrier === 'ghn' && s.status !== 'cancelled' && s.cod_amount > 0 && ['handed_over', 'shipping'].includes(status))?.cod_amount;
   const live = shipments.filter((s) => s.status !== 'cancelled').at(-1);
@@ -106,7 +108,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
     ...refunds.map((r) => ({ at: r.created_at, title: `Yêu cầu hoàn ${formatVnd(r.amount)}`, who: r.created_by_name ?? 'Hệ thống', reason: r.reason as string | null })),
     ...refunds.filter((r) => r.refunded_at).map((r) => ({ at: r.refunded_at!, title: `Đã hoàn ${formatVnd(r.amount)}`, who: r.refunded_by ?? 'Hệ thống', reason: r.note })),
   ].sort((x, y) => x.at - y.at);
-  const refundLink = w && !o.on_credit && received > 0 && o.payment_status !== 'refunded';
+  const refundLink = canRequestRefund(staff) && !o.on_credit && received > 0 && o.payment_status !== 'refunded';
   return (
     <AdminLayout title={o.code} staff={staff} nav={list.nav} parent={list}>
       <FlashMsg f={payForm && canPay ? { ok: flash?.ok } : flash} />
@@ -167,7 +169,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
             )}
             {!o.on_credit && money && <PayList csrf={staff.csrf} rows={d.payments.filter((p) => p.status === 'succeeded' || p.voided_at).map((p) => ({
               id: p.id, label: p.method ? METHOD_LABEL[p.method] ?? p.method : PAY_LABEL[p.provider] ?? p.provider, amount: p.amount, when: fmtTime(p.paid_at), staff: p.staff_name, reference: p.reference ?? p.provider_ref, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at,
-              voidAction: w && p.provider !== 'payos' && !closed && ['unpaid', 'paid'].includes(o.payment_status) && (can(staff, 'refunds.write') || p.staff_id === staff.id) ? act(`thanh-toan/${p.id}/huy`) : undefined,
+              voidAction: record && p.provider !== 'payos' && !closed && ['unpaid', 'paid'].includes(o.payment_status) && (can(staff, 'refunds.write') || p.staff_id === staff.id) ? act(`thanh-toan/${p.id}/huy`) : undefined,
             }))} />}
             {!!o.on_credit && credit && <PayList csrf={staff.csrf} rows={credit.payments.map((p) => ({ id: p.id, label: METHOD_LABEL[p.method] ?? p.method, amount: p.amount, when: fmtDay(p.paid_at), staff: p.staff_name, reference: p.reference, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at }))} />}
             {!!o.on_credit && credit && <p class="muted">Đã thu gồm cả phần trừ từ công nợ tổng. <a href={`/quan-tri/cong-no/${credit.accountId}`}>Xem công nợ của đại lý</a></p>}

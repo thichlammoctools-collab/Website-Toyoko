@@ -30,7 +30,7 @@ const page = async (c: Context<AppEnv>, f: AssignQuery, flash?: Flash, status: 2
   return c.html(<SalesAssignPage staff={staff} rows={rows} total={all.length} waiting={all.filter(needsSale).length} debts={debts} loads={loads} options={options} retail={retail} revenue={revenue} f={f} flash={flash} />, status);
 };
 
-salesAssign.get('/', requireStaff('customers.read'), (c) => {
+salesAssign.get('/', requireStaff('sales.assign'), (c) => {
   const ok = c.req.query('ok');
   return page(c, queryOf((k) => c.req.query(k)), ok ? { ok } : undefined);
 });

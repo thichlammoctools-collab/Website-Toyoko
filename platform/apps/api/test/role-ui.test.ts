@@ -115,6 +115,33 @@ describe('giao diện theo vai trò', () => {
     expect(await page('/quan-tri/cong-no/ra', ck.accountant!)).toContain('300.000');
   });
 
+  it('Tổng quan và chuông chỉ nhắc việc vai trò đó làm được', async () => {
+    const todo = async (who: string) => { const h = await page('/quan-tri/tong-quan', ck[who]!); return ['Chờ xác nhận', 'Cần đóng gói', 'Yêu cầu đặt trước', 'Mới đặt, chờ tiền về', 'Yêu cầu hoàn tiền', 'Yêu cầu bảo hành', 'Sắp hết hàng'].filter((x) => h.includes(`<span>${x}</span>`)); };
+    expect(await todo('sales')).toEqual(['Chờ xác nhận', 'Yêu cầu đặt trước', 'Mới đặt, chờ tiền về', 'Yêu cầu bảo hành']);
+    expect(await todo('warehouse')).toEqual(['Cần đóng gói', 'Sắp hết hàng']);
+    expect(await todo('accountant')).toEqual(['Mới đặt, chờ tiền về', 'Yêu cầu hoàn tiền']);
+    expect(await todo('stock')).toEqual([]);
+    const bell = (who: string) => page('/quan-tri/thong-bao/moi', ck[who]!);
+    expect(await bell('warehouse')).toContain('ROLE1'); // đã xác nhận, chờ đóng gói
+    expect(await bell('sales')).not.toContain('ROLE1');
+    expect(await bell('accountant')).toContain('Yêu cầu hoàn tiền'); expect(await bell('sales')).not.toContain('Yêu cầu hoàn tiền');
+  });
+
+  it('menu: Phân công sale chỉ cho người được phân công, kế toán ghi nhận tiền và hoàn tiền ngay trên đơn', async () => {
+    expect(await page('/quan-tri/tong-quan', ck.sales!)).not.toContain('phan-cong-sale'); expect((await get('/quan-tri/phan-cong-sale', ck.sales!)).status).toBe(403);
+    const owner = await page('/quan-tri/tong-quan', ck.chu!);
+    expect(owner).toContain('phan-cong-sale'); expect(owner).toMatch(/Nhân sự<\/div><a href="\/quan-tri\/luong-thuong-sale"/);
+    await env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, subtotal, total, customer_name, customer_phone, shipping_address, created_at, updated_at) VALUES ('r4', 'ROLE4', 'web', 'confirmed', 'bank_transfer', 300000, 300000, 'Khách', '0938895970', '{}', ?, ?)`).bind(now, now).run();
+    const html = await page('/quan-tri/don-hang/ROLE4', ck.accountant!);
+    expect(html).toContain('data-dialog="pay"'); expect(html).not.toContain('Huỷ đơn');
+    const csrf = /name="_csrf" value="([^"]+)"/.exec(html)![1]!;
+    const pay = (who: string, path: string, body: Record<string, string>) => (exports as { default: Fetcher }).default.fetch(`https://shop.test/quan-tri/don-hang/ROLE4/${path}`, { method: 'POST', redirect: 'manual', headers: { cookie: ck[who]! }, body: new URLSearchParams({ _csrf: csrf, ...body }) });
+    expect((await pay('accountant', 'da-nhan-tien', {})).status).toBe(303);
+    expect(await page('/quan-tri/don-hang/ROLE4', ck.accountant!)).toContain('/quan-tri/hoan-tien/tao?don=ROLE4');
+    expect((await pay('accountant', 'xac-nhan', {})).status).toBe(403);
+    expect(await page('/quan-tri/don-hang/ROLE4', ck.warehouse!)).not.toContain('data-dialog="pay"');
+  });
+
   it('ô Cần đóng gói mở đúng cả đơn đã xác nhận và đang đóng gói', async () => {
     const html = await page('/quan-tri/don-hang?status=confirmed,packing', ck.warehouse!);
     expect(html).toContain('ROLE1'); expect(html).toContain('ROLE2'); expect(html).not.toContain('ROLE3');

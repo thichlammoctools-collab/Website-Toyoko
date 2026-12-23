@@ -1,12 +1,13 @@
+import { countDeliveries } from './deliveries';
 import { debtSummary } from './groups';
 import { dealerBoard } from './dealer-stats';
 import { DAY, VN_OFFSET, vnDay, vnDayStart, vnMonthStart } from '../lib/vn-time';
 
 const DONE = "('delivered','completed')";
-interface Perms { orders: boolean; reports: boolean; inventory: boolean; warranty: boolean; refunds: boolean; debts: boolean; customers: boolean }
+interface Perms { orders: boolean; reports: boolean; inventory: boolean; warranty: boolean; refunds: boolean; debts: boolean; customers: boolean; /** Mã nhân viên đi giao, để đếm đơn của riêng người đó. */ courier?: string }
 
 export interface Dashboard {
-  todo?: { preorders: number; pendingConfirm: number; pendingPayment: number; packing: number; inTransit: number; returning: number; refunds: number; claims: number; activations: number; lowStock: number };
+  todo?: { preorders: number; pendingConfirm: number; pendingPayment: number; packing: number; inTransit: number; returning: number; refunds: number; claims: number; activations: number; lowStock: number; deliveries: number };
   orders?: { today: number; month: number; latest: { code: string; status: string; total: number; customer_name: string; customer_type: string; created_at: number }[] };
   sales?: { today: number; yesterday: number; month: number; lastMonth: number; lastMonthSamePeriod: number; days: { day: string; revenue: number; orders: number }[]; top: { sku: string; name: string; quantity: number; revenue: number }[] };
   debts?: { owed: number; overdue: number; overdueCustomers: number; customers: number };
@@ -30,10 +31,11 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
       one(db, 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', today), one(db, 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', month),
       db.prepare('SELECT code, status, total, customer_name, customer_type, created_at FROM orders ORDER BY created_at DESC LIMIT 5').all<NonNullable<Dashboard['orders']>['latest'][number]>(),
     ]);
-    out.todo = { preorders: pre, pendingConfirm: pc, pendingPayment: pp, packing: pk, inTransit: it, returning: rt, refunds: 0, claims: 0, activations: 0, lowStock: 0 };
+    out.todo = { preorders: pre, pendingConfirm: pc, pendingPayment: pp, packing: pk, inTransit: it, returning: rt, refunds: 0, claims: 0, activations: 0, lowStock: 0, deliveries: 0 };
     out.orders = { today: today_, month: month_, latest: latest.results };
   })());
-  const extra = { refunds: 0, claims: 0, activations: 0, lowStock: 0 };
+  const extra = { refunds: 0, claims: 0, activations: 0, lowStock: 0, deliveries: 0 };
+  if (p.courier) jobs.push(countDeliveries(db, p.courier).then((n) => { extra.deliveries = n; }));
   if (p.refunds) jobs.push(one(db, "SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'").then((n) => { extra.refunds = n; }));
   if (p.warranty) jobs.push(one(db, "SELECT COUNT(*) AS n FROM warranty_claims WHERE status IN ('received','repairing')").then((n) => { extra.claims = n; }), one(db, "SELECT COUNT(*) AS n FROM warranty_requests WHERE status = 'pending'").then((n) => { extra.activations = n; }));
   if (p.inventory) jobs.push(one(db, "SELECT COUNT(*) AS n FROM inventory inv JOIN product_variants v ON v.id = inv.variant_id JOIN products pr ON pr.id = v.product_id WHERE inv.on_hand - inv.reserved <= 3 AND pr.status = 'active' AND v.is_active = 1").then((n) => { extra.lowStock = n; }));
@@ -57,6 +59,6 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
     out.dealers = (await dealerBoard(db, now)).filter((d) => d.sales > 0).slice(0, 5).map((d) => ({ id: d.id, label: d.company_name || d.name || d.email, sales: d.sales, group: d.group_name }));
   })());
   await Promise.all(jobs);
-  if (p.orders || p.refunds || p.warranty || p.inventory) out.todo = { preorders: 0, pendingConfirm: 0, pendingPayment: 0, packing: 0, inTransit: 0, returning: 0, ...out.todo, ...extra };
+  if (p.courier || p.orders || p.refunds || p.warranty || p.inventory) out.todo = { preorders: 0, pendingConfirm: 0, pendingPayment: 0, packing: 0, inTransit: 0, returning: 0, ...out.todo, ...extra };
   return out;
 }

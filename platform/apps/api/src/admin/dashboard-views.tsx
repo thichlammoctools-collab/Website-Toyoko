@@ -1,7 +1,8 @@
 import { type AdminIcon, Ic } from './icons';
 import { can, type Staff } from './auth';
 import { type Dashboard } from '../data/dashboard';
-import { REFUND_VIEW } from './permissions';
+import { isCourier, PAY_RECORD } from './permissions';
+import { DELIVERIES_PATH } from './delivery-views';
 import { AdminLayout, Empty, fmtDay, fmtTime, PageHead, PAY_LABEL } from './views';
 import { formatVnd, ORDER_STATUS_LABEL } from '@toyoko/shared';
 import type { Retail } from '../data/retail';
@@ -23,21 +24,23 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
   const todo = d.todo;
   /** `icon` là việc cửa hàng phải làm: có việc thì lên hàng nổi bật. Không có `icon` chỉ là số để theo dõi. */
   interface Todo { label: string; n: number; href: string; icon?: AdminIcon }
+  // Chỉ liệt kê việc người này được quyền làm; đơn hay phiếu chỉ được xem thì không nhắc.
   const items: Todo[] = todo ? [
-    ...(can(staff, 'orders.read') ? [
-      { label: 'Chờ xác nhận', n: todo.pendingConfirm, href: '/quan-tri/don-hang?status=pending_confirm', icon: 'clock' },
-      { label: 'Cần đóng gói', n: todo.packing, href: '/quan-tri/don-hang?status=confirmed,packing', icon: 'box' },
-      { label: 'Yêu cầu đặt trước', n: todo.preorders, href: '/quan-tri/dat-truoc', icon: 'bag' },
-      { label: 'Mới đặt', n: todo.pendingPayment, href: '/quan-tri/don-hang?status=pending_payment' },
+    ...(isCourier(staff) ? [{ label: 'Đơn tôi cần giao', n: todo.deliveries, href: DELIVERIES_PATH, icon: 'truck' } satisfies Todo] : []),
+    ...(can(staff, 'orders.write') ? [{ label: 'Chờ xác nhận', n: todo.pendingConfirm, href: '/quan-tri/don-hang?status=pending_confirm', icon: 'clock' } satisfies Todo] : []),
+    ...(can(staff, 'shipments.write') ? [{ label: 'Cần đóng gói', n: todo.packing, href: '/quan-tri/don-hang?status=confirmed,packing', icon: 'box' } satisfies Todo] : []),
+    ...(can(staff, 'orders.write') ? [{ label: 'Yêu cầu đặt trước', n: todo.preorders, href: '/quan-tri/dat-truoc', icon: 'bag' } satisfies Todo] : []),
+    ...(can(staff, PAY_RECORD) ? [{ label: 'Mới đặt, chờ tiền về', n: todo.pendingPayment, href: '/quan-tri/don-hang?status=pending_payment' } satisfies Todo] : []),
+    ...(can(staff, 'shipments.write') ? [
       { label: 'Đang giao', n: todo.inTransit, href: '/quan-tri/don-hang?status=handed_over,shipping' },
       { label: 'Đang hoàn hàng', n: todo.returning, href: '/quan-tri/don-hang?status=returning' },
     ] satisfies Todo[] : []),
-    ...(can(staff, REFUND_VIEW) ? [{ label: 'Yêu cầu hoàn tiền', n: todo.refunds, href: '/quan-tri/hoan-tien', icon: 'back' } satisfies Todo] : []),
-    ...(can(staff, 'warranty.read') ? [
+    ...(can(staff, 'refunds.write') ? [{ label: 'Yêu cầu hoàn tiền', n: todo.refunds, href: '/quan-tri/hoan-tien', icon: 'back' } satisfies Todo] : []),
+    ...(can(staff, 'warranty.write') ? [
       { label: 'Kích hoạt bảo hành chờ duyệt', n: todo.activations, href: '/quan-tri/bao-hanh/cho-duyet', icon: 'shield' },
       { label: 'Yêu cầu bảo hành', n: todo.claims, href: '/quan-tri/bao-hanh/yeu-cau', icon: 'shield' },
     ] satisfies Todo[] : []),
-    ...(can(staff, 'inventory.read') ? [{ label: 'Sắp hết hàng', n: todo.lowStock, href: '/quan-tri/ton-kho?loc=can-nhap' } satisfies Todo] : []),
+    ...(can(staff, 'inventory.write') ? [{ label: 'Sắp hết hàng', n: todo.lowStock, href: '/quan-tri/ton-kho?loc=can-nhap' } satisfies Todo] : []),
   ] : [];
   const hot = items.filter((i) => i.icon && i.n > 0);
   const rest = items.filter((i) => !hot.includes(i));
@@ -55,9 +58,9 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
       <div class="dash">
         <header>
           <h1>Tổng quan</h1>
-          <p>Theo dõi doanh thu, đơn hàng và các việc cần xử lý.</p>
+          <p>{d.sales ? 'Theo dõi doanh thu, đơn hàng và các việc cần xử lý.' : 'Các việc cần bạn xử lý.'}</p>
         </header>
-        {!d.todo && !d.sales && !d.debts && !d.dealers && <p class="muted">Tài khoản của bạn chưa được cấp quyền xem số liệu. Mở menu để vào phần việc của bạn.</p>}
+        {items.length === 0 && !d.sales && !d.orders && !d.debts && !d.dealers && <p class="muted">Trang này chưa có số liệu hay việc nào thuộc phần của bạn. Mở menu để vào phần việc của bạn.</p>}
         {(d.sales || d.orders || d.debts) && (
           <div class="kpis">
             {d.sales && <Kpi href={report(today, today)} label="Doanh thu hôm nay" icon="chart" value={formatVnd(d.sales.today)} note={`Hôm qua ${formatVnd(d.sales.yesterday)} (${pct(d.sales.today, d.sales.yesterday)})`} />}

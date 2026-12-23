@@ -111,7 +111,7 @@ export function BonusPage({ staff, b, team, flash, form }: { staff: Staff; b: Bo
         <Kpi label={`Thưởng${guess}`} value={b.total.bonus} note={b.store > 0 ? `Bằng ${pct(Math.round((b.total.bonus * 10_000) / b.store))} doanh thu cửa hàng` : now ? 'Chốt khi hết tháng' : 'Đã hết tháng'} />
         <Kpi label={`Tổng phải trả${guess}`} value={b.total.base + b.total.bonus} note="Lương cứng + thưởng" cls="sb-red" />
       </div>
-      {b.unassigned > 0 && <p class="alert">Có {formatVnd(b.unassigned)} đã thu trong tháng chưa tính cho sale nào, vì lúc ghi nhận tiền chưa có sale phụ trách. {can(staff, 'customers.read') && <a href="/quan-tri/phan-cong-sale">Phân công sale</a>}</p>}
+      {b.unassigned > 0 && <p class="alert">Có {formatVnd(b.unassigned)} đã thu trong tháng chưa tính cho sale nào, vì lúc ghi nhận tiền chưa có sale phụ trách. {can(staff, 'sales.assign') && <a href="/quan-tri/phan-cong-sale">Phân công sale</a>}</p>}
       <nav class="tabs" aria-label="Bộ phận"><Tab label="Tất cả" />{BASES.map((k) => <Tab k={k} label={TEAM_LABEL[k]} />)}</nav>
       {rows.length === 0 ? <EmptyList title="Chưa có nhân viên nào" text={team ? 'Bộ phận theo cách tính thưởng đã chọn cho từng người. Bấm Sửa ở một nhân viên để đổi cách tính.' : 'Tạo tài khoản nhân viên, rồi thiết lập lương thưởng tại đây.'} /> : (
         <div class="sb-box">

@@ -7,12 +7,13 @@ import { PAY_FILTERS } from '../data/pay-state';
 import { addNote, getOrderDetail, listOrders, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffPacked, staffStartPacking } from '../data/admin-orders';
 import { creditOrderState, recordDebtPayment } from '../data/groups';
 import { can, requireStaff } from './auth';
-import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
+import { INVOICE_EDIT, PAY_RECORD, REFUND_VIEW } from './permissions';
 import { OrderDetailPage } from './order-views';
 import { OrdersPage } from './order-list-view';
 import { PackPage } from './order-pack-view';
 import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
+import { DELIVERIES_PATH } from './delivery-views';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { activeGhn } from '../data/integrations';
 import { getShopSettings } from '../data/shop-config';
@@ -58,7 +59,8 @@ const detail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422
   return c.html(<OrderDetailPage staff={staff} d={d} shipments={shipments} ghnEnabled={!!ghn} storeEnabled={settings.shipping.store} couriers={couriers} flash={flash} credit={credit} payForm={payForm} />, status);
 };
 
-orders.get('/don-hang/:code', requireStaff('orders.read'), (c) => detail(c, flashOf(c)));
+// Người giao quét mã QR trên phiếu thì tới đúng thẻ đơn đó ở trang Đơn tôi giao.
+orders.get('/don-hang/:code', requireStaff(['orders.read', 'deliveries.own']), (c) => (can(c.get('staff'), 'orders.read') ? detail(c, flashOf(c)) : c.redirect(`${DELIVERIES_PATH}?don=${encodeURIComponent(c.req.param('code').toUpperCase())}`, 302)));
 // Trang đóng gói của kho: chỉ mở khi đơn đang ở bước đóng gói, còn lại quay về trang đơn
 orders.get('/don-hang/:code/dong-goi', requireStaff('shipments.write'), async (c) => {
   const d = await getOrderDetail(c.env.DB, c.req.param('code'));
@@ -66,7 +68,7 @@ orders.get('/don-hang/:code/dong-goi', requireStaff('shipments.write'), async (c
   return c.html(<PackPage staff={c.get('staff')} d={d} flash={flashOf(c)} />);
 });
 
-const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm = 'orders.write', next = '') =>
+const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, staffId: string) => Promise<unknown>, perm: string | string[] = 'orders.write', next = '') =>
   orders.post(`/don-hang/:code/${name}`, requireStaff(perm), async (c) => {
     const code = c.req.param('code');
     try {
@@ -80,14 +82,14 @@ const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, st
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
 act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write', '/dong-goi');
 act('da-dong-goi', 'Đã xác nhận đóng gói', async (c, code, id) => { const f = await c.req.parseBody(); await staffPacked(c.env.DB, code, id, [f.check1, f.check2, f.check3]); }, 'shipments.write', '/dong-goi');
-act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id));
+act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id), PAY_RECORD);
 // Đơn thường: người xử lý đơn ghi nhận. Đơn công nợ: người thu công nợ ghi nhận, tiền vào sổ công nợ của đại lý.
-orders.post('/don-hang/:code/thanh-toan', requireStaff(['orders.write', 'debts.write']), async (c) => {
+orders.post('/don-hang/:code/thanh-toan', requireStaff([...PAY_RECORD, 'debts.write']), async (c) => {
   const code = c.req.param('code'); const st = c.get('staff');
   const f = await c.req.parseBody({ all: true });
   const o = await c.env.DB.prepare('SELECT code, on_credit, customer_email FROM orders WHERE code = ?').bind(code).first<{ code: string; on_credit: number; customer_email: string | null }>();
   if (!o) return c.notFound();
-  if (!can(st, o.on_credit ? 'debts.write' : 'orders.write')) throw new ApiError(403, 'forbidden', 'Bạn không có quyền ghi nhận thanh toán cho đơn này');
+  if (!can(st, o.on_credit ? 'debts.write' : PAY_RECORD)) throw new ApiError(403, 'forbidden', 'Bạn không có quyền ghi nhận thanh toán cho đơn này');
   try {
     let ok = 'Đã ghi nhận thanh toán';
     if (o.on_credit) {
@@ -101,7 +103,7 @@ orders.post('/don-hang/:code/thanh-toan', requireStaff(['orders.write', 'debts.w
     throw e;
   }
 });
-act('thanh-toan/:pid/huy', 'Đã huỷ ghi nhận thanh toán', (c, code, id) => voidOrderPayment(c.env.DB, code, c.req.param('pid')!, { id, canApprove: can(c.get('staff'), 'refunds.write') }));
+act('thanh-toan/:pid/huy', 'Đã huỷ ghi nhận thanh toán', (c, code, id) => voidOrderPayment(c.env.DB, code, c.req.param('pid')!, { id, canApprove: can(c.get('staff'), 'refunds.write') }), PAY_RECORD);
 // Chứng từ có thông tin tài khoản khách nên chỉ mở cho người được xem tiền, không đi qua /media công khai.
 orders.get('/chung-tu/:id', requireStaff(), async (c) => {
   const r = await findReceipt(c.env.DB, c.req.param('id'));

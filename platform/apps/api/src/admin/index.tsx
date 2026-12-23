@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { ApiError, errorResponse, isPageFault, logFault } from '../lib/errors';
-import { REFUND_VIEW } from './permissions';
+import { APPLICATION_HANDLE, isCourier, PAY_RECORD } from './permissions';
 import { can, requireStaff, loadStaff } from './auth';
 import { AuditPage } from './audit-views';
 import { listAudit } from '../data/audit-log';
@@ -20,6 +20,7 @@ import { flashOf, OWNER, pageNo, qOf } from './request';
 import { loginRoutes } from './login';
 import { dashboard } from './dashboard';
 import { orders } from './orders';
+import { deliveries } from './deliveries';
 import { refundRoutes } from './refunds';
 import { staffRoutes } from './staff';
 import { products } from './products';
@@ -56,6 +57,7 @@ admin.get('/', (c) => c.redirect('/quan-tri/tong-quan', 302));
 admin.route('/', loginRoutes);
 admin.route('/', dashboard);
 admin.route('/', orders);
+admin.route('/', deliveries);
 admin.route('/', refundRoutes);
 admin.route('/', staffRoutes);
 admin.route('/', products);
@@ -80,9 +82,10 @@ admin.get('/nhat-ky', requireStaff('audit.read'), async (c) => {
   return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, f))} f={f} />);
 });
 
+/** Chuông chỉ báo việc người này làm được, không báo việc họ chỉ được xem. */
 const feedFor = (c: Context<AppEnv>) => {
   const s = c.get('staff');
-  return staffFeed(c.env.DB, { orders: can(s, 'orders.read'), warranty: can(s, 'warranty.read'), refunds: can(s, REFUND_VIEW), customers: can(s, 'customers.read'), bonus: !!s.bonus }, s.id);
+  return staffFeed(c.env.DB, { pay: can(s, PAY_RECORD), confirm: can(s, 'orders.write'), pack: can(s, 'shipments.write'), deliver: isCourier(s), warranty: can(s, 'warranty.write'), refunds: can(s, 'refunds.write'), applications: can(s, APPLICATION_HANDLE), bonus: !!s.bonus }, s.id);
 };
 /** Ai cũng xem được việc mới thuộc phần mình; phần email chỉ chủ cửa hàng. */
 const notifyPage = async (c: Context<AppEnv>, tab: NotifyTab, flash?: Flash, status: 200 | 422 = 200) => {
