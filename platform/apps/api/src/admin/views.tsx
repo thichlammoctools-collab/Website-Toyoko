@@ -37,7 +37,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
         <script src="/assets/admin.js?v=28" defer></script>
-        {staff?.isSale && <script src="/assets/admin-push.js?v=1" defer></script>}
+        {(staff?.bonus || nav === 'my-sales') && <script src="/assets/admin-push.js?v=2" defer></script>}
       </head>
       <body>
         {staff ? (
@@ -89,7 +89,7 @@ function navGroups(staff: Staff): NavGroup[] {
   const groups: NavGroup[] = [
     { title: '', items: [
       { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: 'grid', show: true },
-      { key: 'my-sales', path: 'doanh-thu-cua-toi', label: 'Doanh thu của tôi', icon: 'chart', show: !!staff.isSale },
+      { key: 'my-sales', path: 'doanh-thu-cua-toi', label: staff.bonus === 'sales' ? 'Doanh thu của tôi' : 'Thưởng của tôi', icon: 'chart', show: !!staff.bonus },
     ] },
     { title: 'Bán hàng', items: [
       { key: 'orders-retail', path: 'don-le', label: 'Đơn lẻ', icon: 'doc', show: can(staff, 'orders.read') },
@@ -111,7 +111,7 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
       { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
       { key: 'sales', path: 'phan-cong-sale', label: 'Phân công sale', icon: 'person', show: can(staff, 'customers.read') },
-      { key: 'bonus', path: 'luong-thuong-sale', label: 'Lương thưởng sale', icon: 'card', show: can(staff, 'payroll.write') },
+      { key: 'bonus', path: 'luong-thuong-sale', label: 'Lương thưởng', icon: 'card', show: can(staff, 'payroll.write') },
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
     ] },
     { title: 'Báo cáo', items: [

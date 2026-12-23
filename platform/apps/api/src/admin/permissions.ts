@@ -31,7 +31,7 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'reports.read', label: 'Xem báo cáo' },
     { key: 'reports.export', label: 'Xuất báo cáo ra Excel, bản in' },
     { key: 'exports.write', label: 'Xuất file cho MISA, danh sách đơn và khách' },
-    { key: 'payroll.write', label: 'Xem và thiết lập lương thưởng của mọi sale' },
+    { key: 'payroll.write', label: 'Xem và thiết lập lương thưởng của mọi nhân viên' },
     { key: 'audit.read', label: 'Xem nhật ký thao tác' },
   ] },
 ];

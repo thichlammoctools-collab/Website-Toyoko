@@ -8,8 +8,8 @@ import { AuditPage } from './audit-views';
 import { listAudit } from '../data/audit-log';
 import { shopConfig } from './shop-config';
 import { salesAssign } from './sales-assign';
-import { salesBonus } from './sales-bonus';
-import { sendSalePushes } from '../data/sale-push';
+import { bonusRoutes } from './bonus';
+import { sendBonusPushes } from '../data/bonus-push';
 import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { type Flash, MessagePage } from './views';
@@ -44,7 +44,7 @@ admin.use('*', async (c, next) => {
 // Tiền vừa ghi nhận, huỷ hoặc hoàn: báo ngay cho sale phụ trách. Cron mỗi phút gửi nốt nếu lần này không chạy được.
 admin.use('*', async (c, next) => {
   await next();
-  if (c.req.method === 'POST' && c.res.status === 303 && /\/(thanh-toan|da-nhan-tien|hoan-xong)(\/|$)/.test(c.req.path)) c.executionCtx.waitUntil(sendSalePushes(c.env).catch((e) => console.error('sale push failed', e)));
+  if (c.req.method === 'POST' && c.res.status === 303 && /\/(thanh-toan|da-nhan-tien|hoan-xong|da-giao|da-dong-goi|huy|hoan-hang)(\/|$)/.test(c.req.path)) c.executionCtx.waitUntil(sendBonusPushes(c.env).catch((e) => console.error('sale push failed', e)));
 });
 admin.get('/manifest.webmanifest', (c) => c.json({
   id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/tong-quan', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
@@ -61,7 +61,7 @@ admin.route('/', staffRoutes);
 admin.route('/', products);
 admin.route('/', stock);
 admin.route('/phan-cong-sale', salesAssign);
-admin.route('/', salesBonus);
+admin.route('/', bonusRoutes);
 admin.route('/', promo);
 admin.route('/', shopConfig);
 admin.route('/', customers);
@@ -82,7 +82,7 @@ admin.get('/nhat-ky', requireStaff('audit.read'), async (c) => {
 
 const feedFor = (c: Context<AppEnv>) => {
   const s = c.get('staff');
-  return staffFeed(c.env.DB, { orders: can(s, 'orders.read'), warranty: can(s, 'warranty.read'), refunds: can(s, REFUND_VIEW), customers: can(s, 'customers.read'), sales: s.isSale }, s.id);
+  return staffFeed(c.env.DB, { orders: can(s, 'orders.read'), warranty: can(s, 'warranty.read'), refunds: can(s, REFUND_VIEW), customers: can(s, 'customers.read'), bonus: !!s.bonus }, s.id);
 };
 /** Ai cũng xem được việc mới thuộc phần mình; phần email chỉ chủ cửa hàng. */
 const notifyPage = async (c: Context<AppEnv>, tab: NotifyTab, flash?: Flash, status: 200 | 422 = 200) => {

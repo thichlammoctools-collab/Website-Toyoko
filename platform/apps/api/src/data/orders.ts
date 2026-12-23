@@ -7,6 +7,7 @@ import { deductStatements, restockStatements } from './stock';
 import { type Buyer, type LineAdjust, quoteCart } from './cart-quote';
 import { releaseReservations, reserveStock } from './reservations';
 import { findOrder, type OrderRow } from './order-lookup';
+import { deliveredCredit, undoCredit } from './work-credits';
 
 // ───────────── Tạo đơn ─────────────
 export const SUPPORTED_PAYMENT_METHODS = ['cod', 'bank_transfer', 'payos'] as const;
@@ -185,6 +186,8 @@ export async function transitionOrder(db: D1Database, order: { id: string; statu
   if (effect === 'restock') stmts.push(...(await restockStatements(db, order.id, now)));
   // Giao xong không có nghĩa là đã nhận tiền (shipper còn giữ tiền thu hộ, đơn công nợ trả sau): nhân viên ghi nhận tiền riêng.
   if (to === 'delivered') stmts.push(db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL').bind(now, order.id));
+  if (to === 'delivered') stmts.push(deliveredCredit(db, order.id, now));
+  if (to === 'cancelled' || to === 'returning') stmts.push(undoCredit(db, order.id, now));
   if (to === 'cancelled') {
     stmts.push(
       db.prepare("UPDATE payments SET status = 'cancelled' WHERE order_id = ? AND status = 'pending'").bind(order.id),

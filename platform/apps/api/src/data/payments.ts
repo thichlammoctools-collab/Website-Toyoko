@@ -3,6 +3,7 @@ import { hmacHex, safeEqual, signString, type PayosConfig } from '../lib/payos';
 import { transitionOrder } from './orders';
 import type { OrderStatus } from '@toyoko/shared';
 import { orderCredit, ORPHAN_REASON } from './sales-credits';
+import { refundedCredit } from './work-credits';
 
 /** Số tiền còn phải hoàn cho đơn = tiền đã nhận − đã hoàn − đang chờ hoàn. */
 export async function refundableAmount(db: D1Database, orderId: string): Promise<number> {
@@ -53,6 +54,7 @@ export async function completeRefund(db: D1Database, requestId: string, by: { st
         WHEN COALESCE((SELECT SUM(amount) FROM refunds WHERE order_id = ?1), 0) >= COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = ?1 AND status = 'succeeded'), 0) THEN 'refunded'
         ELSE 'partially_refunded' END WHERE id = ?1`).bind(req.order_id, now),
     orderCredit(db, req.order_id, 'refund', now),
+    refundedCredit(db, req.order_id, now),
   ]);
 }
 

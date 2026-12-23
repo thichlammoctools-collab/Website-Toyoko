@@ -1,11 +1,11 @@
 import { formatVnd } from '@toyoko/shared';
-import { vnMonth } from './groups';
-import { eventText, levelText, MY_SALES_PATH } from './sale-push';
-import { monthStart, saleEvents } from './sales-bonus';
+import { vnMonth } from '../lib/vn-time';
+import { eventText, levelText, MY_SALES_PATH, worthTelling } from './bonus-push';
+import { bonusEvents, monthStart } from './bonus';
 
 /** Việc mới hiện ở chuông thông báo. Lấy thẳng từ dữ liệu nghiệp vụ nên việc xử lý xong thì tự biến mất. */
 export interface FeedItem { kind: 'retail' | 'dealer' | 'warranty' | 'preorder' | 'refund' | 'application' | 'sale' | 'level'; title: string; detail: string; note?: string; href: string; at: number; unread: boolean }
-export interface FeedPerms { orders: boolean; warranty: boolean; refunds: boolean; customers: boolean; /** Nhân viên này là sale: báo từng khoản thu của họ. */ sales?: boolean }
+export interface FeedPerms { orders: boolean; warranty: boolean; refunds: boolean; customers: boolean; /** Nhân viên này được tính thưởng: báo từng lần cộng, trừ và lúc lên mức. */ bonus?: boolean }
 export interface Feed { items: FeedItem[]; unread: number; more: boolean }
 
 const LIMIT = 50;
@@ -35,9 +35,9 @@ export async function staffFeed(db: D1Database, p: FeedPerms, staffId: string, n
     "SELECT name, phone, company_name, created_at FROM dealer_applications WHERE status = 'new' AND created_at >= ? ORDER BY created_at DESC LIMIT ?",
     (r) => ({ kind: 'application', title: 'Đăng ký đại lý mới', detail: [r.name, r.phone, r.company_name].filter(Boolean).join(' · '), href: '/quan-tri/dang-ky-dai-ly?loc=moi', at: r.created_at })));
 
-  if (p.sales) jobs.push(saleEvents(db, staffId, monthStart(vnMonth(from))).then((list) => list.filter((e) => e.at >= from).flatMap((e): Row[] => [
+  if (p.bonus) jobs.push(bonusEvents(db, staffId, monthStart(vnMonth(from))).then((list) => list.filter((e) => e.at >= from).flatMap((e): Row[] => [
     ...(e.levelUp ? [{ kind: 'level' as const, ...levelText(e), href: MY_SALES_PATH, at: e.at }] : []),
-    { kind: 'sale', ...eventText(e), href: MY_SALES_PATH, at: e.at },
+    ...(worthTelling(e) ? [{ kind: 'sale' as const, ...eventText(e), href: MY_SALES_PATH, at: e.at }] : []),
   ])));
 
   const [seen, parts] = await Promise.all([

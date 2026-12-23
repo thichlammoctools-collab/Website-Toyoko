@@ -4,7 +4,6 @@ import { ApiError } from '../lib/errors';
 import { debtCredit, debtVoidCredit } from './sales-credits';
 import { DEBT_METHODS, lineId, parsePayForm, withReceipts, type Media } from './receipts';
 import { DAY, dayRange, VN_OFFSET, vnDayStart, vnMonth, vnMonthStart } from '../lib/vn-time';
-export { vnMonth } from '../lib/vn-time';
 
 export interface Terms {
   group_id: string; name: string; discount_percent: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; credit_limit: number; free_ship_threshold: number | null;
