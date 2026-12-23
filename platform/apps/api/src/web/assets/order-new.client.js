@@ -54,7 +54,7 @@
   /** Đánh dấu chỗ thiếu ngay tại ô; trả về ô đầu tiên còn lỗi. */
   function check() {
     var picked = !data.dealer || !!fld.dealer_id.value;
-    if (data.dealer) fieldErr(fld.dealer_id, picked ? '' : 'Vui lòng chọn đại lý.');
+    if (data.dealer) fieldErr($('on-dealer'), picked ? '' : 'Vui lòng chọn đại lý.');
     // Chưa chọn đại lý thì người liên hệ và số điện thoại sẽ được điền sẵn, chưa cần báo
     fieldErr(fld.name, !picked || fld.name.value.trim() ? '' : data.dealer ? 'Vui lòng nhập người liên hệ.' : 'Vui lòng nhập họ và tên.');
     var phone = fld.phone.value.trim();
@@ -75,6 +75,22 @@
         return j.data;
       });
     }, function () { throw new Error('Mất kết nối mạng, vui lòng thử lại'); });
+  }
+
+  function chosenDealer() { return data.dealer ? data.dealers.find(function (d) { return d.id === fld.dealer_id.value; }) : null; }
+  /** Danh sách gợi ý dưới một ô: mũi tên để di chuyển, Escape để đóng. */
+  function listKeys(list, input, close) {
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close();
+      var first = e.key === 'ArrowDown' && !list.hidden && list.parentNode.contains(input) && list.querySelector('button');
+      if (first) { e.preventDefault(); first.focus(); }
+    });
+    list.addEventListener('keydown', function (e) {
+      if (!list.parentNode.contains(input)) return;
+      var at = document.activeElement, to = e.key === 'ArrowDown' ? at.nextElementSibling : e.key === 'ArrowUp' ? at.previousElementSibling || input : null;
+      if (to) { e.preventDefault(); to.focus(); }
+      if (e.key === 'Escape') { input.focus(); close(); }
+    });
   }
 
   // ── Chọn sản phẩm ──
@@ -185,8 +201,8 @@
   function writeItems() { fld.items.value = JSON.stringify(cart.map(function (l) { return { id: l.v.id, qty: l.qty, discountKind: l.kind, discount: l.discount, note: l.note }; })); }
   /** Cột tóm tắt bên phải luôn khớp với biểu mẫu. */
   function summary() {
-    var pick = data.dealer && fld.dealer_id.selectedOptions[0], way = form.querySelector('[name=payment]:checked + span');
-    $('on-who').textContent = data.dealer ? (fld.dealer_id.value ? pick.textContent.replace(/ \([^()]*\)$/, '') : '—') : fld.name.value.trim() || '—';
+    var pick = chosenDealer(), way = form.querySelector('[name=payment]:checked + span');
+    $('on-who').textContent = data.dealer ? (pick ? pick.label : '—') : fld.name.value.trim() || '—';
     $('on-count').textContent = cart.reduce(function (n, l) { return n + l.qty; }, 0) + ' sản phẩm';
     $('on-pay').textContent = way ? way.textContent : '';
     lockSubmit(); if (tried) check();
@@ -236,26 +252,47 @@
     }
   }
   if (data.dealer) {
-    // Tìm đại lý theo tên, email hoặc số điện thoại; ô chọn bên dưới giữ kết quả
-    var find = $('on-dealer'), found = $('on-dealers');
-    var options = [].slice.call(fld.dealer_id.options, 1).map(function (o) { return { o: o, key: plain(o.textContent + ' ' + o.dataset.phone) }; });
+    // Một ô vừa tìm vừa chọn: bấm vào thì hiện danh sách, gõ để lọc; chọn xong ô đổi thành thẻ đại lý kèm nút đổi
+    var find = $('on-dealer'), found = $('on-dealers'), box = $('on-dealer-box');
+    data.dealers.forEach(function (d) { d.key = plain(d.label + ' ' + d.email + ' ' + d.phone); });
+    var closeDealers = function () {
+      var d = chosenDealer();
+      found.hidden = true; find.value = '';
+      $('on-dealer-find').hidden = !!d; $('on-chosen').hidden = !d;
+      if (!d) return;
+      var text = $('on-chosen').firstChild; text.textContent = d.label;
+      text.appendChild(el('small', '', dealerSub(d)));
+    };
+    var dealerSub = function (d) { return [d.phone, d.email].filter(Boolean).join(' · '); };
     var showDealers = function () {
       var words = plain(find.value.trim()).split(/\s+/).filter(Boolean);
-      found.textContent = ''; found.hidden = !words.length;
-      if (found.hidden) return;
-      var hit = options.filter(function (d) { return words.every(function (w) { return d.key.indexOf(w) >= 0; }); });
+      found.textContent = ''; found.hidden = false;
+      var hit = data.dealers.filter(function (d) { return words.every(function (w) { return d.key.indexOf(w) >= 0; }); });
       if (!hit.length) found.appendChild(el('p', 'muted', 'Không tìm thấy đại lý.'));
-      hit.slice(0, 20).forEach(function (d) {
-        var b = el('button', '', d.o.textContent); b.type = 'button';
-        b.addEventListener('click', function () { fld.dealer_id.value = d.o.value; find.value = ''; found.hidden = true; fld.dealer_id.dispatchEvent(new Event('change', { bubbles: true })); });
+      hit.slice(0, 30).forEach(function (d) {
+        var b = el('button'), left = el('span', '', d.label); b.type = 'button';
+        left.appendChild(el('small', '', dealerSub(d))); b.appendChild(left);
+        b.addEventListener('click', function () {
+          var same = fld.dealer_id.value === d.id;
+          fld.dealer_id.value = d.id; closeDealers(); $('on-change').focus({ preventScroll: true });
+          if (!same) fld.dealer_id.dispatchEvent(new Event('change', { bubbles: true })); // chọn lại đúng đại lý đó thì giữ những gì đã sửa
+        });
         found.appendChild(b);
       });
+      if (hit.length > 30) found.appendChild(el('p', 'muted', 'Còn ' + (hit.length - 30) + ' đại lý khác, gõ thêm để lọc.'));
     };
     find.addEventListener('input', showDealers);
+    find.addEventListener('focus', showDealers);
+    find.addEventListener('click', function () { if (found.hidden) showDealers(); });
     find.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') found.hidden = true;
-      if (e.key === 'Enter') { e.preventDefault(); var first = found.querySelector('button'); if (first) first.click(); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var first = find.value.trim() && !found.hidden && found.querySelector('button'); if (first) first.click();
     });
+    listKeys(found, find, closeDealers);
+    $('on-change').addEventListener('click', function () { $('on-chosen').hidden = true; $('on-dealer-find').hidden = false; find.focus(); });
+    document.addEventListener('click', function (e) { if (!found.hidden && !e.composedPath().includes(box)) closeDealers(); });
+    form.addEventListener('focusin', function (e) { if (!found.hidden && !box.contains(e.target)) closeDealers(); });
     var was = fld.delivery.value;
     form.addEventListener('change', function (e) {
       if (e.target.name !== 'delivery') return;
@@ -351,15 +388,7 @@
           }, function () { /* gợi ý lỗi thì vẫn nhập tay được */ });
         }, 250);
       });
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') hide();
-        if (e.key === 'ArrowDown' && !list.hidden) { e.preventDefault(); list.querySelector('button').focus(); }
-      });
-    });
-    list.addEventListener('keydown', function (e) {
-      var to = e.key === 'ArrowDown' ? document.activeElement.nextElementSibling : e.key === 'ArrowUp' ? document.activeElement.previousElementSibling || list.parentNode.querySelector('input') : null;
-      if (to) { e.preventDefault(); to.focus(); }
-      if (e.key === 'Escape') { list.parentNode.querySelector('input').focus(); hide(); }
+      listKeys(list, input, hide);
     });
     document.addEventListener('click', function (e) { if (!list.contains(e.target) && inputs.indexOf(e.target) < 0) hide(); });
     form.addEventListener('focusin', function (e) { if (!list.hidden && !list.parentNode.contains(e.target)) hide(); });

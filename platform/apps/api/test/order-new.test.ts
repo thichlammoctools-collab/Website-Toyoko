@@ -301,7 +301,7 @@ describe('quyền và trang tạo đơn', () => {
     const le = await page('le');
     expect(le).not.toContain('77777'); expect(le).not.toContain('khoan </script>'); expect(le).toContain('khoan \\u003c/script> N1');
     const dl = await page('dai-ly');
-    expect(dl).toContain('77777'); expect(dl).toContain('Cty N (daily-n@d.test)'); expect(dl).not.toContain('le-n@d.test');
+    expect(dl).toContain('77777'); expect(dl).toContain('"label":"Cty N","email":"daily-n@d.test"'); expect(dl).not.toContain('le-n@d.test');
   });
 });
 
