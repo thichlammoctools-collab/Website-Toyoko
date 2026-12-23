@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { ApiError } from '../lib/errors';
 import { buildXlsx } from '../lib/xlsx';
-import { getVapid, subscribe, unsubscribe } from '../data/bonus-push';
+import { getVapid, sendTestPush, subscribe, unsubscribe } from '../data/bonus-push';
 import { BASES, bonusBoard, bonusSheet, monthLabel, monthOf, myBonus, savePlan, type Basis } from '../data/bonus';
 import { requireStaff } from './auth';
 import { BONUS_PATH, BonusPage, MyBonusPage, type PlanForm } from './bonus-views';
@@ -45,3 +45,6 @@ bonusRoutes.post(`${mine}/bat-thong-bao`, requireStaff(), async (c) => {
   try { await subscribe(c.env.DB, c.get('staff'), await c.req.parseBody()); return c.json({ ok: true }); } catch (e) { if (e instanceof ApiError) return c.json({ error: e.message }, 422); throw e; }
 });
 bonusRoutes.post(`${mine}/tat-thong-bao`, requireStaff(), async (c) => { await unsubscribe(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).endpoint ?? '')); return c.json({ ok: true }); });
+bonusRoutes.post(`${mine}/thu-thong-bao`, requireStaff(), async (c) => {
+  try { await sendTestPush(c.env, c.get('staff').id, String((await c.req.parseBody()).endpoint ?? '')); return c.json({ ok: true }); } catch (e) { if (e instanceof ApiError) return c.json({ error: e.message }, 422); throw e; }
+});

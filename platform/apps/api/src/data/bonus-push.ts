@@ -7,6 +7,7 @@ import { amountText, bonusEvents, monthLabel, monthStart, orders, pct, rateText,
 
 export const MY_SALES_PATH = '/quan-tri/doanh-thu-cua-toi';
 const KEY = 'webpush';
+const subjectOf = (env: Env) => `mailto:${env.MAIL_FROM ?? 'donhang@quangphugroup.com'}`;
 
 /** Cặp khoá ký thông báo, tự tạo ở lần dùng đầu. Hai yêu cầu cùng tạo thì cả hai đều dùng cặp được lưu trước. */
 export async function getVapid(db: D1Database, now = Date.now()): Promise<Vapid> {
@@ -24,6 +25,16 @@ export async function subscribe(db: D1Database, staff: { id: string; sessionId: 
     ON CONFLICT(endpoint) DO UPDATE SET staff_id = excluded.staff_id, session_id = excluded.session_id, p256dh = excluded.p256dh, auth = excluded.auth`).bind(t.endpoint, staff.id, staff.sessionId, t.p256dh, t.auth, now).run();
 }
 export const unsubscribe = (db: D1Database, staffId: string, endpoint: string) => db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND staff_id = ?').bind(endpoint, staffId).run();
+
+/** Gửi một thông báo mẫu tới đúng máy đang bấm, để nhân viên biết máy mình nhận được. */
+export async function sendTestPush(env: Env, staffId: string, endpoint: string, now = Date.now()): Promise<void> {
+  const db = env.DB;
+  const s = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint = ? AND staff_id = ?').bind(endpoint, staffId).first<PushTarget>();
+  if (!s) throw new ApiError(422, 'no_subscription', 'Máy này chưa bật thông báo');
+  const r = await sendPush(await getVapid(db, now), s, { title: 'Thông báo thử của Toyoko', body: 'Máy này nhận được thông báo lương thưởng.', url: MY_SALES_PATH, tag: `thu-${now}` }, subjectOf(env), now).catch(() => 'failed' as const);
+  if (r === 'gone') await db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(endpoint).run();
+  if (r !== 'ok') throw new ApiError(422, 'push_failed', r === 'gone' ? 'Máy này đã gỡ quyền thông báo. Tải lại trang rồi bật lại.' : 'Chưa gửi được thông báo thử. Đợi một phút rồi bấm lại.');
+}
 
 const signed = (n: number) => (n < 0 ? `−${formatVnd(-n)}` : `+${formatVnd(n)}`);
 const noteOf = (e: BonusEvent) => (e.result && e.result.level !== 'none' ? `Thưởng dự kiến tháng ${monthLabel(e.month)}: ${formatVnd(e.result.bonus)}` : undefined);
@@ -64,7 +75,7 @@ export async function sendBonusPushes(env: Env, now = Date.now()): Promise<numbe
   const vapid = await getVapid(db, now);
   const ids = new Set(fresh.map((r) => r.id));
   const since = monthStart(vnMonth(Math.min(...fresh.map((r) => r.created_at))));
-  const subject = `mailto:${env.MAIL_FROM ?? 'donhang@quangphugroup.com'}`;
+  const subject = subjectOf(env);
   let sent = 0;
   for (const staffId of new Set(subs.map((s) => s.staff_id))) {
     const events = (await bonusEvents(db, staffId, since)).filter((e) => ids.has(e.id) && (e.levelUp || worthTelling(e)));

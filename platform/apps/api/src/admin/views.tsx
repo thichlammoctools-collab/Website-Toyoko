@@ -57,7 +57,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
         <script src="/assets/admin.js?v=28" defer></script>
-        {staff?.bonus && <script src="/assets/admin-push.js?v=2" defer></script>}
+        {(staff?.bonus || nav === 'my-sales') && <script src="/assets/admin-push.js?v=2" defer></script>}
       </head>
       <body>
         {staff ? (

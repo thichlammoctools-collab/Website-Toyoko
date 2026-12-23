@@ -172,7 +172,7 @@ export function MyBonusPage({ staff, of, d, all }: { staff: Staff; of?: { id: st
       {!of && (
         <section class="ad-card sb-push" data-push hidden>
           <div><h2>Nhận thông báo trên điện thoại</h2><p class="muted" data-push-text={t.push}>{t.push}</p></div>
-          <button type="button" class="btn primary" data-push-on>Bật thông báo</button><button type="button" class="btn" data-push-off hidden>Tắt thông báo</button>
+          <button type="button" class="btn primary" data-push-on>Bật thông báo</button><button type="button" class="btn" data-push-test hidden>Gửi thử</button><button type="button" class="btn" data-push-off hidden>Tắt thông báo</button>
         </section>
       )}
       <section class="ad-card sb-hero">

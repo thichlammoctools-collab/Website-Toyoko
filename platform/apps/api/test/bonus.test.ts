@@ -195,7 +195,10 @@ describe('báo ngay khi có tiền', () => {
     const a = await order({ dealer: 'd1' }); await pay(a, 1_030_000, now + 60);
     const hit: string[] = [];
     const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => { hit.push(String(u).split('/').at(-1)!); expect(new Headers(init!.headers).get('authorization')).toMatch(/^vapid t=.+, k=.+/); return new Response(null, { status: String(u).endsWith('gone') ? 410 : 201 }); });
-    try { expect(await sendBonusPushes(env, now + 61)).toBe(1); expect(await sendBonusPushes(env, now + 62)).toBe(0); } finally { spy.mockRestore(); }
+    try {
+      expect((await post('/quan-tri/doanh-thu-cua-toi/thu-thong-bao', 'ha', { endpoint: to('bao').endpoint })).status).toBe(422); expect(hit).toEqual([]);
+      expect((await post('/quan-tri/doanh-thu-cua-toi/thu-thong-bao', 'ha', { endpoint: to('ha').endpoint })).status).toBe(200); expect(hit.splice(0)).toEqual(['ha']);
+      expect(await sendBonusPushes(env, now + 61)).toBe(1); expect(await sendBonusPushes(env, now + 62)).toBe(0); } finally { spy.mockRestore(); }
     expect(hit.sort()).toEqual(['gone', 'ha']);
     const left = async () => (await env.DB.prepare('SELECT endpoint FROM push_subscriptions ORDER BY endpoint').all<{ endpoint: string }>()).results.map((r) => r.endpoint.split('/').at(-1));
     expect(await left()).toEqual(['bao', 'ha']);

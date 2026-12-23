@@ -3,8 +3,8 @@
   var BASE = '/quan-tri/doanh-thu-cua-toi/';
   var csrf = (document.querySelector('input[name="_csrf"]') || {}).value;
   var card = document.querySelector('[data-push]');
-  var text = card && card.querySelector('[data-push-text]'), on = card && card.querySelector('[data-push-on]'), off = card && card.querySelector('[data-push-off]');
-  function say(t, showOn, showOff) { if (!card) return; card.hidden = false; if (t) text.textContent = t; on.hidden = !showOn; off.hidden = !showOff; }
+  var text = card && card.querySelector('[data-push-text]'), on = card && card.querySelector('[data-push-on]'), off = card && card.querySelector('[data-push-off]'), test = card && card.querySelector('[data-push-test]');
+  function say(t, showOn, showOff) { if (!card) return; card.hidden = false; if (t) text.textContent = t; on.hidden = !showOn; off.hidden = test.hidden = !showOff; }
   if (!csrf) return;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -35,6 +35,14 @@
         return x[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       }).then(save).then(ready);
     }).catch(function () { say('Chưa bật được thông báo. Anh chị kiểm tra mạng rồi bấm lại.', true, false); }).then(function () { on.disabled = false; });
+  });
+  test.addEventListener('click', function () {
+    test.disabled = true;
+    reg.then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {
+      if (!s) return ask();
+      return fetch(BASE + 'thu-thong-bao', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ _csrf: csrf, endpoint: s.endpoint }) }).then(function (r) { return r.json(); })
+        .then(function (r) { say(r.ok ? 'Đã gửi. Thông báo thử sẽ hiện trên máy này trong vài giây.' : r.error, false, true); });
+    }).catch(function () { say('Chưa gửi được thông báo thử. Anh chị kiểm tra mạng rồi bấm lại.', false, true); }).then(function () { test.disabled = false; });
   });
   off.addEventListener('click', function () {
     reg.then(function (r) { return r.pushManager.getSubscription(); }).then(function (s) {
