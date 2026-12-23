@@ -4,6 +4,7 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'orders.read', label: 'Xem đơn hàng' },
     { key: 'orders.write', label: 'Xác nhận, đóng gói, huỷ đơn, ghi chú, tạo yêu cầu hoàn tiền' },
     { key: 'refunds.write', label: 'Duyệt hoàn tiền' },
+    { key: 'payments.write', label: 'Ghi nhận thanh toán của đơn không công nợ' },
     { key: 'payments.read', label: 'Xem thanh toán' },
   ] },
   { title: 'Khách hàng, sản phẩm', items: [
@@ -22,6 +23,7 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'inventory.read', label: 'Xem tồn kho' },
     { key: 'inventory.write', label: 'Nhập, xuất, kiểm kho' },
     { key: 'shipments.write', label: 'Tạo và quản lý vận đơn' },
+    { key: 'deliveries.own', label: 'Giao hàng: chỉ xem và cập nhật đơn được giao cho mình' },
   ] },
   { title: 'Bảo hành', items: [
     { key: 'warranty.read', label: 'Xem bảo hành' },
@@ -36,12 +38,18 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
   ] },
 ];
 /** Ai xử lý hoặc theo dõi tiền thì xem được trang hoàn tiền; chỉ xem đơn (như kho) thì không. */
-export const REFUND_VIEW = ['refunds.write', 'payments.read', 'orders.write'];
+export const REFUND_VIEW = ['refunds.write', 'payments.read', 'payments.write', 'orders.write'];
+/** Người xử lý đơn hoặc kế toán ghi nhận được tiền của đơn thường; đơn công nợ theo debts.write. */
+export const PAY_RECORD = ['orders.write', 'payments.write'];
+/** Người xử lý được đăng ký đại lý: gọi khách, duyệt hoặc từ chối. */
+export const APPLICATION_HANDLE = ['dealers.approve', 'customers.write'];
+/** Người đi giao: có trang Đơn tôi giao. Chủ cửa hàng có mọi quyền nhưng đã làm việc này ở trang đơn nên không thêm mục cho rối. */
+export const isCourier = (s: { permissions: string[] }) => s.permissions.includes('deliveries.own');
 /** Người xử lý đơn hoặc kế toán công nợ nhập được số hóa đơn. */
 export const INVOICE_EDIT = ['orders.write', 'debts.write'];
 /** Quyền thao tác luôn cần quyền xem trang chứa thao tác đó. */
 export const NEEDS: Record<string, string> = {
-  'orders.write': 'orders.read', 'refunds.write': 'orders.read', 'payments.read': 'orders.read', 'shipments.write': 'orders.read',
+  'orders.write': 'orders.read', 'refunds.write': 'orders.read', 'payments.read': 'orders.read', 'payments.write': 'orders.read', 'shipments.write': 'orders.read',
   'customers.write': 'customers.read', 'debts.write': 'debts.read', 'products.write': 'products.read', 'inventory.write': 'inventory.read', 'warranty.write': 'warranty.read',
   'dealers.approve': 'customers.read', 'sales.assign': 'customers.read', 'groups.write': 'customers.read', 'reports.export': 'reports.read',
 };

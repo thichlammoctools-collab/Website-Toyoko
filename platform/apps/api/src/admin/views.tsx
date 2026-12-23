@@ -4,7 +4,7 @@ import { can } from './auth';
 import { Ic, type AdminIcon } from './icons';
 import { PAY_STATE_LABEL, payStateOf } from '../data/pay-state';
 import { avatarUrl } from '../data/staff-avatar';
-import { INVOICE_EDIT, REFUND_VIEW } from './permissions';
+import { INVOICE_EDIT, isCourier, REFUND_VIEW } from './permissions';
 import { vnDay } from '../lib/vn-time';
 
 export const fmtTime = (ms: number | null | undefined) => (ms ? new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) : '');
@@ -31,7 +31,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=45" />
+        <link rel="stylesheet" href="/assets/admin.css?v=46" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=6" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -79,7 +79,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
   );
 }
 
-type NavKey = 'home' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
+type NavKey = 'home' | 'deliveries' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
 const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit', 'cfg-shipping', 'cfg-payment'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
@@ -89,6 +89,7 @@ function navGroups(staff: Staff): NavGroup[] {
   const groups: NavGroup[] = [
     { title: '', items: [
       { key: 'home', path: 'tong-quan', label: 'Tổng quan', icon: 'grid', show: true },
+      { key: 'deliveries', path: 'don-toi-giao', label: 'Đơn tôi giao', icon: 'truck', show: isCourier(staff) },
       { key: 'my-sales', path: 'doanh-thu-cua-toi', label: staff.bonus === 'sales' ? 'Doanh thu của tôi' : 'Thưởng của tôi', icon: 'chart', show: !!staff.bonus },
     ] },
     { title: 'Bán hàng', items: [
@@ -110,9 +111,11 @@ function navGroups(staff: Staff): NavGroup[] {
     { title: 'Đại lý', items: [
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
       { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
-      { key: 'sales', path: 'phan-cong-sale', label: 'Phân công sale', icon: 'person', show: can(staff, 'customers.read') },
-      { key: 'bonus', path: 'luong-thuong-sale', label: 'Lương thưởng', icon: 'card', show: can(staff, 'payroll.write') },
+      { key: 'sales', path: 'phan-cong-sale', label: 'Phân công sale', icon: 'person', show: can(staff, 'sales.assign') },
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
+    ] },
+    { title: 'Nhân sự', items: [
+      { key: 'bonus', path: 'luong-thuong-sale', label: 'Lương thưởng', icon: 'card', show: can(staff, 'payroll.write') },
     ] },
     { title: 'Báo cáo', items: [
       { key: 'report', path: 'bao-cao', label: 'Báo cáo', icon: 'chart', show: can(staff, 'reports.read') },

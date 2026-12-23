@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { can, login, revokeStaffToken, staffFromToken, type Staff } from '../admin/auth';
-import { REFUND_VIEW } from '../admin/permissions';
+import { PAY_RECORD, REFUND_VIEW } from '../admin/permissions';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
 import { listStock, receiveStock, setStock } from '../data/admin-stock';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
@@ -38,10 +38,10 @@ export const staffApi = new Hono<AppEnv>()
   .get('/staff/me', async (c) => { const s = await need(c); return c.json({ data: { name: s.name, email: s.email, permissions: s.permissions } }); })
 
   .get('/staff/orders', async (c) => {
-    await need(c, 'orders.read');
+    const s = await need(c, 'orders.read');
     const type = c.req.query('type');
     const r = await listOrders(c.env.DB, { status: c.req.query('status') || undefined, q: q(c), type: type === 'dealer' || type === 'retail' ? type : undefined, page: page(c) });
-    return c.json({ data: r.rows, meta: { total: r.total, pages: r.pages, counts: r.counts, pendingRefunds: r.pendingRefunds } });
+    return c.json({ data: r.rows, meta: { total: r.total, pages: r.pages, counts: r.counts, ...(can(s, REFUND_VIEW) ? { pendingRefunds: r.pendingRefunds } : {}) } });
   })
   .get('/staff/orders/:code', async (c) => {
     const s = await need(c, 'orders.read');
@@ -56,7 +56,7 @@ export const staffApi = new Hono<AppEnv>()
     const run = async () => {
       switch (action) {
         case 'confirm': { const s = await need(c, 'orders.write'); return staffConfirm(c.env.DB, code, s.id); }
-        case 'paid': { const s = await need(c, 'orders.write'); return staffMarkPaid(c.env.DB, code, s.id); }
+        case 'paid': { const s = await need(c, PAY_RECORD); return staffMarkPaid(c.env.DB, code, s.id); }
         case 'cancel': { const s = await need(c, 'orders.write'); return staffCancel(c.env.DB, code, s.id, String(body.reason ?? '')); }
         case 'note': { const s = await need(c, 'orders.write'); return addNote(c.env.DB, code, s.id, String(body.body ?? '')); }
         case 'pack': { const s = await need(c, 'shipments.write'); return staffStartPacking(c.env.DB, code, s.id); }

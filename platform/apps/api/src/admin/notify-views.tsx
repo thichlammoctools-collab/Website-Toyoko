@@ -6,7 +6,7 @@ import { Ic, type AdminIcon } from './icons';
 import { AdminLayout, EmptyList, FlashMsg, PageHead, fmtDay, fmtTime, type Flash } from './views';
 import { vnDay } from '../lib/vn-time';
 
-const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store', sale: 'card', level: 'chart' };
+const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store', sale: 'card', level: 'chart', delivery: 'truck' };
 
 function timeAgo(at: number, now = Date.now()) {
   const m = Math.floor((now - at) / 60_000);
@@ -51,7 +51,7 @@ export function NotifyPage({ staff, tab, feed, owner, flash }: { staff: Staff; t
   return (
     <AdminLayout title="Thông báo" staff={staff} nav="notify">
       <div class={owner && tab === 'cai-dat' ? 'ad-mid' : undefined}>
-      <PageHead title="Thông báo" count={feed.unread ? `${unreadLabel(feed)} chưa đọc` : undefined} sub="Việc mới cần xử lý, theo đúng phần bạn được phân quyền.">
+      <PageHead title="Thông báo" count={feed.unread ? `${unreadLabel(feed)} chưa đọc` : undefined} sub="Việc mới cần xử lý, chỉ gồm những việc bạn được phân quyền xử lý.">
         {tab === 'moi' && feed.unread > 0 && <ReadAll staff={staff} cls="btn" label="Đánh dấu đã đọc hết" />}
       </PageHead>
       <FlashMsg f={flash} />

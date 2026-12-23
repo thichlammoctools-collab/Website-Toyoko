@@ -221,7 +221,7 @@ describe('giao hàng, kho và văn phòng', () => {
   const steps = { min_from: '1', hit_from: '2', over_from: '3', min_rate: '10.000', hit_rate: '12.000', over_rate: '15.000' };
 
   beforeAll(async () => {
-    await env.DB.batch([['role_giao', 'Nhân viên giao hàng', '["orders.read"]'], ['role_mkt', 'Marketing', '["products.read"]']].map((r) => env.DB.prepare('INSERT INTO roles (id, name, permissions) VALUES (?, ?, ?)').bind(...r)));
+    await env.DB.batch([['role_giao', 'Giao hàng nội thành', '["orders.read"]'], ['role_mkt', 'Marketing', '["products.read"]']].map((r) => env.DB.prepare('INSERT INTO roles (id, name, permissions) VALUES (?, ?, ?)').bind(...r)));
     for (const [k, name, role] of [['giao', 'Minh Khang', 'role_giao'], ['mkt', 'Gia Hân', 'role_mkt']] as const) { id[k] = await createStaff(env.DB, 'x', { email: `${k}@sb.vn`, name, password: PW, roleId: role }); ck[k] = `qp_admin=${await login(env.DB, `${k}@sb.vn`, PW, '8.8.8.8', 't')}`; }
   });
 

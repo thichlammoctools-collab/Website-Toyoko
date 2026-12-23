@@ -67,14 +67,14 @@ describe('phân công sale', () => {
     expect((await listAudit(env.DB, { q: 'settings.retail', page: 1 })).rows).toHaveLength(3);
   });
 
-  it('sale xem được nhưng không tự đổi; kho không vào được', async () => {
-    const html = await (await get(PATH, 'ha')).text();
-    expect(html).toContain('Quốc Bảo'); expect(html).not.toContain('id="sa-many"'); expect(html).not.toContain('data-dialog="retail-sale"');
+  it('chỉ người có quyền phân công mới mở và đổi được', async () => {
+    const html = await (await get(PATH, 'lead')).text();
+    expect(html).toContain('Quốc Bảo'); expect(html).toContain('id="sa-many"');
     // Không có quyền xem báo cáo, công nợ thì không lộ số tiền đó.
     expect(html).not.toContain('Doanh thu bán lẻ'); expect(html).not.toContain('Còn nợ');
     expect((await post(PATH, 'ha', [['id', 'd1'], ['staff', id.bao!]])).status).toBe(403);
     expect((await post(`${PATH}/ban-le`, 'ha', [['staff', id.ha!]])).status).toBe(403);
-    expect((await get(PATH, 'kho')).status).toBe(403);
+    for (const who of ['ha', 'kho']) expect((await get(PATH, who)).status).toBe(403);
     expect(await (await get(PATH, 'chu')).text()).toContain('id="sa-many"');
   });
 

@@ -5,7 +5,7 @@ import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
 import { markFeedRead, staffFeed } from '../src/data/staff-feed';
 
-const ALL = { orders: true, warranty: true, refunds: true, customers: true };
+const ALL = { pay: true, confirm: true, pack: true, deliver: false, warranty: true, refunds: true, applications: true };
 const web = (path: string, init: RequestInit = {}) => (exports as unknown as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
 let owner = ''; let stock = ''; let ownerId = '';
 
@@ -30,7 +30,7 @@ describe('chuông thông báo', () => {
     const all = await staffFeed(env.DB, ALL, ownerId);
     expect(all.items.map((i) => i.kind)).toEqual(['retail', 'application']);
     expect(all.unread).toBe(2);
-    expect((await staffFeed(env.DB, { ...ALL, orders: false, customers: false }, ownerId)).items).toEqual([]);
+    expect((await staffFeed(env.DB, { ...ALL, confirm: false, applications: false }, ownerId)).items).toEqual([]);
     const html = await (await web('/quan-tri/thong-bao/moi', { headers: { cookie: stock } })).text();
     expect(html).toContain('data-unread="0"'); expect(html).not.toContain('NFCODE1');
     const page = await (await web('/quan-tri/thong-bao?tab=email', { headers: { cookie: stock } })).text();

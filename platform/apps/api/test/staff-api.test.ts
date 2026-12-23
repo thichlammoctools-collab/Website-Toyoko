@@ -41,6 +41,9 @@ describe('API app nhân viên', () => {
     const o = await createOrder(env.DB, { items: [{ variantId: 'vg1', quantity: 1 }], customer: { name: 'K', phone: '0938895930' }, shippingAddress: addr, shippingOption: { carrier: 'store' }, paymentMethod: 'cod' });
     const list = await (await get('/staff/orders?q=' + o.code, sales)).json() as { data: { code: string }[] };
     expect(list.data[0]!.code).toBe(o.code);
+    // Số yêu cầu hoàn tiền chỉ trả về cho người được xem hoàn tiền
+    const meta = async (t: string) => ((await (await get('/staff/orders', t)).json()) as { meta: Record<string, unknown> }).meta;
+    expect(await meta(sales)).toHaveProperty('pendingRefunds'); expect(await meta(wh)).not.toHaveProperty('pendingRefunds');
     expect((await get(`/staff/orders/${o.code}`, sales)).status).toBe(200);
     expect((await post(`/staff/orders/${o.code}/confirm`, {}, wh)).status).toBe(403); // thủ kho không xác nhận đơn
     expect((await post(`/staff/orders/${o.code}/confirm`, {}, sales)).status).toBe(200);
