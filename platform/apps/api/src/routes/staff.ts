@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { can, login, revokeStaffToken, staffFromToken, type Staff } from '../admin/auth';
 import { REFUND_VIEW } from '../admin/permissions';
 import { addNote, getOrderDetail, listOrders, listRefundRequests, staffCancel, staffConfirm, staffMarkPaid, staffStartPacking } from '../data/admin-orders';
-import { listStock, receiveStock, setStock } from '../data/admin-catalog';
+import { listStock, receiveStock, setStock } from '../data/admin-stock';
 import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
 import { activeGhn } from '../data/integrations';
 import { completeRefund } from '../data/payments';

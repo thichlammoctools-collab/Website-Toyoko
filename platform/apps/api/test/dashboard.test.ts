@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { buildDashboard, vnMonthStart } from '../src/data/dashboard';
+import { buildDashboard } from '../src/data/dashboard';
+import { DAY, vnMonthStart } from '../src/lib/vn-time';
 
-const DAY = 86_400_000;
 // 15:00 giờ VN ngày 20/12/2026 (08:00 UTC)
 const NOW = Date.parse('2026-12-20T08:00:00Z');
 const web = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });

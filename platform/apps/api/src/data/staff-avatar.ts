@@ -1,5 +1,5 @@
 import { ApiError, notFound } from '../lib/errors';
-import { MAX_IMAGE_BYTES, sniffImage, toWebp } from './admin-catalog';
+import { MAX_IMAGE_BYTES, sniffImage, toWebp } from './images';
 
 const PREFIX = 'staff/';
 /** Ảnh nhân viên chỉ xem được khi đã đăng nhập quản trị, không nằm ở /media công khai. */

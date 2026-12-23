@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
-import { createCoupon, deleteCoupon, listCoupons, updateCoupon } from '../src/data/admin-catalog';
+import { createCoupon, deleteCoupon, listCoupons, updateCoupon } from '../src/data/coupons';
 import { getProduct, listProducts } from '../src/data/catalog';
-import { createOrder, quoteCart } from '../src/data/orders';
+import { createOrder } from '../src/data/orders';
+import { quoteCart } from '../src/data/cart-quote';
 import { deletePromotion, listPromotions, savePromotion, setPromotionActive } from '../src/data/promotions';
 import { checkoutSchema, productListQuerySchema } from '@toyoko/shared';
 

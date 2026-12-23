@@ -2,11 +2,10 @@ import { ACCOUNT_PHONE } from './contact-phone';
 import { ApiError } from '../lib/errors';
 import { normEmail } from './accounts';
 import { contactPhone } from './dealer-applications';
-import { dayRange } from './groups';
+import { DAY, dayRange } from '../lib/vn-time';
 
 export interface AccountRow { zalo_phone?: string | null; id: string; email: string; name: string | null; type: 'retail' | 'dealer'; company_name: string | null; tax_code: string | null; contact_name: string | null; contact_phone: string | null; address: string | null; created_at: number; last_login_at: number | null; orders: number; group_id: string | null; group_name: string | null; group_starts_at: number | null; group_ends_at: number | null }
 const PAGE = 30;
-const DAY = 86_400_000;
 
 /** Bộ lọc danh sách khách lẻ. Bộ lọc của đại lý nằm ở dealer-stats.ts. */
 export interface AccountFilter { orders?: 'co' | 'chua'; joined?: '30' | '90' | '365' }

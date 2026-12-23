@@ -14,14 +14,12 @@
 .sk-qty .none,.tr-stats .none,.sk-now .none{font-size:.88rem;font-weight:400;color:#566276}
 .sk-now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px;padding:10px 12px;background:#f4f6f9;border-radius:8px}.sk-now div{display:flex;flex-direction:column;justify-content:space-between}
 .sk-act{grid-area:act;display:flex;gap:8px;justify-content:flex-end}.sk-act .btn{padding:0 12px}
-.sk-empty{background:#fff;border:1px solid #dfe4ec;border-radius:12px;padding:28px 16px;text-align:center}.sk-empty p{margin:0 0 12px}
 /* Mã chưa theo dõi chỉ có hai số và một nút: xếp chung một hàng cho gọn */
 @media(max-width:759px){.sk-row.none{grid-template-areas:"img info info" "qty qty act"}.sk-row.none .sk-qty{grid-template-columns:repeat(2,max-content);gap:18px}}
 @media(min-width:760px){
   .sk-row{grid-template-columns:56px minmax(0,1fr) 270px 190px;grid-template-areas:"img info qty act";gap:16px;padding:10px 16px;scroll-margin-top:80px}
 }
 @media(min-width:900px){.sk-flash{top:8px}}
-
 .sk-dialog{width:min(420px,calc(100vw - 24px));border:0;border-radius:14px;padding:18px;color:inherit}.sk-dialog::backdrop{background:rgba(0,0,0,.45)}
 .sk-dialog h2{font-size:1.2rem;margin:0}.sk-dialog form{margin:0}.sk-dialog-name{margin:2px 0 12px;color:#566276;font-size:.9rem;overflow-wrap:anywhere}
 .sk-dialog input[name=qty]{font-size:1.4rem;padding:10px 12px;font-variant-numeric:tabular-nums}
@@ -29,7 +27,6 @@
 .sk-after{min-height:1.5em;margin:12px 0}
 .sk-dialog-act{display:flex;gap:8px;justify-content:flex-end}
 @media(max-width:640px){.sk-dialog{margin:auto auto 12px}}
-
 .sk-line{display:flex;gap:8px}.sk-line input{flex:1;min-width:0;font-size:16px;height:var(--btn-h);padding:0 11px}
 form.ad-card{scroll-margin-top:64px}
 /* Dạng bảng: tên cột ở đầu, nút thao tác viền nhẹ để cả trang bớt đỏ */

@@ -1,8 +1,9 @@
 import { ApiError, notFound } from '../lib/errors';
-import { audit, dayRange, intIn } from './admin-catalog';
+import { audit, intIn } from './admin-form';
+import { dayRange } from './coupons';
 
-export type CustomerType = 'retail' | 'dealer';
-export interface PromotionRow {
+type CustomerType = 'retail' | 'dealer';
+interface PromotionRow {
   id: string; name: string; kind: 'percent' | 'amount'; value: number; scope: 'all' | 'category' | 'product'; customer_type: CustomerType | null;
   allow_coupon: number; starts_at: number | null; ends_at: number | null; is_active: number; created_at: number;
 }
@@ -64,7 +65,7 @@ export async function promotionProducts(db: D1Database) {
   return results;
 }
 
-export const customerTypeOf = (v: unknown): CustomerType | null => (v === 'retail' || v === 'dealer' ? v : null);
+const customerTypeOf = (v: unknown): CustomerType | null => (v === 'retail' || v === 'dealer' ? v : null);
 export const listOf = (v: unknown): string[] => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String).filter(Boolean);
 
 /** Lưu chương trình: có `id` là sửa, không có là tạo mới. */

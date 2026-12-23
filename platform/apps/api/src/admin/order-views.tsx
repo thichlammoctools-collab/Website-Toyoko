@@ -87,7 +87,6 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
   const waiting = p.counts.pending_confirm ?? 0;
   const onlyWaiting = p.status === 'pending_confirm';
   const filters = [picked.length ? picked.map((s) => ORDER_STATUS_LABEL[s as OrderStatus] ?? s).join(', ') : 'Tất cả trạng thái', p.pay && PAY_FILTER_LABEL[p.pay], p.q && `từ khoá “${p.q}”`, p.today && 'đặt hôm nay'].filter(Boolean).join(' · ');
-  const from = (p.page - 1) * 25;
   // Danh sách trống: chưa có đơn nào, đã đóng gói hết, hoặc bộ lọc không khớp
   const filtered = !!(p.status || p.q || p.pay || p.today);
   const empty = p.rows.length > 0 ? null

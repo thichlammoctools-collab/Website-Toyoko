@@ -8,7 +8,7 @@ import { auditStmt, getShopSettings, putSetting } from './shop-config';
 
 export type Provider = 'ghn' | 'payos';
 /** Các ô chủ cửa hàng nhập. Khoá webhook GHN do hệ thống tự tạo nên không nằm ở đây. */
-export const KEY_FIELDS: Record<Provider, { name: string; label: string }[]> = {
+const KEY_FIELDS: Record<Provider, { name: string; label: string }[]> = {
   ghn: [{ name: 'token', label: 'Token API' }, { name: 'shopId', label: 'Mã shop (ShopID)' }],
   payos: [{ name: 'clientId', label: 'Client ID' }, { name: 'apiKey', label: 'API Key' }, { name: 'checksumKey', label: 'Checksum Key' }],
 };

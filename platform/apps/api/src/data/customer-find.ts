@@ -2,7 +2,7 @@ import { normalizeVnPhone } from '@toyoko/shared';
 import { splitAddress } from '../lib/address';
 
 type Address = { provinceCode: string; ward: string; street: string };
-export interface FoundCustomer { name: string; phone: string; email: string; address: Address | null; orders: number; lastOrderAt: number | null }
+interface FoundCustomer { name: string; phone: string; email: string; address: Address | null; orders: number; lastOrderAt: number | null }
 
 const LIMIT = 8;
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();

@@ -308,8 +308,6 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
   );
 }
 
-export { productJsonLd } from './seo';
-
 export function faqJsonLd(faqs: { question: string; answer: string }[]) {
   return faqs.length ? { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })) } : null;
 }

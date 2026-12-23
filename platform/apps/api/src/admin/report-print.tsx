@@ -5,9 +5,9 @@ import { buildReport } from '../data/reports';
 import { buildReportDoc, logReportExport, type ReportDoc } from '../data/report-export';
 import { ApiError } from '../lib/errors';
 import { buildXlsx, hasTotal, sumOf, type CellKind, type CellValue, type Table } from '../lib/xlsx';
-import { vnDay } from '../data/groups';
 import { can, requireStaff } from './auth';
 import { exportTypesFor, ReportPage } from './report-views';
+import { vnDay } from '../lib/vn-time';
 
 const notesOf = (d: ReportDoc) => (d.type === 'ton-kho' ? d.notes : [...d.notes, 'Tiền tính bằng đồng.']);
 const show = (v: CellValue | undefined, kind: CellKind) => {

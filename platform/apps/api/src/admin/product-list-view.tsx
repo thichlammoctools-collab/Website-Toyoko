@@ -1,11 +1,13 @@
-import { LOW_STOCK, type AdminCategory, type listProducts, type ProductSort, type ProductTab } from '../data/admin-catalog';
+import { LOW_STOCK } from '../data/admin-stock';
+import type { AdminCategory } from '../data/admin-categories';
+import type { listProducts, ProductSort, ProductTab } from '../data/admin-catalog';
 import { formatVnd } from '@toyoko/shared';
 import { can, type Staff } from './auth';
 import { Pager, splitName } from './pager';
 import { Thumb } from './thumb';
 import { AdminLayout, EmptyList, FindBox, FlashMsg, PageHead, STATUS_VI, type Flash } from './views';
 
-export interface ProductFilter { q?: string; tab?: ProductTab; category?: string; sort?: ProductSort }
+interface ProductFilter { q?: string; tab?: ProductTab; category?: string; sort?: ProductSort }
 const BASE = '/quan-tri/san-pham';
 const TABS: [ProductTab | undefined, string][] = [[undefined, 'Tất cả'], ['dang-ban', 'Đang bán'], ['nhap', 'Nháp'], ['an', 'Ẩn'], ['het-hang', 'Hết hàng']];
 const SORTS: [ProductSort, string][] = [['', 'Mới cập nhật'], ['ten', 'Tên A đến Z'], ['gia-tang', 'Giá thấp trước'], ['gia-giam', 'Giá cao trước']];

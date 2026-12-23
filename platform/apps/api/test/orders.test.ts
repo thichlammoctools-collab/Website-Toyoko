@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
-import { cancelOrderByCustomer, expirePendingOrders, getOrderView } from '../src/data/orders';
+import { cancelOrderByCustomer, expirePendingOrders } from '../src/data/orders';
+import { getOrderView } from '../src/data/order-lookup';
 
 const api = (path: string, init?: RequestInit & { ip?: string }) =>
   (exports as { default: Fetcher }).default.fetch(`https://shop.test/api/v1${path}`, {

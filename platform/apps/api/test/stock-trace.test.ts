@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { receiveStock, setStock } from '../src/data/admin-catalog';
+import { receiveStock, setStock } from '../src/data/admin-stock';
 import { transitionOrder } from '../src/data/orders';
 import { traceBalance, traceDays, traceStock } from '../src/data/stock-trace';
 import type { OrderStatus } from '@toyoko/shared';

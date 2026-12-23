@@ -1,27 +1,13 @@
 import { ACCOUNT_PHONE } from './contact-phone';
-import { vnMonthStart } from './dashboard';
 import { formatVnd } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
 import { debtCredit, debtVoidCredit } from './sales-credits';
 import { DEBT_METHODS, lineId, parsePayForm, withReceipts, type Media } from './receipts';
-
-const DAY = 86_400_000;
-const VN = 7 * 3_600_000;
+import { DAY, dayRange, VN_OFFSET, vnDayStart, vnMonth, vnMonthStart } from '../lib/vn-time';
+export { vnMonth } from '../lib/vn-time';
 
 export interface Terms {
   group_id: string; name: string; discount_percent: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; credit_limit: number; free_ship_threshold: number | null;
-}
-
-/** 00:00 giờ Việt Nam của ngày chứa mốc thời gian ts. */
-export const vnDayStart = (ts: number) => Math.floor((ts + VN) / DAY) * DAY - VN;
-export const vnDay = (ts: number) => new Date(ts + VN).toISOString().slice(0, 10);
-export const vnMonth = (ts: number) => new Date(ts + VN).toISOString().slice(0, 7);
-/** Cuối ngày (23:59:59.999 giờ VN) của ngày yyyy-mm-dd; null nếu sai định dạng. */
-export function dayRange(d: string): { start: number; end: number } | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
-  const t = Date.parse(d + 'T00:00:00Z');
-  if (!Number.isFinite(t)) return null;
-  return { start: t - VN, end: t - VN + DAY - 1 };
 }
 
 /**
@@ -31,14 +17,14 @@ export function dayRange(d: string): { start: number; end: number } | null {
  */
 export function dueAt(deliveredAt: number, days: number, mode: 'per_order' | 'monthly'): number {
   if (mode === 'monthly') {
-    const d = new Date(deliveredAt + VN);
-    const nextMonth = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - VN; // 00:00 VN ngày đầu tháng sau
+    const d = new Date(deliveredAt + VN_OFFSET);
+    const nextMonth = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - VN_OFFSET; // 00:00 VN ngày đầu tháng sau
     return nextMonth + days * DAY - 1; // N=0: hết ngày cuối tháng
   }
   return vnDayStart(deliveredAt) + (days + 1) * DAY - 1;
 }
 
-export interface DebtOrder { code: string; total: number; shipping_fee?: number; delivered_at: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; invoice_no?: string | null; invoice_date?: number | null }
+interface DebtOrder { code: string; total: number; shipping_fee?: number; delivered_at: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; invoice_no?: string | null; invoice_date?: number | null }
 export interface LedgerLine extends DebtOrder { due: number; paid: number; remaining: number; overdue: boolean; statement: string }
 /** credit: tiền trả dư so với các đơn đã giao, để dành trừ vào đơn sau. */
 export interface Ledger { lines: LedgerLine[]; owed: number; overdue: number; paidTotal: number; nextDue: number | null; credit: number }
@@ -106,13 +92,13 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
 }
 
 type PaidPart = Pick<DebtPayment, 'amount' | 'order_code' | 'voided_at'>;
-export interface DebtPayment { id: string; amount: number; method: string; reference: string | null; note: string | null; has_receipt: number; paid_at: number; voided_at: number | null; order_code: string | null; staff_name: string | null }
+interface DebtPayment { id: string; amount: number; method: string; reference: string | null; note: string | null; has_receipt: number; paid_at: number; voided_at: number | null; order_code: string | null; staff_name: string | null }
 
 /**
  * Đơn ghi công nợ tự thành "đã thanh toán" khi tiền trả theo đơn cộng phần trừ từ công nợ tổng đủ giá trị đơn, và trở lại
  * "chưa thanh toán" nếu khoản thu bị huỷ. Gọi sau mỗi thay đổi về tiền hoặc trạng thái giao của đơn công nợ.
  */
-export async function syncCreditStatus(db: D1Database, accountId: string, now = Date.now()): Promise<void> {
+async function syncCreditStatus(db: D1Database, accountId: string, now = Date.now()): Promise<void> {
   const { ledger, waiting } = await accountLedger(db, accountId, now);
   const lines = [...ledger.lines, ...waiting];
   if (!lines.length) return;
@@ -135,7 +121,7 @@ export async function creditOrderState(db: D1Database, o: { code: string; custom
   return { accountId: acc.id, paid: line?.paid ?? 0, remaining: line?.remaining ?? 0, payments: payments.filter((p) => p.order_code === o.code) };
 }
 
-export const DUE_SOON_DAYS = 7;
+const DUE_SOON_DAYS = 7;
 /** Danh sách khách đang có công nợ (đã giao, chưa trả đủ), sắp theo số tiền quá hạn. */
 export async function debtSummary(db: D1Database, now = Date.now()) {
   const { results } = await db.prepare(`SELECT DISTINCT a.id FROM customer_accounts a JOIN orders o ON lower(o.customer_email) = a.email WHERE o.on_credit = 1`).all<{ id: string }>();

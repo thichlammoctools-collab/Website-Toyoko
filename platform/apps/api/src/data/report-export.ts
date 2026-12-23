@@ -2,9 +2,10 @@ import { ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
 import type { CellValue, Sheet } from '../lib/xlsx';
 import { REFUND_VIEW } from '../admin/permissions';
-import { allStock } from './admin-catalog';
-import { accountLedger, debtSummary, vnDay } from './groups';
+import { allStock } from './admin-stock';
+import { accountLedger, debtSummary } from './groups';
 import { buildReport, reportRange } from './reports';
+import { DAY, vnDay } from '../lib/vn-time';
 
 /** `perm`: quyền cần thêm ngoài quyền xem báo cáo. `now`: số liệu tại lúc xuất, không theo khoảng ngày. */
 export const REPORT_TYPES = [
@@ -22,8 +23,7 @@ export const reportTypeOf = (k: string | undefined) => REPORT_TYPES.find((t) => 
 
 export interface ReportDoc { type: ReportType; title: string; period: string; notes: string[]; notice: string | null; sheets: Sheet[]; filename: string }
 
-const DAY = 86_400_000;
-export const MAX_ROWS = 20_000;
+const MAX_ROWS = 20_000;
 const DONE = "o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ?";
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const typeName = (t: string) => (t === 'dealer' ? 'Đại lý' : 'Khách lẻ');

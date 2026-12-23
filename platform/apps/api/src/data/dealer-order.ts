@@ -2,7 +2,7 @@ import { creditOf } from './admin-order-new';
 import { activeTerms } from './groups';
 import { runningPromotions, saleSql } from './promotions';
 
-export interface DealerItem {
+interface DealerItem {
   id: string; sku: string; name: string; slug: string; image: string | null; category: string | null;
   /** Giá bán lẻ, giá đại lý trước khuyến mãi, và giá đại lý đã trừ khuyến mãi (chưa trừ chiết khấu nhóm). */
   retail: number; list: number; price: number; promotion: string | null;

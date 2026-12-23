@@ -1,7 +1,8 @@
 import { AUDIT_TYPES, type AuditFilter, type AuditRow } from '../data/audit-log';
 import { actionLabel, changesOf, objectName } from './audit-format';
 import type { Staff } from './auth';
-import { AdminLayout, EmptyList, fmtDay, PageHead, Pager } from './views';
+import { Pager } from './pager';
+import { AdminLayout, EmptyList, fmtDay, PageHead } from './views';
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit' });
 

@@ -6,7 +6,7 @@ import { PAID_SUM } from './payments';
 import type { Courier } from './courier';
 import { getShopSettings } from './shop-config';
 
-export type Carrier = 'store' | 'ghn';
+type Carrier = 'store' | 'ghn';
 interface OrderRow { id: string; code: string; status: OrderStatus; payment_method: string; payment_status: string; on_credit: number; paid: number; total: number; customer_name: string; customer_phone: string; shipping_address: string; customer_note: string | null }
 
 const load = async (db: D1Database, code: string) => {
@@ -25,7 +25,7 @@ export async function getShipments(db: D1Database, orderId: string) {
 /** Số tiền còn phải thu khi giao hàng: đúng phần còn thiếu; đơn ghi công nợ thu sau nên không thu khi giao. */
 export const codDue = (o: { on_credit: number; payment_status: string; total: number; paid: number }) => (o.on_credit || o.payment_status !== 'unpaid' ? 0 : Math.max(0, o.total - o.paid));
 
-export interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string; courier?: Courier | null; requireCourier?: boolean }
+interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string; courier?: Courier | null; requireCourier?: boolean }
 
 /** Giao cho hãng vận chuyển: tạo vận đơn rồi chuyển đơn sang "đã giao cho hãng" (trừ kho). */
 export async function createShipment(db: D1Database, ghn: GhnConfig | null, code: string, input: CreateShipmentInput, actor: Actor, now = Date.now()) {

@@ -6,7 +6,7 @@ export interface LegacyProduct {
   id: string; slug: string; name: string; category: string; price: number; unit: string;
   description: string; images: string[]; visible: boolean; sku: string;
 }
-export interface LegacyPost { id: string; slug: string; title: string; date: string; excerpt?: string; content: string; image?: string }
+interface LegacyPost { id: string; slug: string; title: string; date: string; excerpt?: string; content: string; image?: string }
 
 export function slugify(s: string): string {
   return s
@@ -64,7 +64,7 @@ export function dedupeBySku(products: LegacyProduct[]): { kept: LegacyProduct[];
   return { kept, replaced };
 }
 
-export interface Transformed {
+interface Transformed {
   categories: Record<string, unknown>[];
   products: Record<string, unknown>[];
   variants: Record<string, unknown>[];

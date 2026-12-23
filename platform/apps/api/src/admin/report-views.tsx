@@ -1,14 +1,12 @@
 import { num, shortVnd } from './format';
 import type { Child } from 'hono/jsx';
 import { formatVnd } from '@toyoko/shared';
-import { vnDay, vnDayStart } from '../data/groups';
-import { vnMonthStart } from '../data/dashboard';
 import type { Report } from '../data/reports';
 import { can, type Staff } from './auth';
 import { REPORT_TYPES } from '../data/report-export';
 import { PageHead, AdminLayout, FlashMsg, PAY_LABEL } from './views';
+import { DAY, vnDay, vnDayStart, vnMonthStart } from '../lib/vn-time';
 
-const DAY = 86_400_000;
 const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 const dmy = (d: string) => `${dm(d)}/${d.slice(0, 4)}`;
 /** Đỉnh trục tròn số, để nửa trục cũng là số dễ đọc. */
@@ -18,7 +16,7 @@ export const niceTop = (max: number) => {
   return [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].map((k) => k * p).find((v) => v >= max)!;
 };
 
-export interface Bucket { label: string; title: string; orders: number; revenue: number }
+interface Bucket { label: string; title: string; orders: number; revenue: number }
 /** Đến 31 ngày thì mỗi cột một ngày; đến 120 ngày thì gộp tuần (từ thứ Hai); dài hơn thì gộp tháng. */
 export function bucketize(byDay: Report['byDay']): { unit: 'ngày' | 'tuần' | 'tháng'; rows: Bucket[] } {
   if (byDay.length <= 31) return { unit: 'ngày', rows: byDay.map((d) => ({ label: dm(d.day), title: dmy(d.day), orders: d.orders, revenue: d.revenue })) };
@@ -38,7 +36,7 @@ export function bucketize(byDay: Report['byDay']): { unit: 'ngày' | 'tuần' | 
   };
 }
 
-export function reportPresets(now: number) {
+function reportPresets(now: number) {
   const today = vnDayStart(now); const d = vnDay;
   return [
     { label: 'Hôm nay', from: d(today), to: d(today) },
@@ -134,7 +132,7 @@ function ExportDialog({ staff, r, now, exporting }: { staff: Staff; r: Report; n
     </dialog>
   );
 }
-export interface Exporting { type?: string; err?: string }
+interface Exporting { type?: string; err?: string }
 
 export function ReportPage({ staff, r, now = Date.now(), exporting }: { staff: Staff; r: Report; now?: number; exporting?: Exporting }) {
   const presets = reportPresets(now);

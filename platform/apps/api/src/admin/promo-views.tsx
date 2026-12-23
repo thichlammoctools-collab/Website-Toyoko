@@ -1,7 +1,8 @@
 import { Pager, paginate } from './pager';
 import type { Child } from 'hono/jsx';
 import { formatVnd } from '@toyoko/shared';
-import type { AdminCategory, CouponRow } from '../data/admin-catalog';
+import type { AdminCategory } from '../data/admin-categories';
+import type { CouponRow } from '../data/coupons';
 import { listOf, type getPromotion, type promotionProducts, type PromotionListRow } from '../data/promotions';
 import type { Staff } from './auth';
 import { EmptyList, PageHead, AdminLayout, fmtDay, FlashMsg, type Flash } from './views';

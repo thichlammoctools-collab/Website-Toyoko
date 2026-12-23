@@ -1,8 +1,7 @@
 import { ApiError, notFound } from '../lib/errors';
-import { readImageFile, toWebp } from './admin-catalog';
-
-const PAGE = 30;
-const likeOf = (q?: string) => (q ? `%${q.replace(/[%_]/g, '')}%` : null);
+import { likeOf, PAGE } from './admin-form';
+import { readImageFile, toWebp } from './images';
+import { VN_OFFSET } from '../lib/vn-time';
 
 // ───────────── Bảo hành điện tử ─────────────
 export interface WarrantyRow { id: string; code: string; serial: string; phone: string; source: string; activated_at: number; expires_at: number; product_name: string; sku: string; image_key: string | null; dealer_name: string | null; images: string | null }
@@ -37,7 +36,6 @@ export async function listWarranties(db: D1Database, f: { q?: string; page: numb
   return { rows: results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
-const VN_OFFSET = 7 * 3_600_000;
 /** Cộng tháng lịch theo giờ Việt Nam: kích hoạt ngày nào, hết hạn đúng ngày đó sau số tháng bảo hành, cùng giờ.
  *  Tính theo tháng trung bình 30,4375 ngày làm giờ hết hạn trôi dần (12 tháng lệch 6 giờ). */
 export function addMonthsVn(now: number, months: number): number {
@@ -52,7 +50,7 @@ export function addMonthsVn(now: number, months: number): number {
 const WARRANTY_IMAGE_FIELDS = ['image1', 'image2'];
 const WARRANTY_IMAGE_SIDE = 1280;
 export interface WarrantyMedia { bucket: R2Bucket; images?: ImagesBinding }
-export interface WarrantyInput { serial: string; phone: string; sku: string; variantId: string; months: number }
+interface WarrantyInput { serial: string; phone: string; sku: string; variantId: string; months: number }
 /** Kiểm tra serial, số điện thoại, SKU; dùng chung cho nhân viên kích hoạt và khách tự gửi. */
 export async function checkWarrantyInput(db: D1Database, f: Record<string, unknown>): Promise<WarrantyInput> {
   const serial = String(f.serial ?? '').trim().toUpperCase();
@@ -121,10 +119,9 @@ export async function activateWarranty(db: D1Database, actor: string, f: Record<
   } catch (e) { if (String(e).includes('UNIQUE')) throw serialTaken(); throw e; }
   return out;
 }
-export { notFound };
 
 // ───────────── Tra cứu và yêu cầu bảo hành (khách) ─────────────
-export interface WarrantyLookup { code: string; serial: string; product: string; sku: string; activated_at: number; expires_at: number; active: boolean; claims: { id: string; description: string; status: string; resolution: string | null; created_at: number }[] }
+interface WarrantyLookup { code: string; serial: string; product: string; sku: string; activated_at: number; expires_at: number; active: boolean; claims: { id: string; description: string; status: string; resolution: string | null; created_at: number }[] }
 const normSerial = (s: unknown) => String(s ?? '').trim().toUpperCase();
 const normPhone = (s: unknown) => String(s ?? '').replace(/[\s.]/g, '');
 

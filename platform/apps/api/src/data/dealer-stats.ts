@@ -1,9 +1,9 @@
 import { ACCOUNT_PHONE } from './contact-phone';
 import { oneOf, parseAccountFilter, type AccountFilter } from './dealers';
-import { accountLedger, vnMonth } from './groups';
+import { accountLedger } from './groups';
+import { DAY, VN_OFFSET, vnMonth } from '../lib/vn-time';
 
-const DAY = 86_400_000;
-export const WINDOW_DAYS = 365;
+const WINDOW_DAYS = 365;
 const DONE = "('delivered','completed')";
 
 export interface RankGroup { id: string; name: string; rank_min_sales: number | null; is_active: number; discount_percent: number }
@@ -59,12 +59,11 @@ export async function dealerBoard(db: D1Database, now = Date.now()): Promise<Dea
 }
 
 // ───────────── Biểu đồ trang chi tiết đại lý ─────────────
-export const CHART_MONTHS = [3, 6, 12] as const;
+const CHART_MONTHS = [3, 6, 12] as const;
 const MAX_MONTHS = 36;
-const VN_OFFSET = 7 * 3_600_000;
 /** Kỳ xem biểu đồ: số tháng tính đến tháng này, hoặc khoảng tháng tuỳ chọn. `preset` là null khi tuỳ chọn. */
-export interface ChartRange { preset: (typeof CHART_MONTHS)[number] | null; months: string[]; from: number; to: number }
-export interface ChartQuery { ky?: string; tu?: string; den?: string }
+interface ChartRange { preset: (typeof CHART_MONTHS)[number] | null; months: string[]; from: number; to: number }
+interface ChartQuery { ky?: string; tu?: string; den?: string }
 
 const monthIndex = (s?: string) => { const m = /^(20\d\d)-(0[1-9]|1[0-2])$/.exec(s ?? ''); return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : null; };
 export function chartRange(q: ChartQuery, now = Date.now()): ChartRange {
@@ -82,8 +81,8 @@ export function chartRange(q: ChartQuery, now = Date.now()): ChartRange {
   return { preset, months, from: start(a), to: start(b + 1) };
 }
 
-export interface DealerProduct { sku: string; name: string; quantity: number; amount: number; image_key: string | null }
-export type ProductSort = 'tien' | 'so-luong';
+interface DealerProduct { sku: string; name: string; quantity: number; amount: number; image_key: string | null }
+type ProductSort = 'tien' | 'so-luong';
 /** Doanh số từng tháng (đơn đã giao, không gồm ship) và 5 sản phẩm đại lý mua nhiều nhất trong cùng kỳ. */
 export async function dealerCharts(db: D1Database, email: string, range: ChartRange, sort: ProductSort = 'tien') {
   const where = `lower(o.customer_email) = ? AND o.status IN ${DONE} AND o.delivered_at >= ? AND o.delivered_at < ?`;
