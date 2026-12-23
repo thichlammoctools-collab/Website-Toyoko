@@ -6,7 +6,7 @@ import type { Staff } from './auth';
 import { Ic, type AdminIcon } from './icons';
 import { AdminLayout, EmptyList, FlashMsg, PageHead, fmtDay, fmtTime, type Flash } from './views';
 
-const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store' };
+const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store', sale: 'card', level: 'chart' };
 
 export function timeAgo(at: number, now = Date.now()) {
   const m = Math.floor((now - at) / 60_000);
@@ -20,7 +20,7 @@ export const unreadLabel = (f: Feed) => (f.more && f.unread === f.items.length ?
 const Item = ({ i }: { i: FeedItem }) => (
   <a class={i.unread ? 'nf-item unread' : 'nf-item'} href={i.href}>
     <span class="nf-ico" aria-hidden="true"><Ic name={ICON[i.kind]} size={18} /></span>
-    <span class="nf-text"><strong>{i.title}</strong><span>{i.detail}</span><small>{timeAgo(i.at)}</small></span>
+    <span class="nf-text"><strong>{i.title}</strong><span>{i.detail}</span>{i.note && <b class="nf-note">{i.note}</b>}<small>{timeAgo(i.at)}</small></span>
     {i.unread && <i class="nf-dot" aria-label="Chưa đọc" />}
   </a>
 );

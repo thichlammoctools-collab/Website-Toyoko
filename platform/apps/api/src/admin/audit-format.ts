@@ -10,7 +10,7 @@ const ACTIONS: Record<string, string> = {
   'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
   'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
   'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
-  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo',
+  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.bonus': 'Xuất lương thưởng sale',
   'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
   'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
@@ -21,7 +21,7 @@ const ACTIONS: Record<string, string> = {
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
   'settings.retail_sale': 'Đổi sale kênh bán lẻ', 'settings.notify': 'Đổi email nhận thông báo', 'settings.shipping': 'Đổi cấu hình vận chuyển', 'settings.payment': 'Đổi cấu hình thanh toán', 'settings.keys': 'Đổi khoá kết nối', 'settings.keys_delete': 'Xoá khoá kết nối',
   'shipment.courier': 'Đổi người giao',
-  'staff.create': 'Tạo tài khoản nhân viên', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
+  'staff.create': 'Tạo tài khoản nhân viên', 'staff.bonus_plan': 'Thiết lập lương thưởng', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
   'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
   'warranty.activate': 'Kích hoạt bảo hành', 'warranty.claim': 'Xử lý yêu cầu bảo hành', 'warranty.reject': 'Từ chối kích hoạt bảo hành',
 };
@@ -42,6 +42,7 @@ const FIELDS: Record<string, string> = {
   courier: 'Người giao', sale: 'Sale phụ trách', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
   hcmFee: 'Phí giao trong TP. Hồ Chí Minh', otherFee: 'Phí giao tỉnh thành khác', freeThreshold: 'Miễn phí giao từ', store: 'Tự giao', ghn: 'Giao Hàng Nhanh (GHN)', pickup: 'Khách nhận tại cửa hàng', pickupAddress: 'Địa chỉ nhận hàng', pickupHours: 'Giờ nhận hàng',
   cod: 'Thanh toán khi nhận hàng (COD)', bankTransfer: 'Chuyển khoản ngân hàng', payos: 'PayOS', holdWebMinutes: 'Giữ đơn khách đặt trên web (phút)', holdStaffHours: 'Giữ đơn nhân viên tạo (giờ)', provider: 'Kết nối', changed_keys: 'Khoá đã đổi',
+  plan_month: 'Áp dụng từ tháng', base_salary: 'Lương cứng', min_from: 'Mức tối thiểu từ', min_percent: 'Thưởng mức tối thiểu', hit_from: 'Mức đạt từ', hit_percent: 'Thưởng mức đạt', over_from: 'Mức vượt từ', over_percent: 'Thưởng mức vượt',
   source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch', format: 'Dạng xuất',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.
@@ -52,7 +53,7 @@ const ALIASES: Record<string, Record<string, string>> = {
   customer_account: { group_starts_at: 'starts', group_ends_at: 'ends' },
 };
 const SKIP = new Set(['id', 'created_at', 'updated_at', 'used_count', 'imageId', 'payment']);
-const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount', 'credit_limit', 'free_ship_threshold', 'rank_min_sales', 'max_discount', 'min_subtotal', 'hcmFee', 'otherFee', 'freeThreshold']);
+const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount', 'credit_limit', 'free_ship_threshold', 'rank_min_sales', 'max_discount', 'min_subtotal', 'hcmFee', 'otherFee', 'freeThreshold', 'base_salary', 'min_from', 'hit_from', 'over_from']);
 const DATES = new Set(['starts', 'ends', 'start', 'end', 'expires', 'invoice_date']);
 const FLAGS = new Set(['is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon', 'store', 'ghn', 'pickup', 'cod', 'bankTransfer', 'payos']);
 const WORDS: Record<string, Record<string, string>> = {

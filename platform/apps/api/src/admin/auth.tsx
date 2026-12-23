@@ -10,7 +10,7 @@ import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 export const COOKIE = 'qp_admin';
 const SESSION_MS = 12 * 3600 * 1000;
 
-export interface Staff { id: string; email: string; name: string; role: string; avatar: string | null; permissions: string[]; sessionId: string; csrf: string }
+export interface Staff { id: string; email: string; name: string; role: string; avatar: string | null; permissions: string[]; sessionId: string; csrf: string; /** Đang phụ trách khách hoặc có thiết lập lương thưởng: hiện mục Doanh thu của tôi. */ isSale?: boolean }
 
 async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -47,16 +47,20 @@ export function setSessionCookie(c: Context<AppEnv>, token: string) {
 export async function logout(c: Context<AppEnv>) {
   const token = getCookie(c, COOKIE);
   if (token) await c.env.DB.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?').bind(Date.now(), await sha256Hex(token)).run();
+  if (token) await c.env.DB.prepare('DELETE FROM push_subscriptions WHERE session_id = ?').bind(await sha256Hex(token)).run();
   deleteCookie(c, COOKIE, { path: '/quan-tri' });
 }
 
 export async function staffFromToken(db: D1Database, token: string | undefined, now = Date.now()): Promise<Staff | null> {
   if (!token) return null;
   const sid = await sha256Hex(token);
-  const r = await db.prepare(`SELECT st.id, st.email, st.name, st.avatar_key, ro.name AS role, ro.permissions FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
-    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; avatar_key: string | null; role: string; permissions: string }>();
+  const r = await db.prepare(`SELECT st.id, st.email, st.name, st.avatar_key, ro.name AS role, ro.permissions,
+      (EXISTS (SELECT 1 FROM customer_accounts a WHERE a.sales_staff_id = st.id) OR EXISTS (SELECT 1 FROM bonus_plans p WHERE p.staff_id = st.id)
+        OR EXISTS (SELECT 1 FROM settings t WHERE t.key = 'retail_sales' AND json_extract(t.value, '$.staffId') = st.id)) AS is_sale
+    FROM sessions se JOIN staff st ON st.id = se.subject_id JOIN roles ro ON ro.id = st.role_id
+    WHERE se.id = ? AND se.subject_type = 'staff' AND se.revoked_at IS NULL AND se.expires_at > ? AND st.is_active = 1`).bind(sid, now).first<{ id: string; email: string; name: string; avatar_key: string | null; role: string; permissions: string; is_sale: number }>();
   if (!r) return null;
-  return { id: r.id, email: r.email, name: r.name, role: r.role, avatar: r.avatar_key, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf') };
+  return { id: r.id, email: r.email, name: r.name, role: r.role, avatar: r.avatar_key, permissions: JSON.parse(r.permissions), sessionId: sid, csrf: await sha256Hex(token + ':csrf'), isSale: !!r.is_sale };
 }
 
 export async function revokeStaffToken(db: D1Database, token: string, now = Date.now()) {

@@ -2,6 +2,7 @@ import { ACCOUNT_PHONE } from './contact-phone';
 import { vnMonthStart } from './dashboard';
 import { formatVnd } from '@toyoko/shared';
 import { ApiError } from '../lib/errors';
+import { debtCredit, debtVoidCredit } from './sales-credits';
 import { DEBT_METHODS, lineId, parsePayForm, withReceipts, type Media } from './receipts';
 
 const DAY = 86_400_000;
@@ -37,7 +38,7 @@ export function dueAt(deliveredAt: number, days: number, mode: 'per_order' | 'mo
   return vnDayStart(deliveredAt) + (days + 1) * DAY - 1;
 }
 
-export interface DebtOrder { code: string; total: number; delivered_at: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; invoice_no?: string | null; invoice_date?: number | null }
+export interface DebtOrder { code: string; total: number; shipping_fee?: number; delivered_at: number; debt_days: number; debt_mode: 'per_order' | 'monthly'; invoice_no?: string | null; invoice_date?: number | null }
 export interface LedgerLine extends DebtOrder { due: number; paid: number; remaining: number; overdue: boolean; statement: string }
 /** credit: tiền trả dư so với các đơn đã giao, để dành trừ vào đơn sau. */
 export interface Ledger { lines: LedgerLine[]; owed: number; overdue: number; paidTotal: number; nextDue: number | null; credit: number }
@@ -77,23 +78,34 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
   const acc = await db.prepare(`SELECT a.id, a.email, a.name, a.company_name, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.id = ?`).bind(accountId).first<{ id: string; email: string; name: string | null; company_name: string | null; zalo_phone: string | null }>();
   if (!acc) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const [orders, pays] = await Promise.all([
-    db.prepare("SELECT code, status, total, delivered_at, debt_days, debt_mode, invoice_no, invoice_date FROM orders WHERE on_credit = 1 AND lower(customer_email) = ? AND status NOT IN ('cancelled','returned') ORDER BY created_at").bind(acc.email).all<DebtOrder & { status: string }>(),
+    db.prepare("SELECT code, status, total, shipping_fee, delivered_at, debt_days, debt_mode, invoice_no, invoice_date FROM orders WHERE on_credit = 1 AND lower(customer_email) = ? AND status NOT IN ('cancelled','returned') ORDER BY created_at").bind(acc.email).all<DebtOrder & { status: string }>(),
     db.prepare(`SELECT p.id, p.amount, p.method, p.reference, p.note, p.receipt_key IS NOT NULL AS has_receipt, p.paid_at, p.voided_at, o.code AS order_code, s.name AS staff_name
       FROM debt_payments p LEFT JOIN orders o ON o.id = p.order_id LEFT JOIN staff s ON s.id = p.staff_id WHERE p.account_id = ? ORDER BY p.paid_at DESC, p.created_at DESC, p.rowid`).bind(accountId).all<DebtPayment>(),
   ]);
   const delivered = orders.results.filter((o) => ['delivered', 'completed'].includes(o.status) && o.delivered_at != null);
   const live = new Set(orders.results.map((o) => o.code));
   // Trả theo đơn mà đơn đã huỷ hoặc hoàn hàng thì tiền chuyển về công nợ tổng
-  const direct = new Map<string, number>(); let pool = 0;
-  for (const p of pays.results) {
-    if (p.voided_at) continue;
-    if (p.order_code && live.has(p.order_code)) direct.set(p.order_code, (direct.get(p.order_code) ?? 0) + p.amount); else pool += p.amount;
-  }
+  const split = (list: PaidPart[]) => {
+    const direct = new Map<string, number>(); let pool = 0;
+    for (const p of list) {
+      if (p.voided_at) continue;
+      if (p.order_code && live.has(p.order_code)) direct.set(p.order_code, (direct.get(p.order_code) ?? 0) + p.amount); else pool += p.amount;
+    }
+    return { direct, pool };
+  };
+  const { direct, pool } = split(pays.results);
   /** Đơn ghi nợ chưa giao: chưa tính vào công nợ, nhưng đại lý có thể trả trước theo đơn. */
   const waiting = orders.results.filter((o) => !delivered.includes(o)).map((o) => { const paid = direct.get(o.code) ?? 0; return { code: o.code, total: o.total, paid, remaining: Math.max(0, o.total - paid) }; });
-  return { account: acc, ledger: computeLedger(delivered, pool, now, direct), waiting, payments: pays.results, committed: await outstandingFor(db, acc.email) };
+  /** Phần tiền hàng (không gồm phí ship, coi là thu sau cùng) trong các khoản trả `list`: doanh thu tính cho sale. */
+  const goodsIn = (list: PaidPart[]) => {
+    const s = split(list); const l = computeLedger(delivered, s.pool, now, s.direct);
+    return l.credit + l.lines.reduce((n, x) => n + Math.min(x.paid, x.total - (x.shipping_fee ?? 0)), 0)
+      + orders.results.filter((o) => !delivered.includes(o)).reduce((n, o) => n + Math.min(s.direct.get(o.code) ?? 0, o.total - (o.shipping_fee ?? 0)), 0);
+  };
+  return { account: acc, goodsIn, ledger: computeLedger(delivered, pool, now, direct), waiting, payments: pays.results, committed: await outstandingFor(db, acc.email) };
 }
 
+type PaidPart = Pick<DebtPayment, 'amount' | 'order_code' | 'voided_at'>;
 export interface DebtPayment { id: string; amount: number; method: string; reference: string | null; note: string | null; has_receipt: number; paid_at: number; voided_at: number | null; order_code: string | null; staff_name: string | null }
 
 /**
@@ -156,7 +168,7 @@ export async function undeliveredCredit(db: D1Database) {
 /** Ghi nhận đại lý trả nợ: trả cho một đơn (`order_code`) hoặc trả vào công nợ tổng, cộng dồn qua nhiều lần. */
 export async function recordDebtPayment(db: D1Database, actor: string, accountId: string, f: Record<string, unknown>, media?: Media, now = Date.now()) {
   const p = await parsePayForm(f, DEBT_METHODS, now);
-  const { ledger, waiting, payments } = await accountLedger(db, accountId, now);
+  const { ledger, waiting, payments, goodsIn } = await accountLedger(db, accountId, now);
   const first = lineId(p.requestId, 0);
   if (payments.some((x) => x.id === first)) return; // bấm hai lần
   const code = String(f.order_code ?? '').trim().toUpperCase() || null;
@@ -176,6 +188,7 @@ export async function recordDebtPayment(db: D1Database, actor: string, accountId
         .bind(lineId(p.requestId, i), accountId, code, l.amount, l.method, l.reference, p.note, keys[i] ?? null, actor, p.paidAt, now, i === 0 ? seen : first)),
       db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) SELECT ?, ?, 'debt.payment', 'customer_account', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM debt_payments WHERE id = ?)")
         .bind(crypto.randomUUID(), actor, accountId, JSON.stringify({ owed: ledger.owed }), JSON.stringify({ amount: p.total, order: code, note: p.note, lines: p.lines.map((l, i) => ({ method: l.method, amount: l.amount, reference: l.reference, receipt: keys[i] ?? null })) }), now, first),
+      debtCredit(db, { accountId, paymentId: first, code, amount: goodsIn([...payments, { amount: p.total, order_code: code, voided_at: null }]) - goodsIn(payments), full: p.total === max }, now),
     ]);
     return ins!.meta.changes === 1;
   });
@@ -185,9 +198,11 @@ export async function recordDebtPayment(db: D1Database, actor: string, accountId
 
 /** Huỷ một khoản trả nợ ghi nhầm: vẫn giữ trong lịch sử nhưng không trừ công nợ nữa. */
 export async function voidDebtPayment(db: D1Database, actor: string, accountId: string, paymentId: string, now = Date.now()) {
+  const { payments, goodsIn } = await accountLedger(db, accountId, now);
   const [upd] = await db.batch([
     db.prepare('UPDATE debt_payments SET voided_at = ? WHERE id = ? AND account_id = ? AND voided_at IS NULL').bind(now, paymentId, accountId),
     db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) SELECT ?, ?, 'debt.payment_void', 'customer_account', ?, ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), actor, accountId, JSON.stringify({ payment: paymentId }), now),
+    debtVoidCredit(db, { accountId, paymentId, amount: goodsIn(payments.filter((p) => p.id !== paymentId)) - goodsIn(payments) }, now),
   ]);
   if (upd!.meta.changes !== 1) throw new ApiError(409, 'not_found', 'Khoản này đã được huỷ trước đó');
   await syncCreditStatus(db, accountId, now);

@@ -31,3 +31,20 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(req).catch(() => new Response(OFFLINE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
   }
 });
+
+// Thông báo cho nhân viên bán hàng khi có tiền về (trang quản trị).
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch { /* nội dung hỏng: vẫn phải hiện một thông báo */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Toyoko Quản lý', { body: d.body || '', tag: d.tag, icon: '/assets/logo.png', badge: '/assets/logo.png', data: { url: d.url || '/quan-tri/thong-bao' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data.url, location.origin).href;
+  e.waitUntil((async () => {
+    for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+      if (new URL(c.url).pathname.startsWith('/quan-tri')) { await c.focus(); if ('navigate' in c) await c.navigate(url).catch(() => {}); return; }
+    }
+    await self.clients.openWindow(url);
+  })());
+});
