@@ -32,7 +32,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="stylesheet" href="/assets/admin.css?v=47" />
-        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=6" />}
+        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=7" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
@@ -161,6 +161,8 @@ const AccountMenu = ({ staff, nav }: { staff: Staff; nav?: NavKey }) => {
   );
 };
 
+/** Chữ đầy đủ trên máy tính, chữ ngắn trên điện thoại. */
+export const Label = ({ full, short }: { full: string; short: string }) => <><span class="d-only">{full}</span><span class="m-only">{short}</span></>;
 /** Đầu trang dùng chung: tiêu đề và số lượng bên trái, các nút bên phải, câu mô tả ở dưới. `back` là nút quay về danh sách. */
 export const PageHead = ({ title, count, countCls, sub, back, children }: { title: string; count?: string; countCls?: string; sub?: Child; back?: { path: string; title: string }; children?: Child }) => (
   <div class="ad-head">
