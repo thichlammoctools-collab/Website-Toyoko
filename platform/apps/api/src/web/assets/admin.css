@@ -364,7 +364,7 @@ td .st[class*=pay-]{margin-top:4px}
   .lt li{padding:8px;border:0;border-top:1px solid #e2e6ee;border-radius:0}.lt li>*,.lt li>.lt-img{grid-column:auto;grid-row:auto}.lt li>.lt-img{width:56px;height:56px}
   .lt [data-l]::before{content:none}
   .lt-products{--cols:56px minmax(0,1fr) 130px 110px 100px 90px 90px}.lt-products.no-stock{--cols:56px minmax(0,1fr) 140px 120px 110px 90px}
-  .lt-warranty{--cols:56px minmax(0,1fr) 120px 160px 82px 92px 100px}
+  .lt-warranty{--cols:56px minmax(0,1fr) 150px 160px 82px 92px 100px}
   .lt-filter{grid-template-columns:minmax(0,1fr) 210px 180px}
 }
 .list-h.with-img{justify-content:flex-start;align-items:center;gap:12px}.list-h.with-img .lt-img{width:56px;height:56px;object-fit:contain;border:1px solid #e2e6ee;border-radius:8px;flex:none}.list-h.with-img h2{flex:1;min-width:0}
@@ -412,3 +412,19 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
 .f4 .scan-field{--btn-h:42px}
 /* Tên sale phụ trách (admin/sales-assign-views.tsx) */
 .sale-tag{display:inline-flex;align-items:center;gap:8px;min-width:0;font-size:13px;overflow-wrap:anywhere}.sale-tag .ini{width:26px;height:26px;font-size:12px;object-fit:cover}.sale-tag small{display:block}.dlr .d-sale{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px}
+/* Trang bảo hành: ba tab vừa bề ngang điện thoại; mỗi phiếu là một thẻ có đầu thẻ, sản phẩm và hàng thông tin */
+.list-h.with-img h2 small{display:block;margin:2px 0 0;padding:0;background:none;color:#66708a;font-size:12px;line-height:17px;font-weight:400}
+.lt-warranty .lt-code strong{white-space:nowrap}.lt-warranty .lt-who>a{color:#151b28;font-weight:700;text-decoration:none}.lt-warranty .lt-who>a:hover{text-decoration:underline}
+@media(max-width:640px){
+  .d-only{display:none}
+  .facts.facts-2{grid-template-columns:repeat(2,minmax(0,1fr))}.facts-2 .full{grid-column:1/-1}
+  .tabs-fit a{flex:1 0 auto;justify-content:center;height:40px;padding:0 10px}
+}
+@media(max-width:1099.98px){
+  .lt-warranty li{grid-template-columns:56px minmax(0,1fr) minmax(76px,.4fr) minmax(84px,.4fr);grid-template-areas:"code code code st" "img name name name" "who who on end";gap:10px 12px;padding:12px 14px 14px}
+  .lt-warranty li>*{grid-column:auto}
+  .lt-warranty .lt-code{grid-area:code;font-size:14px}.lt-warranty .lt-st{grid-area:st;align-self:center;justify-self:end}
+  .lt-warranty li>.lt-img{grid-area:img;width:56px;height:56px}.lt-warranty .lt-name{grid-area:name;align-self:center}
+  .lt-warranty .lt-who{grid-area:who}.lt-warranty .lt-on{grid-area:on}.lt-warranty .lt-end{grid-area:end}
+  .lt-warranty li>div[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;font-size:12px}
+}
