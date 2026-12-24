@@ -81,6 +81,9 @@ describe('quản trị: tồn kho', () => {
     expect(await row()).toMatchObject({ on_hand: 7, in_transit: 10 }); // không cộng vào tồn kho
     const html = await (await call('/quan-tri/ton-kho/vtr', { headers: { cookie: wareCk } })).text();
     expect(html).toContain('<dt>Luân chuyển</dt><dd>10</dd>');
+    // Danh sách trên điện thoại: số đang giữ và luân chuyển chỉ nêu khi có.
+    const list = await (await call('/quan-tri/ton-kho?q=TRANSIT-1', { headers: { cookie: wareCk } })).text();
+    expect(list).toContain('<span class="sk-more">Luân chuyển 10</span>');
   });
   it('lọc theo tình trạng, số đếm trên từng mục và quay lại đúng bộ lọc sau khi lưu', async () => {
     const v = (id: string, sku: string) => env.DB.prepare('INSERT INTO product_variants (id, product_id, sku, price_retail, created_at, updated_at) VALUES (?, ?, ?, 1000, ?, ?)').bind(id, 'pc1', sku, now, now);
