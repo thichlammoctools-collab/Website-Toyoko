@@ -1,6 +1,6 @@
 import { type ClaimRow, type DealerOption, imageKeys, type SkuOption, type WarrantyRow } from '../data/admin-extra';
 import { can, type Staff } from './auth';
-import { AdminLayout, EmptyList, type Flash, FlashMsg, fmtDay, fmtTime, PageHead, Search } from './views';
+import { AdminLayout, EmptyList, type Flash, FlashMsg, Label, fmtDay, fmtTime, PageHead, Search } from './views';
 import { Pager, paginate, splitName } from './pager';
 import { Thumb } from './thumb';
 import type { WarrantyRequestRow } from '../data/warranty-requests';
@@ -13,8 +13,6 @@ const WarrantyPhotos = ({ base = '/quan-tri/bao-hanh', id, images }: { base?: st
     <a href={`${base}/${id}/anh/${i}`} target="_blank" rel="noopener"><img src={`${base}/${id}/anh/${i}`} alt={`Ảnh khi mua ${i + 1}`} loading="lazy" width="48" height="48" /></a>
   ))}</span>
 );
-/** Chữ đầy đủ trên máy tính, chữ ngắn trên điện thoại. */
-const Label = ({ full, short }: { full: string; short: string }) => <><span class="d-only">{full}</span><span class="m-only">{short}</span></>;
 /** Ba trang bảo hành đi cùng nhau. `waiting` là số khách tự kích hoạt đang chờ duyệt. */
 const WarrantyTabs = ({ on, waiting, claims }: { on: 'all' | 'pending' | 'claims'; waiting: number; claims: number }) => (
   <nav class="tabs tabs-fit" aria-label="Bảo hành">
