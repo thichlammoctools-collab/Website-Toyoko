@@ -14,8 +14,6 @@
 .sk-qty .none,.tr-stats .none,.sk-now .none{font-size:.88rem;font-weight:400;color:#566276}
 .sk-now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px;padding:10px 12px;background:#f4f6f9;border-radius:8px}.sk-now div{display:flex;flex-direction:column;justify-content:space-between}
 .sk-act{grid-area:act;display:flex;gap:8px;justify-content:flex-end}.sk-act .btn{padding:0 12px}
-/* Mã chưa theo dõi chỉ có hai số và một nút: xếp chung một hàng cho gọn */
-@media(max-width:759px){.sk-row.none{grid-template-areas:"img info info" "qty qty act"}.sk-row.none .sk-qty{grid-template-columns:repeat(2,max-content);gap:18px}}
 @media(min-width:760px){
   .sk-row{grid-template-columns:56px minmax(0,1fr) 270px 190px;grid-template-areas:"img info qty act";gap:16px;padding:10px 16px;scroll-margin-top:80px}
 }
@@ -37,9 +35,25 @@ form.ad-card{scroll-margin-top:64px}
   .sk-header{display:grid;padding-block:10px;background:#f4f6fa;font-size:12px;font-weight:600;color:#566276}.sk-header .sk-img{height:auto;border:0;background:none;align-self:center}
   .sk-row .sk-qty dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.sk-row .sk-qty>*{text-align:right}
 }
-@media(max-width:759px){.sk-row.none{grid-template-areas:"img info info" "qty qty act"}.sk-row.none .sk-qty{grid-template-columns:repeat(2,max-content)}.sk-row.none .untracked{display:none}}
+/* Bấm cả dòng để mở truy vết của mã; các nút nằm trên lớp bấm này */
+.sk-list .sk-row{position:relative}.sk-list .sk-row:hover{background:#f8f9fc}.sk-list .sk-row:target{background:#e8f4ee}.sk-row .sk-name::after{content:"";position:absolute;inset:0}.sk-act .btn{position:relative;z-index:1}
+.sk-row .sk-name:focus-visible{outline:0}.sk-row .sk-name:focus-visible::after{outline:2px solid #c9131c;outline-offset:-2px}
+.sk-qty dd.zero{color:#66708a;font-weight:400}.sk-qty small{white-space:nowrap}.sk-more{display:none}
+/* Điện thoại: số tồn và nút chung một hàng, hàng đang giữ và luân chuyển chỉ hiện khi có; mã chưa theo dõi chỉ còn tên, mã SKU và nút Nhập tồn */
+.ad-head:has(+.sk-flash)>.actions{flex:0 1 auto;order:0;margin:0 0 0 auto}
+@media(min-width:760px){.sk-row .sk-qty{grid-template-columns:.8fr 1fr 1.15fr}}
+@media(max-width:359.98px){.sk-row .sk-qty{column-gap:10px!important}}
+@media(max-width:640px){.sk-tabs{gap:4px}.sk-tabs a{flex:1 0 auto;padding-inline:4px}}
+@media(max-width:759px){
+  .sk-row{grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:"img info info" "qty qty act";gap:8px 12px}
+  .sk-list .sk-img{width:52px;height:52px}.sk-name{font-size:14px;line-height:19px}.sk-meta{gap:4px 8px;font-size:12px;line-height:18px}.sk-tag{padding:0 8px;font-size:11px;line-height:18px}
+  .sk-trace{display:none}.sk-act{gap:6px}.sk-act .btn{padding:0 10px}
+  .sk-row .sk-qty{grid-template-columns:repeat(2,max-content);gap:18px}.sk-row .sk-qty small,.sk-transit{display:none}.sk-more{display:inline}.sk-row .sk-qty dt{font-size:11px;line-height:15px;white-space:nowrap}.sk-row .sk-qty dd{font-size:16px;line-height:21px}
+  .sk-row.none{grid-template-areas:"img name name" "img spec spec" "img meta act";gap:0 12px}.sk-row.none .sk-qty{display:none}
+  .sk-row.none .sk-info{display:contents}.sk-row.none .sk-name{grid-area:name}.sk-row.none .sk-spec{grid-area:spec}.sk-row.none .sk-meta{grid-area:meta}.sk-row.none .sk-act{margin-top:4px}
+}
 /* Danh sách có thêm nút Truy vết: cột nút rộng hơn, màn hình vừa thì xếp nút xuống dòng dưới */
-@media(min-width:1100px){.sk-row{grid-template-columns:56px minmax(0,1fr) 250px 280px}}
+@media(min-width:1100px){.sk-row{grid-template-columns:56px minmax(0,1fr) 270px 280px}}
 @media(min-width:760px) and (max-width:1099.98px){.sk-row:not(.sk-header){grid-template-areas:"img info qty" "act act act"}.sk-row{grid-template-columns:56px minmax(0,1fr) 270px;row-gap:8px}.sk-header{grid-template-areas:"img info qty"}.sk-header .sk-act{display:none}}
 /* Truy vết xuất nhập kho */
 .tr-back{margin:0 0 6px;font-weight:600}.tr-back a{display:inline-block;padding:4px 0;color:#b3111a;text-decoration:none}.tr-back a:hover{text-decoration:underline}
