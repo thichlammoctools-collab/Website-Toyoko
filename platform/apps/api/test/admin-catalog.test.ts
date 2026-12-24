@@ -219,7 +219,7 @@ describe('quản trị: danh mục', () => {
   it('xem, tạo (tự sinh slug), chống trùng, sửa, xoá và phân quyền', async () => {
     const page = await call('/quan-tri/danh-muc', { headers: { cookie: ownerCk } });
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('Danh mục sản phẩm');
+    expect(await page.text()).toContain('Ảnh, tên và thứ tự hiển thị trên website.');
 
     // Tạo danh mục mới, tự sinh slug tiếng Việt; bỏ tích is_visible lưu 0
     const crHidden = await post('/quan-tri/danh-muc', ownerCk, { name: 'Danh mục ẩn' });

@@ -1,6 +1,6 @@
 import { can, type Staff } from './auth';
 import type { AdminCategory } from '../data/admin-categories';
-import { AdminLayout, EmptyList, type Flash, FlashMsg, PageHead } from './views';
+import { AdminLayout, EmptyList, type Flash, FlashMsg, Label, PageHead } from './views';
 import { mediaUrl } from '../web/format';
 import { Ic } from './icons';
 
@@ -47,8 +47,8 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin, open }: { staff
   };
   return (
     <AdminLayout title="Danh mục" staff={staff} nav="categories">
-      <PageHead title="Danh mục sản phẩm" count={`${rows.length} danh mục`} sub="Ảnh, tên, đường dẫn và thứ tự hiển thị của danh mục trên website.">
-        {w && <button type="button" class="btn primary" data-dialog="cat-new">+ Tạo danh mục</button>}
+      <PageHead title="Danh mục" count={`${rows.length} danh mục`} sub="Ảnh, tên và thứ tự hiển thị trên website.">
+        {w && <button type="button" class="btn primary" data-dialog="cat-new"><Label full="+ Tạo danh mục" short="+ Tạo" /></button>}
       </PageHead>
       {!inDialog && <FlashMsg f={flash} />}
       {w && dialog('new', 'Tạo danh mục mới')}
@@ -58,10 +58,10 @@ export function CategoriesPage({ staff, rows, flash, siteOrigin, open }: { staff
           {rows.map((r) => (
             <div class="cat-row">
               <Thumb r={r} />
-              <div class="cat-name"><strong>{r.name}</strong>{r.description && <div class="muted">{r.description}</div>}<small class={r.image_key || r.cover_key ? '' : 'warn'}>{r.image_key ? 'Ảnh riêng' : r.cover_key ? 'Lấy từ sản phẩm' : 'Chưa có ảnh'}</small></div>
-              <a class="cat-slug" href={`${siteOrigin ?? ''}/danh-muc/${r.slug}`} target="_blank" rel="noopener">{r.slug}</a>
-              <span class="cat-num num" data-l="Thứ tự">{r.sort_order}</span>
-              <span class="cat-num num" data-l="Sản phẩm">{r.product_count}</span>
+              <div class="cat-name"><strong>{r.name}</strong>{r.description && <div class="muted cat-desc">{r.description}</div>}<small class={r.image_key || r.cover_key ? 'cat-src' : 'warn'}>{r.image_key ? 'Ảnh riêng' : r.cover_key ? 'Ảnh lấy từ sản phẩm' : 'Chưa có ảnh'}</small></div>
+              <a class="cat-slug" href={`${siteOrigin ?? ''}/danh-muc/${r.slug}`} target="_blank" rel="noopener" aria-label={`Xem ${r.name} trên website`}><span class="full">{r.slug}</span><span class="short">Xem web ↗</span></a>
+              <span class="cat-order num"><i>Thứ tự </i>{r.sort_order}</span>
+              <span class="cat-qty num">{r.product_count}<i> sản phẩm</i></span>
               <span class="cat-state">{r.is_visible ? <span class="st st-completed">Đang hiện</span> : <span class="st">Đang ẩn</span>}</span>
               {w && (
                 <div class="cat-act">
