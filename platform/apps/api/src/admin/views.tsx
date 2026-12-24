@@ -31,7 +31,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="apple-touch-icon" href="/assets/logo.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=47" />
+        <link rel="stylesheet" href="/assets/admin.css?v=48" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=6" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
@@ -169,6 +169,8 @@ export const PageHead = ({ title, count, countCls, sub, back, children }: { titl
     {sub && <p class="sub">{sub}</p>}
   </div>
 );
+/** Chữ đầy đủ trên máy tính, chữ ngắn trên điện thoại. */
+export const Label = ({ full, short }: { full: string; short: string }) => <><span class="d-only">{full}</span><span class="m-only">{short}</span></>;
 /** Ô tìm kiếm có kính lúp và nút Tìm, đặt trong khung .ad-search. */
 export const FindBox = ({ q, placeholder }: { q?: string; placeholder: string }) => <><label class="find"><Ic name="search" /><input name="q" type="search" value={q ?? ''} placeholder={placeholder} aria-label={placeholder} /></label><button class="btn primary">Tìm</button></>;
 
