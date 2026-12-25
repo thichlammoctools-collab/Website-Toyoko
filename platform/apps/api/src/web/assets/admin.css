@@ -365,7 +365,9 @@ td .st[class*=pay-]{margin-top:4px}
   .lt-head{padding:10px 8px;background:#f4f6fa;font-size:12px;font-weight:600;color:#566276}.lt-head .num,.lt .num{text-align:right}
   .lt li{padding:8px;border:0;border-top:1px solid #e2e6ee;border-radius:0}.lt li>*,.lt li>.lt-img{grid-column:auto;grid-row:auto}.lt li>.lt-img{width:56px;height:56px}
   .lt [data-l]::before{content:none}
-  .lt-products{--cols:56px minmax(0,1fr) 130px 110px 100px 90px 90px}.lt-products.no-stock{--cols:56px minmax(0,1fr) 140px 120px 110px 90px}
+  .lt-products{--cols:56px minmax(0,2.4fr) minmax(110px,1.3fr) minmax(96px,1fr) minmax(88px,.9fr) minmax(90px,.9fr) minmax(94px,.8fr)}
+  .lt-products.no-stock{--cols:56px minmax(0,2.6fr) minmax(120px,1.4fr) minmax(110px,1.1fr) minmax(100px,1fr) minmax(94px,.8fr)}
+  .lt-products :is(.lt-head,li)>:last-child{padding-left:10px}
   .lt-warranty{--cols:56px minmax(0,1fr) 150px 160px 82px 92px 100px}
   .lt-filter{grid-template-columns:minmax(0,1fr) 210px 180px}
 }
@@ -448,6 +450,7 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
   .lt-products .lt-stock{grid-area:stock;align-self:end;font-size:12px;line-height:22px;white-space:nowrap}.lt-products .lt-stock .none{display:none}
   .lt-products .lt-st{grid-area:st;align-self:end}
 }
+@media(min-width:1300px){.lt-products :is(.lt-head,li){gap:20px}}
 @media(min-width:700px) and (max-width:1099.98px){.lt-products ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:379.98px){.lt-products li{grid-template-columns:56px minmax(84px,auto) minmax(0,1fr) auto}.lt-products li>.lt-img{width:56px;height:56px;margin-right:0}}
 /* Đơn thử và pop up xác nhận */
