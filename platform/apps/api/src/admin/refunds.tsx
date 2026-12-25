@@ -2,8 +2,11 @@
 import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { RefundsPage } from './refund-list-view';
-import { listRefundRequests } from '../data/admin-orders';
+import { REFUND_TABS, RefundsPage } from './refund-list-view';
+import { searchRefunds, type RefundStatus } from '../data/refund-list';
+import { filterOf, filterText, sendList, urlOf } from './list-tools';
+import { pageNo } from './request';
+import { METHOD_LABEL } from './payment-views';
 import { can, requireStaff } from './auth';
 import { REFUND_VIEW } from './permissions';
 import { completeRefund } from '../data/payments';
@@ -13,10 +16,23 @@ import { RefundFormPage, RefundPickPage } from './refund-views';
 
 export const refundRoutes = new Hono<AppEnv>();
 
+const tabOf = (c: Context<AppEnv>): RefundStatus => { const t = c.req.query('tab') ?? ''; return t in REFUND_TABS ? t as RefundStatus : 'pending'; };
 const refunds = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200) => {
-  const [pending, done] = await Promise.all([listRefundRequests(c.env.DB, 'pending'), listRefundRequests(c.env.DB, 'done')]);
-  return c.html(<RefundsPage staff={c.get('staff')} pending={pending} done={done} flash={flash} />, status);
+  const tab = tabOf(c); const f = filterOf(c); const page = pageNo(c);
+  return c.html(<RefundsPage staff={c.get('staff')} tab={tab} f={f} page={page} {...await searchRefunds(c.env.DB, tab, f, { page })} flash={flash} />, status);
 };
+refundRoutes.get('/hoan-tien/xuat', requireStaff(REFUND_VIEW), requireStaff('exports.write'), (c) => sendList(c, async () => {
+  const tab = tabOf(c); const f = filterOf(c); const params = { tab, ...f };
+  const { rows } = await searchRefunds(c.env.DB, tab, f, { page: 1, all: true });
+  return {
+    key: 'hoan-tien', title: `Hoàn tiền: ${REFUND_TABS[tab].toLowerCase()}`, filter: filterText(f), notes: ['Tiền tính bằng đồng.'], back: urlOf('/quan-tri/hoan-tien', params), excel: urlOf('/quan-tri/hoan-tien/xuat', { ...params, dang: 'excel' }),
+    sheet: { name: 'Hoàn tiền', tables: [{
+      cols: [{ label: 'Mã đơn', kind: 'text', width: 16 }, { label: 'Khách hàng', kind: 'text', width: 24 }, { label: 'Điện thoại', kind: 'text', width: 14 }, { label: 'Số tiền', kind: 'num', sum: true }, { label: 'Lý do', kind: 'text', width: 32 },
+        { label: 'Ngày tạo', kind: 'date' }, { label: 'Người tạo', kind: 'text' }, { label: 'Ngày xử lý', kind: 'date' }, { label: 'Người xử lý', kind: 'text' }, { label: 'Hình thức', kind: 'text', width: 14 }, { label: 'Ghi chú', kind: 'text', width: 24 }],
+      rows: rows.map((r) => [r.code, r.customer_name, r.customer_phone, r.amount, r.reason, r.created_at, r.created_by_name ?? 'Hệ thống', r.resolved_at, r.resolved_by_name, r.method && (r.method === 'payos' ? 'PayOS' : METHOD_LABEL[r.method] ?? r.method), r.note]),
+    }] },
+  };
+}));
 refundRoutes.get('/hoan-tien', requireStaff(REFUND_VIEW), (c) => refunds(c, c.req.query('ok') ? { ok: c.req.query('ok')! } : undefined));
 refundRoutes.post('/hoan-tien/:id/hoan-xong', requireStaff('refunds.write'), async (c) => {
   const f = await c.req.parseBody();

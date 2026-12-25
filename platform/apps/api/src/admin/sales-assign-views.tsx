@@ -43,7 +43,7 @@ export function SalesAssignPage({ staff, rows, total, waiting, debts, loads, opt
       <section class="ad-card sa-retail">
         <div><h2>Kênh bán lẻ</h2><p class="muted">Toàn bộ khách lẻ và đơn lẻ</p></div>
         <div class="who-ava">{retail ? <><SaleFace name={retail.name} avatar={retail.avatar_key} /><span><strong>{retail.name}</strong><small class={retail.is_active ? 'muted' : 'warn'}>{retail.is_active ? `Phụ trách từ ${fmtDay(retail.since)}` : 'Đã khoá tài khoản, hãy chọn người khác'}</small></span></> : <span class="st st-pending_payment">Chưa có sale</span>}</div>
-        {revenue !== undefined && <div class="sa-rev"><strong>{formatVnd(revenue)}</strong><small class="muted">Doanh thu bán lẻ 30 ngày</small></div>}
+        {revenue !== undefined && <div class="sa-rev"><strong>{formatVnd(revenue)}</strong><small class="muted">Doanh thu thuần bán lẻ 30 ngày</small></div>}
         {canEdit && <button type="button" class="btn" data-dialog="retail-sale">{retail ? 'Đổi sale' : 'Chọn sale'}</button>}
       </section>
       {canEdit && (

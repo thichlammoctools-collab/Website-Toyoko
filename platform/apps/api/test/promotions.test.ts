@@ -14,7 +14,7 @@ const call = (path: string, init: RequestInit = {}) => (exports as { default: Fe
 const q = (o = {}) => productListQuerySchema.parse(o);
 const quote = (variantId: string, o: { dealer?: boolean; couponCode?: string } = {}) => quoteCart(db, { items: [{ variantId, quantity: 2 }], ...o });
 const order = (variantId: string, phone: string) => checkoutSchema.parse({ items: [{ variantId, quantity: 2 }], customer: { name: 'Khách Thử', phone }, shippingAddress: { recipientName: 'Khách Thử', phone, provinceCode: 'hcm', district: 'Quận 1', ward: 'Bến Nghé', street: '1 Lê Lợi' }, paymentMethod: 'cod' });
-const base = { kind: 'percent', value_percent: '10', scope: 'product', allow_coupon: '1' };
+const base = { active: '1', kind: 'percent', value_percent: '10', scope: 'product', allow_coupon: '1' };
 let ck = '';
 
 beforeAll(async () => {
@@ -79,7 +79,7 @@ describe('chương trình khuyến mãi: giá', () => {
   });
 
   it('không cho dùng chung với mã giảm giá khi chủ shop không cho phép', async () => {
-    await createCoupon(db, 'x', { code: 'CHUNG10', kind: 'percent', value: '10' });
+    await createCoupon(db, 'x', { code: 'CHUNG10', active: '1', kind: 'percent', value: '10' });
     const id = await savePromotion(db, 'x', { ...base, name: 'Giá sốc', product: 'kp1', allow_coupon: '' });
     const c = await quote('kv1', { couponCode: 'CHUNG10' });
     expect(c.coupon).toMatchObject({ applied: false }); expect(c.coupon!.message).toContain('Giá sốc'); expect(c.quote.discount).toBe(0);
@@ -98,7 +98,7 @@ describe('chương trình khuyến mãi: giá', () => {
 
 describe('mã giảm giá: sửa, xoá, đối tượng', () => {
   it('mã cho đại lý không dùng được cho khách lẻ; sửa được; chưa dùng thì xoá được', async () => {
-    await createCoupon(db, 'x', { code: 'DAILY5', kind: 'percent', value: '5', customer_type: 'dealer' });
+    await createCoupon(db, 'x', { code: 'DAILY5', active: '1', kind: 'percent', value: '5', customer_type: 'dealer' });
     expect((await quote('kv1', { couponCode: 'DAILY5' })).coupon).toMatchObject({ applied: false });
     expect((await quote('kv1', { couponCode: 'DAILY5', dealer: true })).quote.discount).toBe(80_000);
     const id = (await listCoupons(db)).find((c) => c.code === 'DAILY5')!.id;

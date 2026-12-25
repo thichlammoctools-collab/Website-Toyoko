@@ -9,6 +9,9 @@ import { Ic, type AdminIcon } from './icons';
 import { METHOD_LABEL, PayDialog, PayList } from './payment-views';
 import { PAY_RECORD, REFUND_VIEW } from './permissions';
 import { canRequestRefund } from '../data/refunds';
+import { isLocked } from '../data/order-payments';
+import { OWNER } from './request';
+import { TestFlagButton, TestFlagDialog, TestNote } from './order-test-view';
 import { AdminLayout, fmtDay, FlashMsg, fmtTime, InvoiceNo, PayBadge, payState, PAY_LABEL, type Flash } from './views';
 import { lower, timeOf } from './order-list-view';
 
@@ -48,6 +51,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
   // Đơn thường thu theo bảng payments; đơn công nợ thu theo sổ công nợ của đại lý
   const received = d.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0);
   const paid = o.on_credit ? credit?.paid ?? 0 : received;
+  const locked = isLocked({ status, payment_status: o.payment_status });
   const closed = ['cancelled', 'returning', 'returned'].includes(status);
   const due = closed ? 0 : o.on_credit ? credit?.remaining ?? 0 : o.payment_status === 'unpaid' ? Math.max(0, o.total - received) : 0;
   const canPay = due > 0 && (o.on_credit ? can(staff, 'debts.write') && !!credit : record);
@@ -117,13 +121,14 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
     ...refunds.map((r) => ({ at: r.created_at, title: `Yêu cầu hoàn ${formatVnd(r.amount)}`, who: r.created_by_name ?? 'Hệ thống', reason: r.reason as string | null })),
     ...refunds.filter((r) => r.refunded_at).map((r) => ({ at: r.refunded_at!, title: `Đã hoàn ${formatVnd(r.amount)}`, who: r.refunded_by ?? 'Hệ thống', reason: r.note })),
   ].sort((x, y) => x.at - y.at);
-  const refundLink = canRequestRefund(staff) && !o.on_credit && received > 0 && o.payment_status !== 'refunded';
+  const refundLink = canRequestRefund(staff) && !locked && !o.on_credit && received > 0 && o.payment_status !== 'refunded';
   return (
     <AdminLayout title={o.code} staff={staff} nav={list.nav} parent={list}>
       <FlashMsg f={payForm && canPay ? { ok: flash?.ok } : flash} />
       <div class="ad-head">
-        <h1>{dealer ? 'Đơn đại lý' : 'Đơn lẻ'} {o.code}</h1>
+        <h1>{dealer ? 'Đơn đại lý' : 'Đơn lẻ'} {o.code}{!!o.test_at && <> <span class="st st-test">Đơn thử</span></>}</h1>
         <div class="actions">
+          {can(staff, OWNER) && <TestFlagButton on={!!o.test_at} />}
           {canCancel && <button type="button" class="btn danger" data-dialog="huy">Huỷ đơn</button>}
           <a class="btn" href={list.path}>← Về danh sách {lower(list.title)}</a>
           <a class="btn" href={act('in?mau=don')} target="_blank">In đơn hàng</a>
@@ -131,6 +136,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
         </div>
         <p class="sub">Ngày đặt: {fmtDay(o.created_at)} · {timeOf(o.created_at)}</p>
       </div>
+      {!!o.test_at && <TestNote />}
       {status === 'cancelled' && <p class="note-bad">Đơn đã huỷ{o.cancelled_at ? ` ngày ${fmtDay(o.cancelled_at)}` : ''}.{o.cancel_reason ? ` Lý do: ${o.cancel_reason.replace(/\.$/, '')}.` : ''} Hàng giữ cho đơn đã trả về kho.</p>}
       {waitingRefund > 0 && <p class="tip"><Ic name="clock" /><span>Đang chờ hoàn {formatVnd(waitingRefund)} cho khách. <a href="#hoan-tien">Xem hoàn tiền</a></span></p>}
       {refunded > 0 && <p class="note-ok"><Ic name="check" /><span>Đã hoàn {formatVnd(refunded)} cho khách{lastRefund ? ` lúc ${fmtTime(lastRefund)}` : ''}. <a href="#hoan-tien">Xem hoàn tiền</a></span></p>}
@@ -176,9 +182,9 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
                 <div class={due > 0 ? 'left' : ''}><span>{o.on_credit ? 'Còn nợ' : 'Còn phải thu'}</span><strong>{formatVnd(due)}</strong></div>
               </div>
             )}
-            {!o.on_credit && money && <PayList csrf={staff.csrf} rows={d.payments.filter((p) => p.status === 'succeeded' || p.voided_at).map((p) => ({
-              id: p.id, label: p.method ? METHOD_LABEL[p.method] ?? p.method : PAY_LABEL[p.provider] ?? p.provider, amount: p.amount, when: fmtTime(p.paid_at), staff: p.staff_name, reference: p.reference ?? p.provider_ref, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at,
-              voidAction: record && p.provider !== 'payos' && !closed && ['unpaid', 'paid'].includes(o.payment_status) && (can(staff, 'refunds.write') || p.staff_id === staff.id) ? act(`thanh-toan/${p.id}/huy`) : undefined,
+            {!o.on_credit && money && <PayList askReason csrf={staff.csrf} rows={d.payments.filter((p) => p.status === 'succeeded' || p.voided_at).map((p) => ({
+              id: p.id, label: p.method ? METHOD_LABEL[p.method] ?? p.method : PAY_LABEL[p.provider] ?? p.provider, amount: p.amount, when: fmtTime(p.paid_at), staff: p.staff_name, reference: p.reference ?? p.provider_ref, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at, voidReason: p.void_reason,
+              voidAction: record && p.provider !== 'payos' && !closed && !locked && ['unpaid', 'paid'].includes(o.payment_status) && (can(staff, 'refunds.write') || p.staff_id === staff.id) ? act(`thanh-toan/${p.id}/huy`) : undefined,
             }))} />}
             {!!o.on_credit && credit && <PayList csrf={staff.csrf} rows={credit.payments.map((p) => ({ id: p.id, label: METHOD_LABEL[p.method] ?? p.method, amount: p.amount, when: fmtDay(p.paid_at), staff: p.staff_name, reference: p.reference, note: p.note, receipt: !!p.has_receipt, voided: !!p.voided_at }))} />}
             {!!o.on_credit && credit && <p class="muted">Đã thu gồm cả phần trừ từ công nợ tổng. <a href={`/quan-tri/cong-no/${credit.accountId}`}>Xem công nợ của đại lý</a></p>}
@@ -189,6 +195,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
                 {ghnCod && <p class="warn">GHN đang thu hộ {formatVnd(ghnCod)}. Nếu khách đã trả trước, hãy sửa tiền thu hộ trên GHN.</p>}
               </PayDialog>
             )}
+            {locked && !o.on_credit && <p class="muted">Đơn đã hoàn tất và đã khoá, không sửa được khoản thu.{canRequestRefund(staff) && o.payment_status !== 'refunded' && <> Khách trả hàng thì tạo yêu cầu ở mục <a href="/quan-tri/hoan-tien/tao">Hoàn tiền</a>.</>}</p>}
             {refundLink && <p class="right"><a class="btn" href={`/quan-tri/hoan-tien/tao?don=${o.code}`}>Tạo yêu cầu hoàn tiền</a></p>}
           </section>
           {refunds.length > 0 && (
@@ -263,6 +270,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
           </form>
         </dialog>
       )}
+      {can(staff, OWNER) && <TestFlagDialog staff={staff} code={o.code} on={!!o.test_at} action={act(o.test_at ? 'bo-don-thu' : 'don-thu')} />}
       {canCancel && (
         <dialog id="huy" class="ad-dialog" aria-labelledby="huy-title">
           <div class="ad-dialog-head"><h2 id="huy-title">Huỷ đơn {o.code}?</h2><button type="button" class="btn sm" data-dialog-close aria-label="Đóng">✕</button></div>

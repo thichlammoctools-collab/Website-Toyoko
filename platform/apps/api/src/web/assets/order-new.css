@@ -38,3 +38,6 @@
 /* Đại lý: ô tìm và chọn là một, chọn xong thành thẻ */
 label>.find{display:block;margin-top:5px}
 .on-chosen{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #f0cdd0;border-radius:9px;background:#fff1f2}.on-chosen>span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px;font-weight:600}.on-chosen small{display:block;margin-top:2px;color:#566276;font-size:12px;font-weight:400}.on-chosen .btn{flex:none}
+/* Mã giảm giá và lời báo ngay dưới ô */
+.on-coupon>span{display:flex;gap:8px;margin-top:5px}.on-grid .on-coupon input[name]{flex:1;min-width:0;margin:0;height:var(--btn-h);text-transform:uppercase}
+.on-note{margin:6px 0 0;color:#566276;font-size:13px;overflow-wrap:anywhere}.on-note:empty{display:none}.on-note.fine{color:#246047;font-weight:600}.on-note.bad{color:#a9141d;font-weight:600}

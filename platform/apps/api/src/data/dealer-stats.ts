@@ -1,10 +1,10 @@
 import { ACCOUNT_PHONE } from './contact-phone';
 import { oneOf, parseAccountFilter, type AccountFilter } from './dealers';
 import { accountLedger } from './groups';
+import { NET, SOLD } from './revenue';
 import { DAY, VN_OFFSET, vnMonth } from '../lib/vn-time';
 
 const WINDOW_DAYS = 365;
-const DONE = "('delivered','completed')";
 
 export interface RankGroup { id: string; name: string; rank_min_sales: number | null; is_active: number; discount_percent: number }
 export interface RankResult { current: RankGroup | null; next: RankGroup | null; missing: number }
@@ -21,12 +21,12 @@ export async function rankGroupsOf(db: D1Database) {
   return (await db.prepare('SELECT id, name, rank_min_sales, is_active, discount_percent FROM customer_groups WHERE rank_min_sales IS NOT NULL').all<RankGroup>()).results;
 }
 
-/** Doanh số hàng hoá (không tính phí ship) của các đơn đã giao trong 365 ngày gần nhất, theo ngày giao. */
+/** Doanh số hàng hoá (không tính phí ship, đã trừ tiền hoàn) của các đơn đã giao trong 365 ngày gần nhất, theo ngày giao. */
 export async function salesOf(db: D1Database, email: string, now = Date.now()) {
   const from = now - WINDOW_DAYS * DAY;
   const [sum, months] = await Promise.all([
-    db.prepare(`SELECT COALESCE(SUM(total - shipping_fee), 0) AS sales, COUNT(*) AS orders FROM orders WHERE lower(customer_email) = ? AND status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ?`).bind(email, from, now).first<{ sales: number; orders: number }>(),
-    db.prepare(`SELECT delivered_at, total - shipping_fee AS amount FROM orders WHERE lower(customer_email) = ? AND status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ?`).bind(email, from, now).all<{ delivered_at: number; amount: number }>(),
+    db.prepare(`SELECT COALESCE(SUM(${NET}), 0) AS sales, COUNT(*) AS orders FROM orders o WHERE lower(customer_email) = ? AND ${SOLD} AND delivered_at >= ? AND delivered_at <= ?`).bind(email, from, now).first<{ sales: number; orders: number }>(),
+    db.prepare(`SELECT delivered_at, ${NET} AS amount FROM orders o WHERE lower(customer_email) = ? AND ${SOLD} AND delivered_at >= ? AND delivered_at <= ?`).bind(email, from, now).all<{ delivered_at: number; amount: number }>(),
   ]);
   const byMonth = new Map<string, { sales: number; orders: number }>();
   for (const r of months.results) { const k = vnMonth(r.delivered_at); const m = byMonth.get(k) ?? { sales: 0, orders: 0 }; m.sales += r.amount; m.orders += 1; byMonth.set(k, m); }
@@ -43,7 +43,7 @@ export async function dealerBoard(db: D1Database, now = Date.now()): Promise<Dea
   const from = now - WINDOW_DAYS * DAY;
   const [accs, sums, groups] = await Promise.all([
     db.prepare(`SELECT a.id, a.email, a.name, a.company_name, a.group_id, a.group_starts_at, a.group_ends_at, a.contact_name, a.contact_phone, a.address, a.tax_code, a.created_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name, (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS all_orders, ${SALE_COLS}, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a LEFT JOIN staff sl ON sl.id = a.sales_staff_id WHERE a.type = 'dealer'`).all<Omit<DealerRow, 'sales' | 'orders' | 'rank' | 'suggest' | 'promote'>>(),
-    db.prepare(`SELECT lower(customer_email) AS email, SUM(total - shipping_fee) AS sales, COUNT(*) AS orders FROM orders WHERE customer_type = 'dealer' AND status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ? GROUP BY lower(customer_email)`).bind(from, now).all<{ email: string; sales: number; orders: number }>(),
+    db.prepare(`SELECT lower(customer_email) AS email, SUM(${NET}) AS sales, COUNT(*) AS orders FROM orders o WHERE customer_type = 'dealer' AND ${SOLD} AND delivered_at >= ? AND delivered_at <= ? GROUP BY lower(customer_email)`).bind(from, now).all<{ email: string; sales: number; orders: number }>(),
     rankGroupsOf(db),
   ]);
   const by = new Map(sums.results.map((s) => [s.email, s]));
@@ -85,9 +85,9 @@ interface DealerProduct { sku: string; name: string; quantity: number; amount: n
 type ProductSort = 'tien' | 'so-luong';
 /** Doanh số từng tháng (đơn đã giao, không gồm ship) và 5 sản phẩm đại lý mua nhiều nhất trong cùng kỳ. */
 export async function dealerCharts(db: D1Database, email: string, range: ChartRange, sort: ProductSort = 'tien') {
-  const where = `lower(o.customer_email) = ? AND o.status IN ${DONE} AND o.delivered_at >= ? AND o.delivered_at < ?`;
+  const where = `lower(o.customer_email) = ? AND ${SOLD} AND o.delivered_at >= ? AND o.delivered_at < ?`;
   const [orders, top] = await Promise.all([
-    db.prepare(`SELECT o.delivered_at, o.total - o.shipping_fee AS amount FROM orders o WHERE ${where}`).bind(email, range.from, range.to).all<{ delivered_at: number; amount: number }>(),
+    db.prepare(`SELECT o.delivered_at, ${NET} AS amount FROM orders o WHERE ${where}`).bind(email, range.from, range.to).all<{ delivered_at: number; amount: number }>(),
     // Tiền tính theo giá từng dòng hàng (đã trừ giảm giá trên dòng), chưa trừ giảm giá chung của đơn.
     db.prepare(`SELECT t.sku, t.name, t.quantity, t.amount,
         (SELECT im.r2_key FROM product_variants v JOIN product_images im ON im.product_id = v.product_id WHERE v.id = t.variant_id ORDER BY im.sort_order LIMIT 1) AS image_key

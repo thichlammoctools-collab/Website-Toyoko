@@ -1,20 +1,39 @@
 import { can, type Staff } from './auth';
-import { AdminLayout, EmptyList, fmtTime, PageHead } from './views';
+import type { ListFilter } from '../data/list-filter';
+import type { RefundRow, RefundStatus } from '../data/refund-list';
+import { ExportLinks, FilterBar, filterText, isFiltered, urlOf } from './list-tools';
+import { Pager } from './pager';
+import { METHOD_LABEL } from './payment-views';
+import { AdminLayout, EmptyList, FlashMsg, fmtTime, PageHead, type Flash } from './views';
 import { canRequestRefund } from '../data/refunds';
 import { formatVnd } from '@toyoko/shared';
 
 /** Mã đơn; chỉ là liên kết khi nhân viên mở được trang đơn hàng. */
 export const OrderCode = ({ staff, code }: { staff: Staff; code: string }) => (can(staff, 'orders.read') ? <a href={`/quan-tri/don-hang/${code}`}><strong>{code}</strong></a> : <strong>{code}</strong>);
 
-export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pending: Awaited<ReturnType<typeof import('../data/admin-orders').listRefundRequests>>; done: Awaited<ReturnType<typeof import('../data/admin-orders').listRefundRequests>>; flash?: { ok?: string; err?: string } }) {
+export const REFUND_TABS: Record<RefundStatus, string> = { pending: 'Chờ xử lý', done: 'Đã hoàn', rejected: 'Đã huỷ' };
+const BASE = '/quan-tri/hoan-tien';
+const NONE: Record<RefundStatus, [string, string]> = {
+  pending: ['Không có yêu cầu hoàn tiền nào đang chờ', 'Đơn huỷ đã nhận tiền sẽ có yêu cầu ở đây.'],
+  done: ['Chưa hoàn tiền cho đơn nào', 'Yêu cầu đã ghi nhận hoàn xong sẽ nằm ở đây.'],
+  rejected: ['Chưa có yêu cầu nào bị huỷ', 'Yêu cầu tạo nhầm và đã huỷ sẽ nằm ở đây.'],
+};
+
+export function RefundsPage({ staff, tab, f, page, rows, counts, total, pages, flash }: { staff: Staff; tab: RefundStatus; f: ListFilter; page: number; rows: RefundRow[]; counts: Record<RefundStatus, number>; total: number; pages: number; flash?: Flash }) {
   const canDo = can(staff, 'refunds.write');
+  const href = (o: Record<string, string | number | undefined>) => urlOf(BASE, { tab, ...f, ...o });
   return (
     <AdminLayout title="Hoàn tiền" staff={staff} nav="refunds">
-      {flash?.ok && <p class="ok" role="status">{flash.ok}</p>}
-      {flash?.err && <p class="err" role="alert">{flash.err}</p>}
-      <PageHead title="Hoàn tiền" count={`${pending.length} chờ xử lý`} sub={'Chuyển tiền lại cho khách bằng ngân hàng của công ty, sau đó bấm "Đã hoàn" để ghi nhận. Mỗi yêu cầu chỉ ghi nhận một lần.'}>{canRequestRefund(staff) && <a class="btn primary" href="/quan-tri/hoan-tien/tao">+ Tạo yêu cầu hoàn tiền</a>}</PageHead>
-      {pending.length === 0 && <EmptyList title="Không có yêu cầu hoàn tiền nào đang chờ" text="Đơn huỷ đã nhận tiền sẽ có yêu cầu ở đây." />}
-      {pending.map((r) => (
+      <PageHead title="Hoàn tiền" count={isFiltered(f) ? `${total} yêu cầu khớp bộ lọc` : `${counts.pending} chờ xử lý`} sub={'Chuyển tiền lại cho khách bằng ngân hàng của công ty, sau đó bấm "Đã hoàn" để ghi nhận. Mỗi yêu cầu chỉ ghi nhận một lần.'}>
+        {can(staff, 'exports.write') && total > 0 && <ExportLinks base={BASE} params={{ tab, ...f }} />}
+        {canRequestRefund(staff) && <a class="btn primary" href="/quan-tri/hoan-tien/tao">+ Tạo yêu cầu hoàn tiền</a>}
+      </PageHead>
+      <FlashMsg f={flash} />
+      <FilterBar base={BASE} f={f} placeholder="Mã đơn, tên khách, số điện thoại" hidden={{ tab }} dateLabel={tab === 'pending' ? 'Ngày tạo' : 'Ngày xử lý'}>
+        <nav class="tabs" aria-label="Trạng thái hoàn tiền">{(Object.keys(REFUND_TABS) as RefundStatus[]).map((k) => <a href={href({ tab: k, page: 1 })} class={k === tab ? 'on' : ''} aria-current={k === tab ? 'page' : undefined}>{REFUND_TABS[k]} <b>{counts[k]}</b></a>)}</nav>
+      </FilterBar>
+      {total === 0 && (isFiltered(f) ? <EmptyList title="Không tìm thấy yêu cầu nào" text={`Không có yêu cầu nào ở mục ${REFUND_TABS[tab]} khớp ${filterText(f)}.`}><a class="btn" href={urlOf(BASE, { tab })}>Xoá bộ lọc</a></EmptyList> : <EmptyList title={NONE[tab][0]} text={NONE[tab][1]} />)}
+      {tab === 'pending' && rows.map((r) => (
         <section class="ad-card">
           <div class="list-h"><h2><OrderCode staff={staff} code={r.code} /></h2><span>{fmtTime(r.created_at)}</span></div>
           <dl class="facts">
@@ -36,17 +55,28 @@ export function RefundsPage({ staff, pending, done, flash }: { staff: Staff; pen
             </form>
           ) : <p class="muted">Bạn không có quyền duyệt hoàn tiền.</p>}
           {r.created_by && (
-            <div class="right muted"><span class="grow">Người tạo: {r.created_by_name}</span>{(canDo || r.created_by === staff.id) && <form method="post" action={`/quan-tri/hoan-tien/${r.id}/huy`} class="inline"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm danger">Huỷ yêu cầu</button></form>}</div>
+            <div class="right muted"><span class="grow">Người tạo: {r.created_by_name}</span>{(canDo || r.created_by === staff.id) && <form method="post" action={`/quan-tri/hoan-tien/${r.id}/huy`} class="inline" data-confirm={`Huỷ yêu cầu hoàn ${formatVnd(r.amount)} của đơn ${r.code}?`} data-confirm-ok="Huỷ yêu cầu"><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm danger">Huỷ yêu cầu</button></form>}</div>
           )}
         </section>
       ))}
-      <section class="ad-card list-card">
-        <div class="list-h"><h2>Đã hoàn gần đây</h2><span>{done.length} yêu cầu</span></div>
-        <div class="table-wrap cards"><table>
-          <thead><tr><th>Đơn</th><th>Khách</th><th class="num">Số tiền</th><th>Lúc hoàn</th></tr></thead>
-          <tbody>{done.length === 0 && <tr><td colspan={4} class="muted">Chưa hoàn tiền cho đơn nào.</td></tr>}{done.map((r) => <tr><td><OrderCode staff={staff} code={r.code} /></td><td>{r.customer_name}</td><td class="num" data-l="Số tiền"><strong>{formatVnd(r.amount)}</strong></td><td data-l="Lúc hoàn">{fmtTime(r.resolved_at)}</td></tr>)}</tbody>
-        </table></div>
-      </section>
+      {tab !== 'pending' && rows.length > 0 && (
+        <section class="ad-card list-card">
+          <div class="list-h"><h2>{REFUND_TABS[tab]}</h2><span>{total} yêu cầu</span></div>
+          <div class="table-wrap cards"><table>
+            <thead><tr><th>Đơn</th><th>Khách</th><th>Lý do</th><th class="num">Số tiền</th><th>{tab === 'done' ? 'Lúc hoàn' : 'Lúc huỷ'}</th></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr>
+                <td><OrderCode staff={staff} code={r.code} /></td>
+                <td>{r.customer_name}<small>{r.customer_phone}</small></td>
+                <td data-l="Lý do">{r.reason}</td>
+                <td class="num" data-l="Số tiền"><strong>{formatVnd(r.amount)}</strong></td>
+                <td data-l={tab === 'done' ? 'Lúc hoàn' : 'Lúc huỷ'}>{fmtTime(r.resolved_at)}<small>{[r.resolved_by_name, r.method && (r.method === 'payos' ? 'Qua PayOS' : METHOD_LABEL[r.method] ?? r.method), r.note].filter(Boolean).join(' · ')}</small></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
+      <Pager page={page} pages={pages} total={total} href={(n) => href({ page: n })} />
     </AdminLayout>
   );
 }

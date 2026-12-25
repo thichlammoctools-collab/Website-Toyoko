@@ -137,7 +137,7 @@ interface Exporting { type?: string; err?: string }
 export function ReportPage({ staff, r, now = Date.now(), exporting }: { staff: Staff; r: Report; now?: number; exporting?: Exporting }) {
   const presets = reportPresets(now);
   const on = presets.find((p) => p.from === r.from && p.to === r.to);
-  const t = r.totals; const empty = t.orders === 0;
+  const t = r.totals; const empty = t.orders === 0 && t.refundedOrders === 0;
   const maxTop = Math.max(1, ...r.top.map((x) => x.revenue));
   return (
     <AdminLayout title="Báo cáo" staff={staff} nav="report">
@@ -159,29 +159,31 @@ export function ReportPage({ staff, r, now = Date.now(), exporting }: { staff: S
         {r.notice && <p class="alert">{r.notice}</p>}
 
         <div class="kpis">
-          <div class="kpi wide"><span>Doanh thu</span><strong>{formatVnd(t.revenue)}</strong><Delta now={t.revenue} before={r.prev.revenue} show={formatVnd} /></div>
-          <div class="kpi"><span>Đơn đã giao</span><strong>{t.orders}</strong><Delta now={t.orders} before={r.prev.orders} show={(n) => `${n} đơn`} /></div>
+          <div class="kpi wide"><span>Doanh thu thuần</span><strong>{formatVnd(t.revenue)}</strong><Delta now={t.revenue} before={r.prev.revenue} show={formatVnd} /></div>
+          <div class="kpi"><span>Đơn đã giao</span><strong>{t.orders}</strong>{t.orders === 0 && t.refundedOrders > 0 ? <small>{t.refundedOrders} đơn đã hoàn toàn bộ, không tính</small> : <Delta now={t.orders} before={r.prev.orders} show={(n) => `${n} đơn`} />}</div>
           <div class="kpi"><span>Trung bình mỗi đơn</span><strong>{formatVnd(t.avgOrder)}</strong><Delta now={t.avgOrder} before={r.prev.avgOrder} show={formatVnd} /></div>
         </div>
-        <p class="hint">Tính đơn đã giao hoặc hoàn tất, theo ngày giao. Doanh thu là tiền hàng sau giảm giá, không gồm phí giao hàng. Kỳ trước là {r.prevFrom === r.prevTo ? `ngày ${dmy(r.prevFrom)}` : `${dmy(r.prevFrom)} đến ${dmy(r.prevTo)}`}.</p>
+        <p class="hint">Tính đơn đã giao hoặc hoàn tất, theo ngày giao. Doanh thu là tiền hàng sau giảm giá, đã trừ tiền hoàn cho khách, không gồm phí giao hàng. Không tính đơn thử. Kỳ trước là {r.prevFrom === r.prevTo ? `ngày ${dmy(r.prevFrom)}` : `${dmy(r.prevFrom)} đến ${dmy(r.prevTo)}`}.</p>
 
         {empty ? (
-          <section class="ad-card rp-empty"><strong>Chưa có đơn nào giao trong khoảng này</strong><p>Đơn được tính vào báo cáo sau khi chuyển sang trạng thái đã giao.{t.cancelled > 0 ? ` Có ${t.cancelled} đơn đã huỷ trong khoảng này.` : ''}</p>{t.refunded > 0 && <Line label="Đã hoàn tiền cho đơn đã giao" value={t.refunded} />}</section>
+          <section class="ad-card rp-empty"><strong>Chưa có đơn nào giao trong khoảng này</strong><p>Đơn được tính vào báo cáo sau khi chuyển sang trạng thái đã giao.{t.cancelled > 0 ? ` Có ${t.cancelled} đơn đã huỷ trong khoảng này.` : ''}</p></section>
         ) : (
           <>
-            <Chart r={r} />
+            {t.orders > 0 && <Chart r={r} />}
             <div class="grid2">
               <div class="rp-col">
                 <section class="ad-card rp-sum">
-                  <h2>Từ giá bán đến tiền khách trả</h2>
+                  <h2>Từ giá bán đến doanh thu thuần</h2>
                   <Line label="Tiền hàng theo giá bán" value={t.subtotal} />
                   <Line label="Giảm giá" value={t.discount} minus />
-                  <Line label="Doanh thu" value={t.revenue} strong />
+                  <Line label="Doanh thu gộp" value={t.gross} strong />
+                  <Line label={t.refundedOrders ? `Đã hoàn cho khách (${t.refundedOrders} đơn hoàn toàn bộ)` : 'Đã hoàn cho khách'} value={t.refunded} minus />
+                  <Line label="Doanh thu thuần" value={t.revenue} strong />
                   <Line label="Phí giao hàng" value={t.shipping} />
-                  <Line label="Khách trả" value={t.collected} strong />
-                  {t.refunded > 0 && <Line label="Đã hoàn tiền trong kỳ (chưa trừ ở trên)" value={t.refunded} />}
+                  <Line label="Khách trả trước khi hoàn" value={t.collected} />
                   <div class="rp-row"><span>Đơn đã huỷ trong kỳ</span><span>{t.cancelled} đơn</span></div>
                 </section>
+                {t.orders > 0 && <>
                 <section class="ad-card">
                   <h2>Khách lẻ và đại lý</h2>
                   <Share total={t.revenue} rows={r.byType.map((x) => ({ ...x, name: x.type === 'dealer' ? 'Đại lý' : 'Khách lẻ' }))} />
@@ -190,14 +192,15 @@ export function ReportPage({ staff, r, now = Date.now(), exporting }: { staff: S
                   <h2>Hình thức thanh toán</h2>
                   <Share total={t.revenue} rows={r.byPayment.map((x) => ({ ...x, name: PAY_LABEL[x.method] ?? x.method }))} />
                 </section>
+                </>}
               </div>
-              <section class="ad-card">
+              {t.orders > 0 && <section class="ad-card">
                 <h2>Bán chạy nhất</h2>
-                <p class="hint">Xếp theo tiền hàng ở giá bán, chưa trừ giảm giá của đơn.</p>
+                <p class="hint">Xếp theo tiền hàng ở giá bán, chưa trừ giảm giá của đơn. Không tính đơn đã hoàn toàn bộ tiền.</p>
                 <ol class="rp-list">
                   {r.top.map((x) => <li><div class="rp-row"><span class="clamp">{x.name}</span><strong>{formatVnd(x.revenue)}</strong></div><div class="rp-row sub"><span>{x.sku}</span><span>Bán {x.quantity}</span></div><i class="rp-meter"><b style={`width:${((x.revenue / maxTop) * 100).toFixed(1)}%`}></b></i></li>)}
                 </ol>
-              </section>
+              </section>}
             </div>
           </>
         )}

@@ -121,11 +121,12 @@ describe('ghi nhận thanh toán đơn hàng', () => {
     await pay(o.code, [{ method: 'cash', amount: String(o.total) }]);
     const id = (await rows(o.code)).find((r) => r.status === 'succeeded')!.id;
     expect((await send(`/quan-tri/don-hang/${o.code}/thanh-toan/${id}/huy`, 'sales', [])).status).toBe(422);
-    expect((await send(`/quan-tri/don-hang/${o.code}/thanh-toan/${id}/huy`, 'chu', [])).status).toBe(303);
+    expect((await send(`/quan-tri/don-hang/${o.code}/thanh-toan/${id}/huy`, 'chu', [])).status).toBe(422); // thiếu lý do
+    expect((await send(`/quan-tri/don-hang/${o.code}/thanh-toan/${id}/huy`, 'chu', [], { reason: 'Ghi nhầm đơn' })).status).toBe(303);
     expect((await order(o.code))!.payment_status).toBe('unpaid');
     expect(await live(o.code)).toEqual([['cod', o.total, 'pending']]);
-    expect(await html(`/quan-tri/don-hang/${o.code}`)).toContain('Đã huỷ ghi nhận');
-    expect((await send(`/quan-tri/don-hang/${o.code}/thanh-toan/${id}/huy`, 'chu', [])).status).toBe(409);
+    expect(await html(`/quan-tri/don-hang/${o.code}`)).toMatch(/Đã huỷ ghi nhận[\s\S]*Lý do huỷ: Ghi nhầm đơn/);
+    expect((await send(`/quan-tri/don-hang/${o.code}/thanh-toan/${id}/huy`, 'chu', [], { reason: 'Bấm lại' })).status).toBe(409);
   });
 
   it('đơn đã đặt cọc: khách không tự huỷ được; nhân viên huỷ thì hoàn đúng tiền cọc', async () => {

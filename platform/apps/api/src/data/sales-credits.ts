@@ -7,8 +7,10 @@ export const ORPHAN_REASON = { duplicate: 'Khách thanh toán trùng cho cùng m
 const PAID = "COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.id AND status = 'succeeded'), 0)";
 const REFUNDED = `COALESCE((SELECT SUM(r.amount) FROM refunds r WHERE r.order_id = o.id AND NOT EXISTS (SELECT 1 FROM refund_requests q WHERE q.refund_id = r.id
   AND (q.reason = '${ORPHAN_REASON.duplicate}' OR q.reason LIKE '${ORPHAN_REASON.wrongAmount}:%'))), 0)`;
-/** Doanh thu đơn đang có = tiền hàng đã thu (phí ship thu sau cùng) trừ tiền đã hoàn; hoàn phần khách trả dư thì không trừ. */
-const EARNED = `MAX(0, MIN(${PAID}, o.total - o.shipping_fee) - MAX(0, ${REFUNDED} - MAX(0, ${PAID} - o.total)))`;
+/** Tiền hoàn làm giảm doanh thu của đơn: không tính phần hoàn lại do khách trả dư. */
+export const REFUND_EFFECT = `MAX(0, ${REFUNDED} - MAX(0, ${PAID} - o.total))`;
+/** Doanh thu đơn đang có = tiền hàng đã thu (phí ship thu sau cùng) trừ tiền đã hoàn. Đơn thử thì bằng 0. */
+const EARNED = `IIF(o.test_at IS NOT NULL, 0, MAX(0, MIN(${PAID}, o.total - o.shipping_fee) - ${REFUND_EFFECT}))`;
 const SALE_NOW = `IIF(o.customer_type = 'dealer', (SELECT sales_staff_id FROM customer_accounts WHERE email = lower(o.customer_email)), (SELECT json_extract(value, '$.staffId') FROM settings WHERE key = 'retail_sales'))`;
 
 /**

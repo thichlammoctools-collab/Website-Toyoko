@@ -1,9 +1,43 @@
-// Xác nhận trước khi xoá: form có data-confirm thì hỏi lại, bấm Huỷ là dừng.
+// Xác nhận trước khi xoá: form có data-confirm thì hỏi lại bằng pop up trong trang. Không dùng window.confirm vì nhiều trình duyệt
+// trong ứng dụng chặn hộp thoại đó, bấm nút không thấy gì. data-confirm-reason="Tên ô" thì bắt buộc nhập lý do, gửi kèm tên "reason".
 (function () {
+  var ok = null; // form vừa được xác nhận, cho qua đúng một lần
+  function make(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+  function ask(form, button) {
+    var text = form.getAttribute('data-confirm'), end = text.indexOf('?') + 1, label = form.getAttribute('data-confirm-reason'), input = null;
+    var box = make('dialog', 'ad-dialog ask'), inner = make('form', 'cancel-form'), acts = make('div', 'dlg-acts');
+    var title = make('h2', '', end ? text.slice(0, end) : text), head = make('div', 'ad-dialog-head');
+    title.id = 'ask-title'; box.setAttribute('aria-labelledby', 'ask-title');
+    head.appendChild(title); inner.method = 'dialog'; box.appendChild(head); box.appendChild(inner);
+    if (end && text.slice(end).trim()) inner.appendChild(make('p', '', text.slice(end).trim()));
+    if (label) {
+      var row = make('label', '', label); input = make('input'); input.required = true; input.minLength = 3; input.maxLength = 300;
+      row.appendChild(input); inner.appendChild(row);
+    }
+    var no = make('button', 'btn', 'Không'), yes = make('button', 'btn primary', form.getAttribute('data-confirm-ok') || (button && button.textContent.trim()) || 'Đồng ý');
+    no.type = 'button'; acts.appendChild(no); acts.appendChild(yes); inner.appendChild(acts);
+    no.addEventListener('click', function () { box.close(); });
+    inner.addEventListener('submit', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (input) {
+        if (input.value.trim().length < 3) { input.value = input.value.trim(); input.reportValidity(); return; }
+        var hidden = form.querySelector('input[name=reason]') || form.appendChild(make('input'));
+        hidden.type = 'hidden'; hidden.name = 'reason'; hidden.value = input.value.trim();
+      }
+      box.close(); ok = form;
+      if (button && button.form === form) form.requestSubmit(button); else form.requestSubmit();
+      ok = null;
+    });
+    box.addEventListener('close', function () { box.remove(); });
+    document.body.appendChild(box); box.showModal(); (input || no).focus();
+  }
+  // Bắt ở pha capture để chạy trước mọi đoạn khác đang nghe sự kiện gửi form
   document.addEventListener('submit', function (e) {
     var form = e.target;
-    if (form.hasAttribute && form.hasAttribute('data-confirm') && !window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
-  });
+    if (!form.hasAttribute || !form.hasAttribute('data-confirm') || form === ok) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ask(form, e.submitter);
+  }, true);
 })();
 
 // Pop up: nút data-dialog="id" mở thẻ dialog, nút data-dialog-close hoặc phím Esc đóng. Bấm ra ngoài không đóng để khỏi mất dữ liệu đang nhập.

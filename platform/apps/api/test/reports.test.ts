@@ -70,10 +70,10 @@ describe('báo cáo', () => {
     await order('R6', { at: '2024-03-11T10:00:00', sub: 8_000_000, status: 'returned' });
     await env.DB.batch(['R1', 'R6'].map((id) => env.DB.prepare("INSERT INTO refunds (id, order_id, amount, method, created_at) VALUES (?, ?, 50000, 'cash', ?)").bind(`f-${id}`, id, vn('2024-03-11T12:00:00'))));
     const r = await buildReport(env.DB, '2024-03-10', '2024-03-12');
-    expect(r.totals).toEqual({ orders: 2, revenue: 1_500_000, avgOrder: 750_000, subtotal: 1_600_000, discount: 100_000, shipping: 50_000, collected: 1_550_000, cancelled: 1, refunded: 50_000 });
+    expect(r.totals).toEqual({ orders: 2, revenue: 1_450_000, gross: 1_500_000, refundedOrders: 0, avgOrder: 725_000, subtotal: 1_600_000, discount: 100_000, shipping: 50_000, collected: 1_550_000, cancelled: 1, refunded: 50_000 });
     expect(r.prev).toMatchObject({ orders: 1, revenue: 500_000 });
     expect([r.prevFrom, r.prevTo]).toEqual(['2024-03-07', '2024-03-09']);
-    expect(r.byDay).toEqual([{ day: '2024-03-10', orders: 1, revenue: 900_000 }, { day: '2024-03-11', orders: 0, revenue: 0 }, { day: '2024-03-12', orders: 1, revenue: 600_000 }]);
+    expect(r.byDay).toEqual([{ day: '2024-03-10', orders: 1, revenue: 850_000 }, { day: '2024-03-11', orders: 0, revenue: 0 }, { day: '2024-03-12', orders: 1, revenue: 600_000 }]);
     expect(r.top).toEqual([{ sku: 'RA', name: 'Máy A tên mới', quantity: 3, revenue: 1_600_000 }]);
     for (const g of [r.byDay, r.byPayment, r.byType]) expect((g as { revenue: number }[]).reduce((s, x) => s + x.revenue, 0)).toBe(r.totals.revenue);
   });
@@ -119,7 +119,10 @@ describe('báo cáo', () => {
   it('các file xuất ra cộng khớp với số trên trang báo cáo', async () => {
     const r = await buildReport(env.DB, '2024-03-10', '2024-03-12');
     expect(r.totals.orders).toBe(2);
-    for (const type of ['theo-ngay', 'khach-hang', 'don-hang'] as const) expect(await sum(type, 'Doanh thu')).toBe(r.totals.revenue);
+    for (const type of ['theo-ngay', 'khach-hang'] as const) expect(await sum(type, 'Doanh thu')).toBe(r.totals.revenue);
+    expect(await sum('don-hang', 'Doanh thu gộp')).toBe(r.totals.gross);
+    expect(await sum('don-hang', 'Đã hoàn')).toBe(r.totals.refunded);
+    expect(await sum('don-hang', 'Doanh thu thuần')).toBe(r.totals.revenue);
     for (const type of ['theo-ngay', 'khach-hang'] as const) expect(await sum(type, 'Số đơn')).toBe(r.totals.orders);
     expect(await sum('don-hang', 'Giảm giá')).toBe(r.totals.discount);
     expect(await sum('don-hang', 'Khách trả')).toBe(r.totals.collected);

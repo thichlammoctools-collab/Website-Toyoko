@@ -25,7 +25,7 @@ export async function buildExport(db: D1Database, actor: string, type: ExportTyp
     const { results } = await db.prepare(`SELECT o.code, o.delivered_at, o.customer_name, o.customer_phone, o.payment_method, o.subtotal, o.discount, o.shipping_fee, o.total, o.invoice_info, o.customer_type,
         i.sku, i.name, i.quantity, i.unit_price
       FROM orders o JOIN order_items i ON i.order_id = o.id
-      WHERE o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ? ORDER BY o.delivered_at, o.code, i.rowid LIMIT 20000`).bind(a, end).all<Record<string, any>>();
+      WHERE o.test_at IS NULL AND o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ? ORDER BY o.delivered_at, o.code, i.rowid LIMIT 20000`).bind(a, end).all<Record<string, any>>();
     csv = toCsv(['Ngày chứng từ', 'Số chứng từ', 'Khách hàng', 'Điện thoại', 'Mã số thuế', 'Tên công ty', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Chiết khấu đơn', 'Phí vận chuyển', 'Tổng đơn', 'Hình thức thanh toán', 'Loại khách'],
       results.map((r) => {
         let inv: { taxCode?: string; companyName?: string } = {}; try { inv = r.invoice_info ? JSON.parse(r.invoice_info) : {}; } catch { /* bỏ qua */ }
@@ -33,7 +33,7 @@ export async function buildExport(db: D1Database, actor: string, type: ExportTyp
       }));
   } else if (type === 'khach-hang') {
     const { results } = await db.prepare(`SELECT DISTINCT c.phone, c.name, c.email, c.company_name, c.tax_code, c.invoice_address FROM customers c JOIN orders o ON o.customer_id = c.id
-      WHERE o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ? ORDER BY c.name LIMIT 20000`).bind(a, end).all<Record<string, any>>();
+      WHERE o.test_at IS NULL AND o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ? ORDER BY c.name LIMIT 20000`).bind(a, end).all<Record<string, any>>();
     csv = toCsv(['Mã khách hàng', 'Tên khách hàng', 'Điện thoại', 'Email', 'Tên công ty', 'Mã số thuế', 'Địa chỉ'], results.map((r) => [r.phone, r.name, r.phone, r.email, r.company_name, r.tax_code, r.invoice_address]));
   } else {
     const { results } = await db.prepare(`SELECT v.sku, p.name, v.price_retail, p.warranty_months FROM product_variants v JOIN products p ON p.id = v.product_id ORDER BY v.sku LIMIT 20000`).all<Record<string, any>>();

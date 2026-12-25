@@ -6,6 +6,7 @@ import { ORDER_LIST, payMethod, StatusPill } from './order-views';
 import { AdminLayout, fmtDay, PayBadge, payState } from './views';
 import { can, type Staff } from './auth';
 import { PAY_FILTER_LABEL, PAY_FILTERS, type PayFilter } from '../data/pay-state';
+import { ExportLinks } from './list-tools';
 import { Pager } from './pager';
 import { REFUND_VIEW } from './permissions';
 
@@ -45,7 +46,7 @@ const OrderBoard = ({ base, status, counts, values }: { base: string; status?: s
 /** Thẻ xem nhanh một đơn ở cột phải của trang Đơn lẻ; admin.js đổi thẻ khi bấm hình con mắt. */
 const Peek = ({ o, hidden }: { o: AdminOrderRow; hidden: boolean }) => (
   <div class="peek" id={`xem-${o.code}`} hidden={hidden}>
-    <strong class="peek-code">{o.code}</strong>
+    <strong class="peek-code">{o.code}</strong>{!!o.test_at && <> <span class="st st-test">Đơn thử</span></>}
     <div><StatusPill o={o} /> <RefundPill o={o} /></div>
     <dl>
       <div><dt>Khách hàng</dt><dd>{o.customer_name}<small>{o.customer_phone}</small></dd></div>
@@ -58,7 +59,11 @@ const Peek = ({ o, hidden }: { o: AdminOrderRow; hidden: boolean }) => (
   </div>
 );
 
-export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; values: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; oldest?: boolean; today?: boolean; waiting?: { code: string; customer_name: string } | null }) {
+/** Lời tả bộ lọc đang áp dụng, dùng ở cuối danh sách và đầu tệp xuất. */
+export const orderFilterText = (p: { status?: string; pay?: PayFilter; q?: string; today?: boolean }) =>
+  [p.status ? p.status.split(',').map((s) => ORDER_STATUS_LABEL[s as OrderStatus] ?? s).join(', ') : 'Tất cả trạng thái', p.pay && PAY_FILTER_LABEL[p.pay], p.q && `từ khoá “${p.q}”`, p.today && 'đặt hôm nay'].filter(Boolean).join(' · ');
+
+export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: number; page: number; pages: number; counts: Record<string, number>; tabs: Record<string, number>; values: Record<string, number>; pendingRefunds: number; status?: string; q?: string; type?: 'retail' | 'dealer'; pay?: PayFilter; oldest?: boolean; today?: boolean; waiting?: { code: string; customer_name: string } | null }) {
   const list = p.type && ORDER_LIST[p.type];
   const retail = p.type === 'retail';
   const base = list ? list.path : '/quan-tri/don-hang';
@@ -73,8 +78,10 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
   const picked = (p.status ?? '').split(',').filter(Boolean);
   const allCount = Object.values(p.counts).reduce((a, b) => a + b, 0);
   const waiting = p.counts.pending_confirm ?? 0;
+  const exportable = p.total > 0 && can(p.staff, 'exports.write');
   const onlyWaiting = p.status === 'pending_confirm';
-  const filters = [picked.length ? picked.map((s) => ORDER_STATUS_LABEL[s as OrderStatus] ?? s).join(', ') : 'Tất cả trạng thái', p.pay && PAY_FILTER_LABEL[p.pay], p.q && `từ khoá “${p.q}”`, p.today && 'đặt hôm nay'].filter(Boolean).join(' · ');
+  const filters = orderFilterText(p);
+  const tabTotal = Object.values(p.tabs).reduce((a, b) => a + b, 0);
   // Danh sách trống: chưa có đơn nào, đã đóng gói hết, hoặc bộ lọc không khớp
   const filtered = !!(p.status || p.q || p.pay || p.today);
   const empty = p.rows.length > 0 ? null
@@ -95,8 +102,8 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
     };
   const tabs = (
     <div class="tabs">
-      <a href={href({ status: undefined, ngay: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả <b>{allCount}</b></a>
-      {ORDER_STATUSES.filter((s) => p.counts[s]).map((s) => <a href={href({ status: s, ngay: undefined, page: 1 })} class={picked.includes(s) ? 'on' : ''}>{ORDER_STATUS_LABEL[s]} <b>{p.counts[s]}</b></a>)}
+      <a href={href({ status: undefined, ngay: undefined, page: 1 })} class={!p.status ? 'on' : ''}>Tất cả <b>{tabTotal}</b></a>
+      {ORDER_STATUSES.filter((s) => p.tabs[s] || picked.includes(s)).map((s) => <a href={href({ status: s, ngay: undefined, page: 1 })} class={picked.includes(s) ? 'on' : ''}>{ORDER_STATUS_LABEL[s]} <b>{p.tabs[s] ?? 0}</b></a>)}
     </div>
   );
   const pay = <select name="pay" aria-label="Trạng thái thanh toán"><option value="">Mọi thanh toán</option>{PAY_FILTERS.map((k) => <option value={k} selected={p.pay === k}>{PAY_FILTER_LABEL[k]}</option>)}</select>;
@@ -118,9 +125,10 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
       {p.pendingRefunds > 0 && can(p.staff, REFUND_VIEW) && <a class="alert" href="/quan-tri/hoan-tien">Có {p.pendingRefunds} yêu cầu hoàn tiền đang chờ xử lý →</a>}
       {p.today && <p class="alert">Đang xem đơn đặt hôm nay. <a href={href({ ngay: undefined, page: 1 })}>Xem mọi ngày</a></p>}
       <div class="ad-head">
-        <h1>{title} <small>{p.total} đơn</small></h1>
-        {(canCreate('retail') || canCreate('dealer')) && (
+        <h1>{title} <small>{filtered ? `${p.total} đơn khớp bộ lọc` : `${p.total} đơn`}</small></h1>
+        {(exportable || canCreate('retail') || canCreate('dealer')) && (
           <div class="actions">
+            {exportable && <ExportLinks base={base} params={{ status: p.status, q: p.q, pay: p.pay, ngay: p.today ? 'hom-nay' : undefined }} />}
             {canCreate('retail') && <a class="btn primary" href={ORDER_LIST.retail.create}>+ Tạo đơn lẻ</a>}
             {canCreate('dealer') && <a class="btn primary" href={ORDER_LIST.dealer.create}>+ Tạo đơn đại lý</a>}
           </div>
@@ -150,7 +158,7 @@ export function OrdersPage(p: { staff: Staff; rows: AdminOrderRow[]; total: numb
               <tbody>
                 {p.rows.map((o, i) => (
                   <tr class={retail && i === 0 ? 'on' : undefined}>
-                    <td class="c-code"><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a></td>
+                    <td class="c-code"><a href={`/quan-tri/don-hang/${o.code}`}><strong>{o.code}</strong></a>{!!o.test_at && <span class="st st-test">Đơn thử</span>}</td>
                     <td class="c-name">{o.company_name || o.customer_name} {!p.type && o.customer_type === 'dealer' && <span class="st">Đại lý</span>}<small>{o.company_name ? `${o.customer_name} · ` : ''}{o.customer_phone}</small></td>
                     <td class="c-day">{fmtDay(o.created_at)}<small>{timeOf(o.created_at)}</small></td>
                     {!retail && <td class="c-pay">{payMethod(o)} <PayBadge o={o} /></td>}
