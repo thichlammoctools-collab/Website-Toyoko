@@ -39,7 +39,7 @@ const Rules = () => (
     <p>Sale: % doanh thu đã thu tiền. Giao hàng: số tiền cho mỗi đơn giao thành công. Kho hàng: số tiền cho mỗi đơn đóng gói xong.</p>
     <p>Admin, kế toán, Marketing: khoản thưởng cố định theo mức doanh thu chung của cửa hàng, vì cả nhóm cùng góp vào kết quả.</p>
     <p>Lên mức nào thì tính lại cả tháng theo mức đó. Đơn huỷ, trả hàng bị trừ lại. Lương thưởng của ai chỉ người đó và admin thấy.</p>
-    <p>Doanh thu tính vào ngày ghi nhận tiền, không gồm phí ship. Thu một phần thì tính phần đã thu, đơn công nợ tính khi đại lý trả tiền, hoàn tiền thì trừ lại. Vì vậy số này có thể khác trang Báo cáo, nơi tính theo ngày giao hàng.</p>
+    <p>Doanh thu tính vào ngày ghi nhận tiền, không gồm phí ship. Thu một phần thì tính phần đã thu, đơn công nợ tính khi đại lý trả tiền, hoàn tiền thì trừ lại, đơn thử không tính. Vì vậy số này có thể khác trang Báo cáo, nơi tính theo ngày giao hàng.</p>
   </section>
 );
 
@@ -106,7 +106,7 @@ export function BonusPage({ staff, b, team, flash, form }: { staff: Staff; b: Bo
       </PageHead>
       {!form && <FlashMsg f={flash} />}
       <div class="kpis dlr-kpis">
-        <Kpi label="Doanh thu cửa hàng đã thu" value={b.store} note={now ? `Từ 01/${b.month.slice(5)} đến nay` : `Cả tháng ${b.month.slice(5)}`} />
+        <Kpi label="Doanh thu cửa hàng đã thu" value={b.store} note={`${now ? `Từ 01/${b.month.slice(5)} đến nay` : `Cả tháng ${b.month.slice(5)}`}, theo ngày thu tiền, đã trừ hoàn tiền và đơn thử`} />
         <Kpi label="Lương cứng" value={b.total.base} note={`${b.rows.length - b.unset} người đã thiết lập`} />
         <Kpi label={`Thưởng${guess}`} value={b.total.bonus} note={b.store > 0 ? `Bằng ${pct(Math.round((b.total.bonus * 10_000) / b.store))} doanh thu cửa hàng` : now ? 'Chốt khi hết tháng' : 'Đã hết tháng'} />
         <Kpi label={`Tổng phải trả${guess}`} value={b.total.base + b.total.bonus} note="Lương cứng + thưởng" cls="sb-red" />

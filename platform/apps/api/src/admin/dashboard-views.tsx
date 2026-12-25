@@ -140,7 +140,7 @@ export function RetailPage({ staff, r }: { staff: Staff; r: Retail }) {
   const pctOf = (n: number) => (f.created ? `${Math.round((n / f.created) * 100)}%` : '—');
   return (
     <AdminLayout title="Bán lẻ" staff={staff} nav="retail">
-      <PageHead title="Bán lẻ" sub={<>Chỉ tính khách lẻ (không gồm đại lý). Kỳ {fmtDay(r.from)} đến {fmtDay(r.to - 1)}, so với {r.days} ngày liền trước. Doanh thu là tiền hàng của đơn đã giao, đã trừ tiền hoàn, không gồm phí ship.</>} />
+      <PageHead title="Bán lẻ" sub={<>Chỉ tính khách lẻ (không gồm đại lý). Kỳ {fmtDay(r.from)} đến {fmtDay(r.to - 1)}, so với {r.days} ngày liền trước. Doanh thu là tiền hàng của đơn đã giao, đã trừ tiền hoàn, không gồm phí ship. Không tính đơn thử.</>} />
       <div class="tabs">{[7, 30, 90].map((d) => <a href={`/quan-tri/ban-le?ngay=${d}`} class={r.days === d ? 'on' : ''}>{d} ngày</a>)}</div>
       <div class="kpis">
         <div class="kpi"><span>Doanh thu</span><strong>{formatVnd(r.cur.revenue)}</strong><small>Kỳ trước {formatVnd(r.prev.revenue)} ({pct(r.cur.revenue, r.prev.revenue)})</small></div>
@@ -161,7 +161,7 @@ export function RetailPage({ staff, r }: { staff: Staff; r: Retail }) {
             <tr><td>Đã được xác nhận</td><td class="num">{f.confirmed}</td><td class="num">{pctOf(f.confirmed)}</td></tr>
             <tr><td>Đã giao thành công</td><td class="num">{f.delivered}</td><td class="num">{pctOf(f.delivered)}</td></tr>
             <tr><td>Bị huỷ</td><td class="num">{f.cancelled}</td><td class="num">{pctOf(f.cancelled)}</td></tr>
-            <tr><td>Hoàn hàng</td><td class="num">{f.returned}</td><td class="num">{pctOf(f.returned)}</td></tr>
+            <tr><td>Trả hàng hoặc hoàn đủ tiền</td><td class="num">{f.returned}</td><td class="num">{pctOf(f.returned)}</td></tr>
           </tbody></table></div>
         </section>
         <section class="ad-card">

@@ -8,6 +8,7 @@ import { outstandingFor } from '../src/data/groups';
 import { createOrder } from '../src/data/orders';
 import { completeRefund } from '../src/data/payments';
 import { listPromotions, savePromotion } from '../src/data/promotions';
+import { buildRetail } from '../src/data/retail';
 import { buildReport } from '../src/data/reports';
 
 const now = Date.now(); const PW = 'mat-khau-dai-123';
@@ -108,6 +109,24 @@ describe('doanh thu thuần và đơn thử', () => {
     await act('SFNO1', 'bo-don-thu', { reason: 'Nhầm đơn' });
     expect((await act('SFNO1', 'thanh-toan', { requestId: crypto.randomUUID(), method: 'cash', amount: '100000', reference: '' })).status).toBe(303);
     expect((await act('SFNO1', 'don-thu', { reason: 'Đơn kiểm tra' })).status).toBe(409);
+  });
+});
+
+describe('phễu bán lẻ', () => {
+  it('đơn nhân viên tạo vẫn tính là đã xác nhận; đơn hoàn đủ tiền vào dòng trả hàng; khách chỉ có đơn thử không phải khách mới', async () => {
+    const read = async () => { const r = await buildRetail(env.DB, 7, Date.now()); return { ...r.funnel, news: r.customers.newCustomers }; };
+    const before = await read();
+    const back = await mk(); const trial = await mk();
+    await env.DB.prepare('UPDATE orders SET confirmed_at = NULL WHERE code IN (?, ?)').bind(back, trial).run();
+    await payAll(back); await deliver(back); await env.DB.prepare('UPDATE orders SET confirmed_at = NULL WHERE code = ?').bind(back).run();
+    await env.DB.prepare("INSERT INTO customers (id, phone, name, type, created_at, updated_at) SELECT 'pk-' || code, customer_phone, customer_name, 'retail', ?1, ?1 FROM orders WHERE code IN (?2, ?3) ON CONFLICT(phone) DO UPDATE SET created_at = ?1").bind(Date.now(), back, trial).run();
+    const mid = await read();
+    expect(mid.delivered).toBe(before.delivered + 1); expect(mid.confirmed).toBeGreaterThan(before.confirmed); expect(mid.returned).toBe(before.returned);
+    await refund(back, (await one<{ total: number }>('SELECT total FROM orders WHERE code = ?', back))!.total);
+    expect((await act(trial, 'don-thu', { reason: 'Đơn kiểm tra' })).status).toBe(303);
+    const after = await read();
+    expect(after.returned).toBe(before.returned + 1); expect(after.delivered).toBe(mid.delivered); expect(after.confirmed).toBeGreaterThanOrEqual(after.delivered);
+    expect(after.created).toBe(mid.created - 1); expect(after.news).toBe(mid.news - 1);
   });
 });
 
