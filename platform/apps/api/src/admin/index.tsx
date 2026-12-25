@@ -11,7 +11,7 @@ import { storefrontConfig } from './storefront-config';
 import { salesAssign } from './sales-assign';
 import { bonusRoutes } from './bonus';
 import { sendBonusPushes } from '../data/bonus-push';
-import { getNotifyEmails, recentNotifications, setNotifyEmails } from '../data/notifications';
+import { getNotifyEmails, mailHealth, listNotifications, mailFilterOf, resendNotification, setNotifyEmails } from '../data/notifications';
 import { adminEmails, emailEnabled, telegramEnabled } from '../lib/notify';
 import { type Flash, MessagePage } from './views';
 import { NotifyPage, NotifyPanel, type NotifyTab } from './notify-views';
@@ -87,12 +87,12 @@ admin.get('/nhat-ky', requireStaff('audit.read'), async (c) => {
 /** Chuông chỉ báo việc người này làm được, không báo việc họ chỉ được xem. */
 const feedFor = (c: Context<AppEnv>) => {
   const s = c.get('staff');
-  return staffFeed(c.env.DB, { pay: can(s, PAY_RECORD), confirm: can(s, 'orders.write'), pack: can(s, 'shipments.write'), deliver: isCourier(s), warranty: can(s, 'warranty.write'), refunds: can(s, 'refunds.write'), applications: can(s, APPLICATION_HANDLE), bonus: !!s.bonus }, s.id);
+  return staffFeed(c.env.DB, { pay: can(s, PAY_RECORD), confirm: can(s, 'orders.write'), pack: can(s, 'shipments.write'), deliver: isCourier(s), warranty: can(s, 'warranty.write'), refunds: can(s, 'refunds.write'), applications: can(s, APPLICATION_HANDLE), bonus: !!s.bonus, mail: can(s, OWNER) }, s.id);
 };
 /** Ai cũng xem được việc mới thuộc phần mình; phần email chỉ chủ cửa hàng. */
 const notifyPage = async (c: Context<AppEnv>, tab: NotifyTab, flash?: Flash, status: 200 | 422 = 200) => {
   const owner = can(c.get('staff'), OWNER)
-    ? { emails: await getNotifyEmails(c.env.DB), rows: await recentNotifications(c.env.DB), channels: { email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }, envRecipient: adminEmails(c.env).length > 0 }
+    ? { emails: await getNotifyEmails(c.env.DB), mails: await listNotifications(c.env.DB, { q: qOf(c), loc: mailFilterOf(c.req.query('loc')), page: pageNo(c) }), health: await mailHealth(c.env.DB), channels: { email: emailEnabled(c.env), telegram: telegramEnabled(c.env) }, envRecipient: adminEmails(c.env).length > 0 }
     : undefined;
   return c.html(<NotifyPage staff={c.get('staff')} tab={owner ? tab : 'moi'} feed={await feedFor(c)} owner={owner} flash={flash} />, status);
 };
@@ -102,6 +102,12 @@ admin.post('/thong-bao/da-doc', requireStaff(), async (c) => { await markFeedRea
 admin.post('/thong-bao', requireStaff(OWNER), async (c) => {
   try { await setNotifyEmails(c.env.DB, c.get('staff').id, String((await c.req.parseBody()).emails ?? '')); return c.redirect(`/quan-tri/thong-bao?tab=cai-dat&ok=${encodeURIComponent('Đã lưu email nhận thông báo')}`, 303); }
   catch (e) { if (e instanceof ApiError) return notifyPage(c, 'cai-dat', { err: e.message }, 422); throw e; }
+});
+admin.post('/thong-bao/gui-lai/:id', requireStaff(OWNER), async (c) => {
+  const loc = mailFilterOf(c.req.query('loc'));
+  const back = `/quan-tri/thong-bao?tab=email${loc ? `&loc=${loc}` : ''}`;
+  try { await resendNotification(c.env.DB, c.get('staff').id, c.req.param('id')); return c.redirect(`${back}&ok=${encodeURIComponent('Đã xếp thư vào hàng gửi lại, kết quả có trong khoảng một phút')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return c.redirect(`${back}&err=${encodeURIComponent(e.message)}`, 303); throw e; }
 });
 
 // ── Lỗi và đường dẫn lạ: hiện trang có menu thay vì chữ trơn hoặc JSON ──
