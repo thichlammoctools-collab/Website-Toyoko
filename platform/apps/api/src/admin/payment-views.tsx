@@ -51,9 +51,9 @@ export function PayDialog({ id, action, csrf, due, methods, targets, form, err, 
   );
 }
 
-interface PayRow { id: string; label: string; amount: number; when: string; staff?: string | null; reference?: string | null; note?: string | null; receipt: boolean; voided: boolean; target?: string | null; voidAction?: string }
-/** Các khoản đã nhận: tiền và nút nằm bên phải, thông tin đối chiếu bên trái. */
-export const PayList = ({ rows, csrf }: { rows: PayRow[]; csrf: string }) => (
+interface PayRow { id: string; label: string; amount: number; when: string; staff?: string | null; reference?: string | null; note?: string | null; receipt: boolean; voided: boolean; target?: string | null; voidAction?: string; voidReason?: string | null }
+/** Các khoản đã nhận: tiền và nút nằm bên phải, thông tin đối chiếu bên trái. `askReason`: huỷ ghi nhận phải nhập lý do. */
+export const PayList = ({ rows, csrf, askReason }: { rows: PayRow[]; csrf: string; askReason?: boolean }) => (
   <ul class="pay-list">{rows.map((r) => (
     <li class={r.voided ? 'voided' : ''}>
       <div class="pay-info">
@@ -61,11 +61,12 @@ export const PayList = ({ rows, csrf }: { rows: PayRow[]; csrf: string }) => (
         <div class="muted">{r.when}{r.staff ? ` · ${r.staff}` : ''}</div>
         {r.reference && <div>Mã tham chiếu: {r.reference}</div>}
         {r.note && <div>{r.note}</div>}
+        {r.voidReason && <div>Lý do huỷ: {r.voidReason}</div>}
       </div>
       <div class="pay-side">
         <strong>{formatVnd(r.amount)}</strong>
         {r.receipt && <a href={`/quan-tri/chung-tu/${r.id}`} target="_blank" rel="noopener">Xem chứng từ</a>}
-        {r.voidAction && !r.voided && <form method="post" action={r.voidAction} data-confirm={`Huỷ ghi nhận ${formatVnd(r.amount)}? Dùng khi ghi nhầm.`}><input type="hidden" name="_csrf" value={csrf} /><button class="btn sm">Huỷ ghi nhận</button></form>}
+        {r.voidAction && !r.voided && <form method="post" action={r.voidAction} data-confirm={`Huỷ ghi nhận ${formatVnd(r.amount)}? Dùng khi ghi nhầm, số tiền trở lại phần còn phải thu.`} data-confirm-ok="Huỷ ghi nhận" data-confirm-reason={askReason ? 'Lý do huỷ ghi nhận' : undefined}><input type="hidden" name="_csrf" value={csrf} /><button class="btn sm">Huỷ ghi nhận</button></form>}
       </div>
     </li>
   ))}</ul>

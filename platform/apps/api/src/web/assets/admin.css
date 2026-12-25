@@ -450,3 +450,8 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
 }
 @media(min-width:700px) and (max-width:1099.98px){.lt-products ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:379.98px){.lt-products li{grid-template-columns:56px minmax(84px,auto) minmax(0,1fr) auto}.lt-products li>.lt-img{width:56px;height:56px;margin-right:0}}
+/* Đơn thử và pop up xác nhận */
+.st-test{background:#151b28;color:#fff}.c-code .st-test{display:block;width:fit-content;margin-top:5px}h1 .st-test{vertical-align:middle}
+.ask .ad-dialog-head{position:static}.ask .ad-dialog-head h2{overflow-wrap:anywhere}.ask p{margin:14px 0}
+.list-find{flex-wrap:wrap;align-items:center}.find-dates{display:flex;gap:8px;order:2}.list-find .find{flex:1 1 240px}.list-find>.btn{order:3}.ad-search.list-find .find-dates label{display:flex;align-items:center;gap:6px;margin:0;color:#566276;font-size:13px;font-weight:600;white-space:nowrap}.ad-search.list-find .find-dates input{width:auto;margin:0;flex:none;height:var(--btn-h)}
+@media(max-width:640px){.list-find .find{flex:1 0 100%}.find-dates{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ad-search.list-find .find-dates label{flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:3px}.ad-search.list-find .find-dates input{width:100%;min-width:0;padding-inline:8px}.list-find>.btn{flex:1}}

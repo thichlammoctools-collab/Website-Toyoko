@@ -54,7 +54,7 @@ export async function activeTerms(db: D1Database, accountId: string, now = Date.
 /** Tổng tiền các đơn ghi nợ chưa bị huỷ hoặc hoàn, trừ các khoản đã trả: dùng kiểm tra hạn mức. */
 export async function outstandingFor(db: D1Database, email: string): Promise<number> {
   const r = await db.prepare(`SELECT
-      COALESCE((SELECT SUM(total) FROM orders WHERE on_credit = 1 AND lower(customer_email) = ?1 AND status NOT IN ('cancelled','returned')), 0)
+      COALESCE((SELECT SUM(total) FROM orders WHERE on_credit = 1 AND test_at IS NULL AND lower(customer_email) = ?1 AND status NOT IN ('cancelled','returned')), 0)
       - COALESCE((SELECT SUM(p.amount) FROM debt_payments p JOIN customer_accounts a ON a.id = p.account_id WHERE a.email = ?1 AND p.voided_at IS NULL), 0) AS n`).bind(email).first<{ n: number }>();
   return Math.max(r?.n ?? 0, 0);
 }
@@ -63,7 +63,7 @@ export async function accountLedger(db: D1Database, accountId: string, now = Dat
   const acc = await db.prepare(`SELECT a.id, a.email, a.name, a.company_name, ${ACCOUNT_PHONE} AS zalo_phone FROM customer_accounts a WHERE a.id = ?`).bind(accountId).first<{ id: string; email: string; name: string | null; company_name: string | null; zalo_phone: string | null }>();
   if (!acc) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const [orders, pays] = await Promise.all([
-    db.prepare("SELECT code, status, total, shipping_fee, delivered_at, debt_days, debt_mode, invoice_no, invoice_date FROM orders WHERE on_credit = 1 AND lower(customer_email) = ? AND status NOT IN ('cancelled','returned') ORDER BY created_at").bind(acc.email).all<DebtOrder & { status: string }>(),
+    db.prepare("SELECT code, status, total, shipping_fee, delivered_at, debt_days, debt_mode, invoice_no, invoice_date FROM orders WHERE on_credit = 1 AND test_at IS NULL AND lower(customer_email) = ? AND status NOT IN ('cancelled','returned') ORDER BY created_at").bind(acc.email).all<DebtOrder & { status: string }>(),
     db.prepare(`SELECT p.id, p.amount, p.method, p.reference, p.note, p.receipt_key IS NOT NULL AS has_receipt, p.paid_at, p.voided_at, o.code AS order_code, s.name AS staff_name
       FROM debt_payments p LEFT JOIN orders o ON o.id = p.order_id LEFT JOIN staff s ON s.id = p.staff_id WHERE p.account_id = ? ORDER BY p.paid_at DESC, p.created_at DESC, p.rowid`).bind(accountId).all<DebtPayment>(),
   ]);
@@ -147,7 +147,7 @@ export async function debtCollections(db: D1Database, now = Date.now()) {
 export async function undeliveredCredit(db: D1Database) {
   return (await db.prepare(`SELECT COUNT(*) AS orders, COALESCE(SUM(due), 0) AS total FROM (
       SELECT o.total - COALESCE((SELECT SUM(amount) FROM debt_payments p WHERE p.order_id = o.id AND p.voided_at IS NULL), 0) AS due
-      FROM orders o WHERE o.on_credit = 1 AND o.status NOT IN ('delivered','completed','cancelled','returned')) WHERE due > 0`).first<{ orders: number; total: number }>())!;
+      FROM orders o WHERE o.on_credit = 1 AND o.test_at IS NULL AND o.status NOT IN ('delivered','completed','cancelled','returned')) WHERE due > 0`).first<{ orders: number; total: number }>())!;
 }
 
 /** Ghi nhận đại lý trả nợ: trả cho một đơn (`order_code`) hoặc trả vào công nợ tổng, cộng dồn qua nhiều lần. */

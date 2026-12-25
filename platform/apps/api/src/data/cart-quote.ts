@@ -1,4 +1,4 @@
-import { calculateQuote, type Coupon, normalizeVnPhone, type Quote, shippingFeeFor } from '@toyoko/shared';
+import { calculateQuote, type Coupon, formatVnd, normalizeVnPhone, type Quote, shippingFeeFor } from '@toyoko/shared';
 import { promotionsByIds, saleSql } from './promotions';
 import type { Terms } from './groups';
 import { getShopSettings, type ShopSettings } from './shop-config';
@@ -42,6 +42,14 @@ function mergeItems(items: { variantId: string; quantity: number }[]) {
   const m = new Map<string, number>();
   for (const i of items) m.set(i.variantId, (m.get(i.variantId) ?? 0) + i.quantity);
   return [...m].map(([variantId, quantity]) => ({ variantId, quantity }));
+}
+
+/** Kiểm tra riêng mã giảm giá khi chưa có sản phẩm: mã có thật, còn hạn, còn lượt và đúng loại khách không. */
+export async function checkCoupon(db: D1Database, code: string, phone: string | undefined, dealer: boolean): Promise<{ ok: boolean; message: string }> {
+  const r = await resolveCoupon(db, code, Infinity, phone ? normalizeVnPhone(phone) ?? undefined : undefined, Date.now(), dealer);
+  if (!r.ok) return r;
+  const min = r.value.coupon.minSubtotal;
+  return { ok: true, message: `Mã dùng được${min ? `, cho đơn từ ${formatVnd(min)}` : ''}. Thêm sản phẩm để áp dụng.` };
 }
 
 async function resolveCoupon(db: D1Database, code: string, subtotal: number, phone?: string, now = Date.now(), dealer = false): Promise<{ ok: true; value: CouponResolved } | { ok: false; message: string }> {

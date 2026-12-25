@@ -305,7 +305,7 @@ describe('quản trị: SEO sản phẩm', () => {
 
 describe('quản trị: mã giảm giá', () => {
   it('tạo mã, trùng mã bị từ chối, tắt và bật lại', async () => {
-    const r = await post('/quan-tri/ma-giam-gia', ownerCk, { code: 'tet10', kind: 'percent', value: '10', max_discount: '100000', min_subtotal: '500000', usage_limit: '50' });
+    const r = await post('/quan-tri/ma-giam-gia', ownerCk, { active: '1', code: 'tet10', kind: 'percent', value: '10', max_discount: '100000', min_subtotal: '500000', usage_limit: '50' });
     expect(r.status).toBe(303);
     const c = await env.DB.prepare("SELECT id, kind, value, is_active FROM coupons WHERE code='TET10'").first<{ id: string; kind: string; value: number; is_active: number }>();
     expect(c).toMatchObject({ kind: 'percent', value: 10, is_active: 1 });

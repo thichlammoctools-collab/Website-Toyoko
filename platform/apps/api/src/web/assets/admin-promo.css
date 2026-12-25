@@ -42,3 +42,4 @@
 .pm-save{display:flex;gap:10px;position:sticky;bottom:0;background:#f4f6f9;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:5}
 .pm-save .primary{flex:1}
 @media(min-width:900px){.pm-save{justify-content:flex-end}.pm-save .primary{flex:none}}
+.pm-keep{margin:10px 0 0;font-size:12px}.pm-fixed{margin:0 0 14px;font-size:14px}.pm-fixed small{margin-top:4px;font-size:12px}

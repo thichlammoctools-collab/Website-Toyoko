@@ -77,7 +77,7 @@ describe('doanh thu của sale', () => {
     await assignDealers(env.DB, id.chu!, ['d2'], id.bao!);
     await pay(a, 530_000, now + 11);
     const first = await env.DB.prepare('SELECT id FROM payments WHERE order_id = ? AND created_at = ?').bind(a, now + 10).first<{ id: string }>();
-    await voidOrderPayment(env.DB, a, first!.id, { id: id.chu!, canApprove: true }, now + 12);
+    await voidOrderPayment(env.DB, a, first!.id, { id: id.chu!, canApprove: true }, 'Ghi nhầm', now + 12);
     // Còn 530.000đ, đều là tiền hàng: Bảo được 500.000 lúc thu, phần trừ rơi vào Hà.
     expect(await credits(a)).toEqual([['ha', 'payment', 500_000], ['bao', 'payment', 500_000], ['ha', 'void', -470_000]]);
   });

@@ -3,6 +3,7 @@ import type { Env } from '../env';
 import { ApiError, notFound } from '../lib/errors';
 import { getProduct, type ProductDetail } from './catalog';
 import { contactPhone } from './dealer-applications';
+import { filterSql, limitSql, pagesOf, whole, type ListFilter, type ListPage } from './list-filter';
 import { adminNotices } from './notifications';
 
 export type PreorderStatus = 'new' | 'contacted' | 'ordered' | 'closed';
@@ -62,10 +63,19 @@ export const getPreorderSummary = (db: D1Database, id: string) =>
   db.prepare('SELECT product_slug, product_name, sku, image_key, unit_price, quantity FROM preorder_requests WHERE id = ?').bind(id)
     .first<Pick<PreorderRow, 'product_slug' | 'product_name' | 'sku' | 'image_key' | 'unit_price' | 'quantity'>>();
 
-export async function listPreorders(db: D1Database): Promise<PreorderRow[]> {
-  const { results } = await db.prepare(`SELECT r.*, s.name AS handled_by_name FROM preorder_requests r LEFT JOIN staff s ON s.id = r.handled_by
-    ORDER BY CASE r.status WHEN 'new' THEN 0 WHEN 'contacted' THEN 1 ELSE 2 END, r.created_at DESC LIMIT 100`).all<PreorderRow>();
-  return results;
+export type PreorderTab = 'open' | 'ordered' | 'closed';
+const TAB_OF = "CASE WHEN r.status IN ('new','contacted') THEN 'open' ELSE r.status END";
+/** Yêu cầu theo tab, có tìm kiếm, lọc ngày gửi và phân trang. `counts` đếm theo cùng từ khoá và ngày. */
+export async function searchPreorders(db: D1Database, tab: PreorderTab, f: ListFilter, p: ListPage) {
+  const { where, args } = filterSql(f, ['r.name', 'r.phone', 'r.product_name', 'r.sku'], 'r.created_at');
+  const w = ['1 = 1', ...where].join(' AND ');
+  const [rows, counts] = await Promise.all([
+    db.prepare(`SELECT r.*, s.name AS handled_by_name FROM preorder_requests r LEFT JOIN staff s ON s.id = r.handled_by
+      WHERE ${w} AND ${TAB_OF} = ? ORDER BY r.status = 'new' DESC, r.created_at DESC, r.rowid DESC ${limitSql(p)}`).bind(...args, tab).all<PreorderRow>(),
+    db.prepare(`SELECT ${TAB_OF} AS tab, COUNT(*) AS n FROM preorder_requests r WHERE ${w} GROUP BY 1`).bind(...args).all<{ tab: PreorderTab; n: number }>(),
+  ]);
+  const n = { open: 0, ordered: 0, closed: 0, ...Object.fromEntries(counts.results.map((c) => [c.tab, c.n])) } as Record<PreorderTab, number>;
+  return { rows: p.all ? whole(rows.results) : rows.results, counts: n, total: n[tab], pages: pagesOf(n[tab]) };
 }
 
 const NEXT: Record<PreorderStatus, PreorderStatus[]> = { new: ['contacted', 'ordered', 'closed'], contacted: ['ordered', 'closed'], ordered: [], closed: [] };

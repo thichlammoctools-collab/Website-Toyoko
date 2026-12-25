@@ -228,15 +228,18 @@
     var showCoupon = function (m, ok) {
       if (!couponMsg) return;
       couponMsg.textContent = m || '';
-      couponMsg.className = 'coupon-msg ' + (ok ? 'ok' : 'err');
+      couponMsg.className = 'coupon-msg ' + (ok === 'wait' ? 'wait' : ok ? 'ok' : 'err');
       couponMsg.hidden = !m;
     };
     if (!items.length) { form.hidden = true; $('[data-checkout-empty]').hidden = false; }
     else {
       var pickup = function () { var r = form.querySelector('[name=delivery]:checked'); return !!r && r.value === 'pickup'; };
+      var asked = 0; // chỉ nhận câu trả lời của lần hỏi giá mới nhất
       var refresh = function () {
+        var turn = ++asked;
         var body = { items: items, pickup: pickup() || undefined, provinceCode: form.provinceCode.value || undefined, couponCode: coupon || undefined };
         return postJson('/cart/quote', body).then(function (q) {
+          if (turn !== asked) return;
           $('[data-checkout-lines]').innerHTML = q.lines.map(function (l) { return '<div class="co-line"><span>' + esc(l.name) + ' × ' + l.quantity + '</span><span>' + fmt(l.lineTotal != null ? l.lineTotal : l.unit_price * l.quantity) + '</span></div>'; }).join('');
           isDealer = !!q.stock; stockPending = false;
           var mine = cart();
@@ -266,7 +269,7 @@
           else if (coupon && q.coupon && q.coupon.applied) showCoupon('Đã áp dụng mã ' + q.coupon.code + (q.discount ? ', giảm ' + fmt(q.discount) : '') + '.', true);
           else showCoupon('', false);
           showErr('');
-        }).catch(function (e) { showErr(e.message); });
+        }).catch(function (e) { if (turn === asked) { showErr(e.message); if (coupon) showCoupon('Chưa kiểm tra được mã: ' + e.message, false); } });
       };
       onShortage(stockBox, function () { items = cartItems(); if (items.length) refresh(); else { form.hidden = true; $('[data-checkout-empty]').hidden = false; } });
       form.provinceCode.addEventListener('change', refresh);
@@ -275,12 +278,22 @@
         var save = $('[data-save-address]'); if (token() && !$('[data-checkout-account]').hidden) save.hidden = pickup();
         refresh();
       }); });
-      $('[data-apply-coupon]').addEventListener('click', function () {
+      var applyBtn = $('[data-apply-coupon]');
+      var applyCoupon = function () {
+        if (applyBtn.disabled) return;
         coupon = form.couponCode.value.trim();
         if (!coupon) { showCoupon('Bạn nhập mã giảm giá trước rồi bấm Áp dụng nhé.', false); form.couponCode.focus(); return; }
-        refresh();
+        applyBtn.disabled = true; showCoupon('Đang kiểm tra mã...', 'wait');
+        refresh().then(function () { applyBtn.disabled = false; });
+      };
+      applyBtn.addEventListener('click', applyCoupon);
+      // Enter trong ô mã là áp dụng mã, không phải đặt hàng
+      form.couponCode.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } });
+      form.couponCode.addEventListener('input', function () {
+        showCoupon('', false);
+        // Xoá trắng ô mã là bỏ mã: tính lại giá và cho đặt hàng tiếp
+        if (coupon && !form.couponCode.value.trim()) { coupon = ''; couponInvalid = false; refresh(); }
       });
-      form.couponCode.addEventListener('input', function () { showCoupon('', false); });
       refresh();
       /* Đã đăng nhập: điền sẵn các ô còn trống. Phiên hết hạn thì mời đăng nhập lại. */
       if (token()) api('/me').then(function (m) {

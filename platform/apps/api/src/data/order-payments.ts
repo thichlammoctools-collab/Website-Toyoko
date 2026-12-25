@@ -64,17 +64,23 @@ export async function recordOrderPayment(db: D1Database, code: string, staffId: 
   return 'recorded';
 }
 
-/** Huỷ một khoản ghi nhầm: tiền trả về "còn phải thu". Không áp dụng cho tiền PayOS tự báo về hoặc khoản đã đem hoàn cho khách. */
-export async function voidOrderPayment(db: D1Database, code: string, paymentId: string, staff: { id: string; canApprove: boolean }, now = Date.now()): Promise<void> {
+/** Đơn đã hoàn tất và thu đủ là đơn đã khoá: không sửa tiền ngay trên đơn, khách trả hàng thì đi qua mục Hoàn tiền. */
+export const isLocked = (o: { status: string; payment_status: string }) => o.status === 'completed' && o.payment_status !== 'unpaid';
+
+/** Huỷ một khoản ghi nhầm, bắt buộc có lý do: tiền trả về "còn phải thu". Không áp dụng cho tiền PayOS tự báo về hoặc khoản đã đem hoàn cho khách. */
+export async function voidOrderPayment(db: D1Database, code: string, paymentId: string, staff: { id: string; canApprove: boolean }, reason: string, now = Date.now()): Promise<void> {
   const o = await load(db, code);
   const p = await db.prepare("SELECT id, provider, amount, staff_id, created_at FROM payments WHERE id = ? AND order_id = ? AND status = 'succeeded'").bind(paymentId, o.id).first<{ id: string; provider: string; amount: number; staff_id: string | null; created_at: number }>();
   if (!p) throw new ApiError(409, 'not_found', 'Khoản này không còn hiệu lực, vui lòng tải lại trang');
   if (o.on_credit || p.provider === 'payos') throw new ApiError(409, 'bad_state', 'Khoản này do hệ thống ghi nhận nên không huỷ được');
+  if (isLocked(o)) throw new ApiError(409, 'locked', 'Đơn đã hoàn tất và đã khoá nên không huỷ được khoản đã ghi nhận. Khách trả hàng thì tạo yêu cầu ở mục Hoàn tiền.');
   if (!staff.canApprove && p.staff_id !== staff.id) throw new ApiError(403, 'forbidden', 'Bạn chỉ huỷ được khoản do mình ghi nhận');
   if (o.payment_status === 'refunded' || o.payment_status === 'partially_refunded' || (await refundableAmount(db, o.id)) < p.amount) throw new ApiError(409, 'refunded', 'Đơn đã có hoàn tiền hoặc yêu cầu hoàn tiền nên không huỷ được khoản này');
+  const why = reason.trim().slice(0, 300);
+  if (why.length < 3) throw new ApiError(422, 'reason_required', 'Nhập lý do huỷ ghi nhận, ít nhất 3 ký tự');
   const [upd] = await db.batch([
-    db.prepare("UPDATE payments SET status = 'cancelled', voided_at = ?1 WHERE id = ?2 AND status = 'succeeded' AND NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = ?3) AND NOT EXISTS (SELECT 1 FROM refund_requests WHERE order_id = ?3 AND status = 'pending')").bind(now, p.id, o.id),
-    db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) SELECT ?, ?, 'order.payment_void', 'order', ?, ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), staff.id, o.id, JSON.stringify({ code, payment: p.id, amount: p.amount }), now),
+    db.prepare("UPDATE payments SET status = 'cancelled', voided_at = ?1, void_reason = ?4 WHERE id = ?2 AND status = 'succeeded' AND NOT EXISTS (SELECT 1 FROM orders WHERE id = ?3 AND status = 'completed' AND payment_status <> 'unpaid') AND NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = ?3) AND NOT EXISTS (SELECT 1 FROM refund_requests WHERE order_id = ?3 AND status = 'pending')").bind(now, p.id, o.id, why),
+    db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) SELECT ?, ?, 'order.payment_void', 'order', ?, ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), staff.id, o.id, JSON.stringify({ code, payment: p.id, amount: p.amount, reason: why }), now),
     ...settleStatements(db, o.id, now),
     orderCredit(db, o.id, 'void', now, p.created_at),
   ]);

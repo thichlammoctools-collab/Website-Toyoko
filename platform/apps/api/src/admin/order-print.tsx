@@ -13,7 +13,7 @@ import { DEFAULT_PHONE } from '../web/format';
 import { can, requireStaff } from './auth';
 import { REFUND_VIEW } from './permissions';
 import { CARRIER } from './order-views';
-import { fmtDay, PAY_LABEL } from './views';
+import { fmtDay, PAY_LABEL, payState } from './views';
 
 type Kind = 'don' | 'giao';
 /** Khổ giấy của từng mẫu, khổ đầu tiên là mặc định. K80 để máy in tự cắt theo độ dài nên không khai báo khổ. */
@@ -42,6 +42,12 @@ const plain = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' 
 const shopOf = (site: SiteConfig) => ({ name: 'Công ty TNHH Quang Phú', phone: site.footer?.phone || DEFAULT_PHONE, address: plain(site.footer?.address ?? '') });
 const addressOf = (a: Record<string, string>) => [a.street, a.ward, a.provinceName].filter(Boolean).join(', ');
 
+/** Tiền đã hoàn và đang chờ hoàn, cùng nguồn với trang chi tiết đơn. */
+const refundOf = (d: Detail) => {
+  const sum = (s: string) => d.refundRequests.filter((r) => r.status === s).reduce((n, r) => n + r.amount, 0);
+  return { done: sum('done'), waiting: sum('pending'), last: Math.max(0, ...d.refundRequests.map((r) => r.refunded_at ?? 0)) };
+};
+
 const Qr = ({ text }: { text: string }) => {
   const { size, d } = qrPath(text);
   return <svg class="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Mã QR mở đơn" shape-rendering="crispEdges">{raw(`<path d="${d}"/>`)}</svg>;
@@ -50,6 +56,7 @@ const Qr = ({ text }: { text: string }) => {
 function OrderSheet({ d, shop, qr, company, due, showPaid }: Doc & { showPaid: boolean }) {
   const o = d.order; const a = d.address;
   const paid = d.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0);
+  const refund = refundOf(d);
   return (
     <>
       <header class="head">
@@ -62,7 +69,7 @@ function OrderSheet({ d, shop, qr, company, due, showPaid }: Doc & { showPaid: b
         <p><b>{o.customer_type === 'dealer' ? 'Đại lý' : 'Khách hàng'}:</b> {company ? `${company} (${o.customer_name})` : o.customer_name}</p>
         <p><b>Điện thoại:</b> {o.customer_phone}</p>
         <p><b>Giao đến:</b> {[a.recipientName !== o.customer_name && a.recipientName, a.phone !== o.customer_phone && a.phone, addressOf(a)].filter(Boolean).join(', ')}</p>
-        <p><b>Thanh toán:</b> {o.on_credit ? `Công nợ ${o.debt_days} ngày` : PAY_LABEL[o.payment_method] ?? o.payment_method}</p>
+        <p><b>Thanh toán:</b> {o.on_credit ? `Công nợ ${o.debt_days} ngày` : PAY_LABEL[o.payment_method] ?? o.payment_method}{showPaid && ` · ${payState({ on_credit: o.on_credit, payment_status: o.payment_status, paid })}`}</p>
         {o.customer_note && <p><b>Ghi chú:</b> {o.customer_note}</p>}
       </div>
       <table class="items">
@@ -79,6 +86,9 @@ function OrderSheet({ d, shop, qr, company, due, showPaid }: Doc & { showPaid: b
         <div><dt>Vận chuyển</dt><dd>{formatVnd(o.shipping_fee)}</dd></div>
         <div class="total"><dt>Tổng cộng</dt><dd>{formatVnd(o.total)}</dd></div>
         {showPaid && !o.on_credit && paid > 0 && <div><dt>Đã thanh toán</dt><dd>{formatVnd(paid)}</dd></div>}
+        {showPaid && refund.done > 0 && <div><dt>Đã hoàn tiền{refund.last ? ` ngày ${fmtDay(refund.last)}` : ''}</dt><dd>-{formatVnd(refund.done)}</dd></div>}
+        {showPaid && refund.done > 0 && <div><dt>Thực thu sau hoàn</dt><dd>{formatVnd(Math.max(0, paid - refund.done))}</dd></div>}
+        {showPaid && refund.waiting > 0 && <div><dt>Đang chờ hoàn</dt><dd>{formatVnd(refund.waiting)}</dd></div>}
         {!o.on_credit && <div class="due"><dt>Còn phải thu</dt><dd>{formatVnd(due)}</dd></div>}
       </dl>
       <div class="sign"><p>Người lập phiếu</p><p>Người giao hàng</p><p>Người nhận hàng</p></div>
@@ -170,10 +180,13 @@ export const orderPrint = new Hono<AppEnv>().get('/:code/in', requireStaff('orde
   const now = closed ? 0 : codDue({ on_credit: o.on_credit, payment_status: o.payment_status, total: o.total, paid });
   // GHN thu đúng số tiền đã khai lúc tạo vận đơn, dù sau đó khách có trả trước
   const due = kind === 'giao' && !closed && shipment?.carrier === 'ghn' ? shipment.cod_amount : now;
+  const showPaid = can(c.get('staff'), REFUND_VIEW);
+  const refund = refundOf(d);
+  const warn = [o.test_at && 'Đây là đơn thử.', WARN[status], showPaid && refund.done > 0 && `Đơn này đã hoàn ${formatVnd(refund.done)} cho khách.`, showPaid && refund.waiting > 0 && `Đang chờ hoàn ${formatVnd(refund.waiting)} cho khách.`].filter(Boolean).join(' ');
   const doc: Doc = { d, shop: shopOf(site), qr: new URL(c.req.url).origin + orderPath(o.code), company: account?.company_name ?? null, due };
   return c.html(
-    <PrintPage kind={kind} paper={paper} code={o.code} warn={WARN[status]}>
-      {kind === 'giao' ? <ShippingLabel {...doc} shipment={shipment} /> : <OrderSheet {...doc} showPaid={can(c.get('staff'), REFUND_VIEW)} />}
+    <PrintPage kind={kind} paper={paper} code={o.code} warn={warn || undefined}>
+      {kind === 'giao' ? <ShippingLabel {...doc} shipment={shipment} /> : <OrderSheet {...doc} showPaid={showPaid} />}
     </PrintPage>,
   );
 });

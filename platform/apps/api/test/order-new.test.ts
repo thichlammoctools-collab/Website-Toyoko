@@ -246,7 +246,7 @@ describe('bảng theo dõi nhanh trạng thái đơn', () => {
     expect(dl.attrs).toContain('hot'); expect(dl.href).toBe('/quan-tri/don-dai-ly?status=confirmed,packing');
     const picked = await web(dl.href.replace('/quan-tri', ''));
     expect(picked).toContain('BRD3'); expect(picked).not.toContain('BRD1');
-    expect(picked).toContain(`<small>${dl.n} đơn</small>`); expect(tile(picked, 'Cần đóng gói').attrs).toContain('aria-current'); expect(tile(picked, 'Tất cả đơn').attrs).not.toContain('aria-current');
+    expect(picked).toContain(`<small>${dl.n} đơn khớp bộ lọc</small>`); expect(tile(picked, 'Cần đóng gói').attrs).toContain('aria-current'); expect(tile(picked, 'Tất cả đơn').attrs).not.toContain('aria-current');
   });
   it('trang đơn lẻ lọc bằng thẻ trạng thái, xem nhanh từng đơn và đổi được thứ tự', async () => {
     const le = await web('/don-le?status=packing');
