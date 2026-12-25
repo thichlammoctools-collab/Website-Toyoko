@@ -1,15 +1,17 @@
 /** Danh sách đơn, chi tiết đơn và mọi thao tác trên đơn: xác nhận, đóng gói, thanh toán, giao hàng, hoá đơn. */
 import { Hono } from 'hono';
+import { ORDER_STATUS_LABEL } from '@toyoko/shared';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { orderCodeFromQr, orderPath } from '../data/order-link';
 import { PAY_FILTERS } from '../data/pay-state';
-import { addNote, getOrderDetail, listOrders, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffPacked, staffStartPacking } from '../data/admin-orders';
+import { addNote, exportOrders, getOrderDetail, listOrders, setInvoice, staffCancel, staffConfirm, staffMarkPaid, staffPacked, staffStartPacking } from '../data/admin-orders';
 import { creditOrderState, recordDebtPayment } from '../data/groups';
 import { can, requireStaff } from './auth';
 import { INVOICE_EDIT, PAY_RECORD, REFUND_VIEW } from './permissions';
-import { OrderDetailPage } from './order-views';
-import { OrdersPage } from './order-list-view';
+import { ORDER_LIST, OrderDetailPage, payMethod } from './order-views';
+import { lower, orderFilterText, OrdersPage } from './order-list-view';
+import { sendList, urlOf } from './list-tools';
 import { PackPage } from './order-pack-view';
 import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
@@ -18,30 +20,50 @@ import { createShipment, getShipments, markCompleted, markDelivered, markReturne
 import { activeGhn } from '../data/integrations';
 import { getShopSettings } from '../data/shop-config';
 import { listCouriers, parseCourier, setCourier } from '../data/courier';
-import { flashOf, media } from './request';
-import type { Flash } from './views';
+import { flashOf, media, OWNER, pageNo, qOf, str } from './request';
+import { payState, type Flash } from './views';
 import { ApiError } from '../lib/errors';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
+import { setOrderTest } from '../data/order-test';
 import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
 import { vnDayStart } from '../lib/vn-time';
 
 export const orders = new Hono<AppEnv>();
 
+/** Bộ lọc danh sách đơn đọc từ địa chỉ trang, dùng chung cho danh sách và tệp xuất. */
+const orderFilter = (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
+  const today = c.req.query('ngay') === 'hom-nay';
+  return { today, f: { status: c.req.query('status') || undefined, q: qOf(c), type, pay: PAY_FILTERS.find((k) => k === c.req.query('pay')), since: today ? vnDayStart(Date.now()) : undefined } };
+};
 const ordersList = async (c: Context<AppEnv>, type?: 'retail' | 'dealer') => {
   // Máy quét cầm tay gõ cả địa chỉ trong mã QR vào ô tìm: mở thẳng đơn
   const scanned = orderCodeFromQr(c.req.query('q') ?? '');
   if (scanned) return c.redirect(orderPath(scanned), 302);
-  const status = c.req.query('status') || undefined;
-  const q = (c.req.query('q') ?? '').trim().slice(0, 60) || undefined;
-  const page = Math.max(1, Math.min(1000, Number(c.req.query('page')) || 1));
-  const pay = PAY_FILTERS.find((k) => k === c.req.query('pay'));
+  const { f, today } = orderFilter(c, type); const { status, q, pay } = f;
+  const page = pageNo(c);
   const oldest = c.req.query('sap') === 'cu';
-  const today = c.req.query('ngay') === 'hom-nay';
-  const r = await listOrders(c.env.DB, { status, q, type, pay, page, oldest, since: today ? vnDayStart(Date.now()) : undefined, refunds: can(c.get('staff'), REFUND_VIEW) });
+  const r = await listOrders(c.env.DB, { ...f, page, oldest, refunds: can(c.get('staff'), REFUND_VIEW) });
   return c.html(<OrdersPage staff={c.get('staff')} {...r} page={page} status={status} q={q} type={type} pay={pay} oldest={oldest} today={today} />);
 };
+const ordersExport = (c: Context<AppEnv>, type?: 'retail' | 'dealer') => sendList(c, async () => {
+  const { f, today } = orderFilter(c, type); const money = can(c.get('staff'), REFUND_VIEW);
+  const list = type ? ORDER_LIST[type] : { path: '/quan-tri/don-hang', title: 'Đơn hàng' };
+  const params = { status: f.status, q: f.q, pay: f.pay, ngay: today ? 'hom-nay' : undefined };
+  const rows = await exportOrders(c.env.DB, f);
+  return {
+    key: list.path.split('/').pop()!, title: `Danh sách ${lower(list.title)}`, filter: orderFilterText({ ...f, today }), notes: ['Tiền tính bằng đồng. Dòng cộng gồm cả đơn đã huỷ và đơn thử nếu có trong danh sách.'], back: urlOf(list.path, params), excel: urlOf(`${list.path}/xuat`, { ...params, dang: 'excel' }),
+    sheet: { name: list.title, tables: [{
+      cols: [{ label: 'Mã đơn', kind: 'text', width: 16 }, { label: 'Ngày đặt', kind: 'date' }, { label: type === 'dealer' ? 'Đại lý' : 'Khách hàng', kind: 'text', width: 26 }, { label: 'Điện thoại', kind: 'text', width: 14 }, { label: 'Trạng thái', kind: 'text', width: 18 }, { label: 'Hình thức trả', kind: 'text', width: 18 }, { label: 'Thanh toán', kind: 'text', width: 18 },
+        { label: 'Phí giao', kind: 'num', sum: true, width: 13 }, { label: 'Tổng tiền', kind: 'num', sum: true, width: 15 }, ...(money ? [{ label: 'Đã hoàn', kind: 'num' as const, sum: true, width: 14 }] : []), { label: 'Ngày giao', kind: 'date' }, { label: 'Số hoá đơn', kind: 'text', width: 14 }, { label: 'Đơn thử', kind: 'text', width: 10 }],
+      rows: rows.map((o) => [o.code, o.created_at, o.company_name ? `${o.company_name} (${o.customer_name})` : o.customer_name, o.customer_phone, ORDER_STATUS_LABEL[o.status], payMethod(o), payState(o), o.shipping_fee, o.total, ...(money ? [o.refunded] : []), o.delivered_at, o.invoice_no, o.test_at ? 'Đơn thử' : '']),
+    }] },
+  };
+});
 orders.get('/don-le', requireStaff('orders.read'), (c) => ordersList(c, 'retail'));
 orders.get('/don-dai-ly', requireStaff('orders.read'), (c) => ordersList(c, 'dealer'));
+orders.get('/don-le/xuat', requireStaff('orders.read'), requireStaff('exports.write'), (c) => ordersExport(c, 'retail'));
+orders.get('/don-dai-ly/xuat', requireStaff('orders.read'), requireStaff('exports.write'), (c) => ordersExport(c, 'dealer'));
+orders.get('/don-hang/xuat', requireStaff('orders.read'), requireStaff('exports.write'), (c) => ordersExport(c));
 /** Gộp cả hai loại: các ô "Việc cần xử lý" ở Tổng quan mở trang này vì số đếm gồm cả đơn lẻ lẫn đơn đại lý. */
 orders.get('/don-hang', requireStaff('orders.read'), (c) => ordersList(c));
 
@@ -104,7 +126,9 @@ orders.post('/don-hang/:code/thanh-toan', requireStaff([...PAY_RECORD, 'debts.wr
     throw e;
   }
 });
-act('thanh-toan/:pid/huy', 'Đã huỷ ghi nhận thanh toán', (c, code, id) => voidOrderPayment(c.env.DB, code, c.req.param('pid')!, { id, canApprove: can(c.get('staff'), 'refunds.write') }), PAY_RECORD);
+act('thanh-toan/:pid/huy', 'Đã huỷ ghi nhận thanh toán', async (c, code, id) => voidOrderPayment(c.env.DB, code, c.req.param('pid')!, { id, canApprove: can(c.get('staff'), 'refunds.write') }, str((await c.req.parseBody()).reason)), PAY_RECORD);
+act('don-thu', 'Đã đánh dấu đơn thử', async (c, code, id) => setOrderTest(c.env.DB, code, id, true, str((await c.req.parseBody()).reason)), OWNER);
+act('bo-don-thu', 'Đã bỏ đánh dấu đơn thử', async (c, code, id) => setOrderTest(c.env.DB, code, id, false, str((await c.req.parseBody()).reason)), OWNER);
 // Chứng từ có thông tin tài khoản khách nên chỉ mở cho người được xem tiền, không đi qua /media công khai.
 orders.get('/chung-tu/:id', requireStaff(), async (c) => {
   const r = await findReceipt(c.env.DB, c.req.param('id'));

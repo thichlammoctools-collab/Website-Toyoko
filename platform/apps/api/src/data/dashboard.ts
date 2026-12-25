@@ -1,9 +1,9 @@
 import { countDeliveries } from './deliveries';
 import { debtSummary } from './groups';
 import { dealerBoard } from './dealer-stats';
+import { NET, SOLD } from './revenue';
 import { DAY, VN_OFFSET, vnDay, vnDayStart, vnMonthStart } from '../lib/vn-time';
 
-const DONE = "('delivered','completed')";
 interface Perms { orders: boolean; reports: boolean; inventory: boolean; warranty: boolean; refunds: boolean; debts: boolean; customers: boolean; /** Mã nhân viên đi giao, để đếm đơn của riêng người đó. */ courier?: string }
 
 export interface Dashboard {
@@ -16,11 +16,11 @@ export interface Dashboard {
 
 const one = async (db: D1Database, sql: string, ...args: unknown[]) => (await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0;
 
-/** Số liệu trang Tổng quan. Mỗi khối chỉ được tính khi nhân viên có quyền xem. Doanh thu = hàng hoá (không gồm ship) của đơn đã giao, theo ngày giao, giờ Việt Nam. */
+/** Số liệu trang Tổng quan. Mỗi khối chỉ được tính khi nhân viên có quyền xem. Doanh thu: xem revenue.ts, theo ngày giao, giờ Việt Nam. */
 export async function buildDashboard(db: D1Database, p: Perms, now = Date.now()): Promise<Dashboard> {
   const out: Dashboard = {};
   const today = vnDayStart(now); const month = vnMonthStart(now); const lastMonth = vnMonthStart(now, -1);
-  const rev = (from: number, to: number) => one(db, `SELECT COALESCE(SUM(total - shipping_fee), 0) AS n FROM orders WHERE status IN ${DONE} AND delivered_at >= ? AND delivered_at < ?`, from, to);
+  const rev = (from: number, to: number) => one(db, `SELECT COALESCE(SUM(${NET}), 0) AS n FROM orders o WHERE ${SOLD} AND o.delivered_at >= ? AND o.delivered_at < ?`, from, to);
 
   const jobs: Promise<void>[] = [];
   if (p.orders) jobs.push((async () => {
@@ -28,7 +28,7 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
       one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'pending_confirm'"), one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'pending_payment'"),
       one(db, "SELECT COUNT(*) AS n FROM orders WHERE status IN ('confirmed','packing')"), one(db, "SELECT COUNT(*) AS n FROM orders WHERE status IN ('handed_over','shipping')"),
       one(db, "SELECT COUNT(*) AS n FROM orders WHERE status = 'returning'"), one(db, "SELECT COUNT(*) AS n FROM preorder_requests WHERE status = 'new'"),
-      one(db, 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', today), one(db, 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', month),
+      one(db, 'SELECT COUNT(*) AS n FROM orders WHERE test_at IS NULL AND created_at >= ?', today), one(db, 'SELECT COUNT(*) AS n FROM orders WHERE test_at IS NULL AND created_at >= ?', month),
       db.prepare('SELECT code, status, total, customer_name, customer_type, created_at FROM orders ORDER BY created_at DESC LIMIT 5').all<NonNullable<Dashboard['orders']>['latest'][number]>(),
     ]);
     out.todo = { preorders: pre, pendingConfirm: pc, pendingPayment: pp, packing: pk, inTransit: it, returning: rt, refunds: 0, claims: 0, activations: 0, lowStock: 0, deliveries: 0 };
@@ -44,8 +44,8 @@ export async function buildDashboard(db: D1Database, p: Perms, now = Date.now())
     const [t, y, m, lm, lmsp, days, top] = await Promise.all([
       rev(today, now + 1), rev(today - DAY, today), rev(month, now + 1), rev(lastMonth, month),
       rev(lastMonth, Math.min(lastMonth + (now - month), month)),
-      db.prepare(`SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(total - shipping_fee) AS revenue FROM orders WHERE status IN ${DONE} AND delivered_at >= ? AND delivered_at <= ? GROUP BY day`).bind(VN_OFFSET, dayFrom, now).all<{ day: string; orders: number; revenue: number }>(),
-      db.prepare(`SELECT i.sku, i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_price) AS revenue FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status IN ${DONE} AND o.delivered_at >= ? AND o.delivered_at <= ? GROUP BY i.sku, i.name ORDER BY revenue DESC LIMIT 5`).bind(month, now).all<{ sku: string; name: string; quantity: number; revenue: number }>(),
+      db.prepare(`SELECT strftime('%Y-%m-%d', (delivered_at + ?) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(${NET}) AS revenue FROM orders o WHERE ${SOLD} AND delivered_at >= ? AND delivered_at <= ? GROUP BY day`).bind(VN_OFFSET, dayFrom, now).all<{ day: string; orders: number; revenue: number }>(),
+      db.prepare(`SELECT i.sku, i.name, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_price) AS revenue FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${SOLD} AND o.delivered_at >= ? AND o.delivered_at <= ? GROUP BY i.sku, i.name ORDER BY revenue DESC LIMIT 5`).bind(month, now).all<{ sku: string; name: string; quantity: number; revenue: number }>(),
     ]);
     const by = new Map(days.results.map((d) => [d.day, d]));
     out.sales = { today: t, yesterday: y, month: m, lastMonth: lm, lastMonthSamePeriod: lmsp, top: top.results,

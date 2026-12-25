@@ -7,7 +7,7 @@ interface PromotionRow {
   id: string; name: string; kind: 'percent' | 'amount'; value: number; scope: 'all' | 'category' | 'product'; customer_type: CustomerType | null;
   allow_coupon: number; starts_at: number | null; ends_at: number | null; is_active: number; created_at: number;
 }
-export interface PromotionListRow extends PromotionRow { targets: number; target_name: string | null; sold: number; revenue: number }
+export interface PromotionListRow extends PromotionRow { targets: number; target_name: string | null; sold: number; revenue: number; /** Mọi đơn từng dùng, kể cả đơn huỷ: còn đơn thì không xoá được. */ orders: number }
 
 // ───────────── Giá khuyến mãi (dùng trong câu SQL) ─────────────
 const running = (now: number, type: CustomerType) =>
@@ -44,10 +44,11 @@ export async function listPromotions(db: D1Database) {
   const { results } = await db.prepare(`SELECT p.*,
       (SELECT COUNT(*) FROM promotion_targets t WHERE t.promotion_id = p.id) AS targets,
       (SELECT COALESCE(c.name, pd.name) FROM promotion_targets t LEFT JOIN categories c ON p.scope = 'category' AND c.id = t.target_id LEFT JOIN products pd ON p.scope = 'product' AND pd.id = t.target_id WHERE t.promotion_id = p.id LIMIT 1) AS target_name,
+      EXISTS (SELECT 1 FROM order_items x WHERE x.promotion_id = p.id) AS orders,
       COALESCE(s.sold, 0) AS sold, COALESCE(s.revenue, 0) AS revenue
     FROM promotions p LEFT JOIN (
       SELECT i.promotion_id, SUM(i.quantity) AS sold, SUM(i.quantity * i.unit_price) AS revenue FROM order_items i JOIN orders o ON o.id = i.order_id
-      WHERE i.promotion_id IS NOT NULL AND o.status NOT IN ('cancelled','returned') GROUP BY i.promotion_id
+      WHERE i.promotion_id IS NOT NULL AND o.test_at IS NULL AND o.status NOT IN ('cancelled','returned') GROUP BY i.promotion_id
     ) s ON s.promotion_id = p.id ORDER BY p.created_at DESC LIMIT 200`).all<PromotionListRow>();
   return results;
 }
@@ -68,7 +69,7 @@ export async function promotionProducts(db: D1Database) {
 const customerTypeOf = (v: unknown): CustomerType | null => (v === 'retail' || v === 'dealer' ? v : null);
 export const listOf = (v: unknown): string[] => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String).filter(Boolean);
 
-/** Lưu chương trình: có `id` là sửa, không có là tạo mới. */
+/** Lưu chương trình: có `id` là sửa, không có là tạo mới. Chương trình mới ở trạng thái tắt, `f.active = '1'` thì bật ngay. */
 export async function savePromotion(db: D1Database, actor: string, f: Record<string, unknown>, id?: string, now = Date.now()) {
   const before = id ? await getPromotion(db, id) : null;
   const name = String(f.name ?? '').trim();
@@ -81,6 +82,7 @@ export async function savePromotion(db: D1Database, actor: string, f: Record<str
   const { start, end } = dayRange(f.starts, f.ends);
   const type = customerTypeOf(f.customer_type);
   const allowCoupon = f.allow_coupon ? 1 : 0;
+  const active = f.active === '1' ? 1 : 0;
 
   let targets: string[] = [];
   if (scope !== 'all') {
@@ -93,11 +95,11 @@ export async function savePromotion(db: D1Database, actor: string, f: Record<str
   await db.batch([
     id
       ? db.prepare('UPDATE promotions SET name = ?, kind = ?, value = ?, scope = ?, customer_type = ?, allow_coupon = ?, starts_at = ?, ends_at = ?, updated_at = ? WHERE id = ?').bind(name, kind, value, scope, type, allowCoupon, start, end, now, id)
-      : db.prepare('INSERT INTO promotions (id, name, kind, value, scope, customer_type, allow_coupon, starts_at, ends_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(pid, name, kind, value, scope, type, allowCoupon, start, end, now, now),
+      : db.prepare('INSERT INTO promotions (id, name, kind, value, scope, customer_type, allow_coupon, starts_at, ends_at, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(pid, name, kind, value, scope, type, allowCoupon, start, end, active, now, now),
     db.prepare('DELETE FROM promotion_targets WHERE promotion_id = ?').bind(pid),
     db.prepare('INSERT INTO promotion_targets (promotion_id, target_id) SELECT ?, value FROM json_each(?)').bind(pid, JSON.stringify(targets)),
   ]);
-  await audit(db, actor, id ? 'promotion.update' : 'promotion.create', 'promotion', pid, before, { name, kind, value, scope, customer_type: type, allow_coupon: allowCoupon, start, end, targets }, now);
+  await audit(db, actor, id ? 'promotion.update' : 'promotion.create', 'promotion', pid, before, { name, kind, value, scope, customer_type: type, allow_coupon: allowCoupon, start, end, targets, ...(id ? {} : { is_active: active }) }, now);
   return pid;
 }
 

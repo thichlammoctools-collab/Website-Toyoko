@@ -27,8 +27,8 @@ beforeAll(async () => {
   dealer = (await loginWithGoogle(DB, { sub: 'g-dh', email: 'daily@dh.test', name: null }, '', '')).token;
   retail = (await loginWithGoogle(DB, { sub: 'g-le', email: 'le@dh.test', name: null }, '', '')).token;
   await DB.prepare("UPDATE customer_accounts SET type = 'dealer', group_id = 'gdh' WHERE email = 'daily@dh.test'").run();
-  await savePromotion(DB, 'x', { name: 'Riêng đại lý', kind: 'percent', value_percent: '10', scope: 'product', product: 'pdh2', customer_type: 'dealer' });
-  await savePromotion(DB, 'x', { name: 'Riêng khách lẻ', kind: 'percent', value_percent: '50', scope: 'product', product: 'pdh1', customer_type: 'retail' });
+  await savePromotion(DB, 'x', { active: '1', name: 'Riêng đại lý', kind: 'percent', value_percent: '10', scope: 'product', product: 'pdh2', customer_type: 'dealer' });
+  await savePromotion(DB, 'x', { active: '1', name: 'Riêng khách lẻ', kind: 'percent', value_percent: '50', scope: 'product', product: 'pdh1', customer_type: 'retail' });
 });
 
 describe('đại lý đặt hàng', () => {

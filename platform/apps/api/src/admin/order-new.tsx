@@ -6,10 +6,11 @@ import { ApiError } from '../lib/errors';
 import { can, requireStaff, type Staff } from './auth';
 import { Ic } from './icons';
 import { ORDER_LIST } from './order-views';
+import { OWNER } from './request';
 import { AdminLayout } from './views';
 import { findCustomers } from '../data/customer-find';
 import { createOrder } from '../data/orders';
-import { quoteCart } from '../data/cart-quote';
+import { checkCoupon, quoteCart } from '../data/cart-quote';
 import { getShopSettings } from '../data/shop-config';
 import { creditOf, dealerBuyer, dealerPrefill, parseAdjust, parseItems, parseOrderForm, parseShippingFee, pickDealers, pickVariants, type PickVariant } from '../data/admin-order-new';
 
@@ -29,7 +30,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
   const findable = !dealer && can(staff, 'customers.read');
   return (
     <AdminLayout title="Tạo đơn" staff={staff} nav={list.nav} parent={list}>
-      <link rel="stylesheet" href="/assets/order-new.css?v=6" />
+      <link rel="stylesheet" href="/assets/order-new.css?v=7" />
       <link rel="stylesheet" href="/assets/scan.css?v=2" />
       <div class="ad-head">
         <h1>Tạo {kind}</h1>
@@ -71,6 +72,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
                 <button type="button" class="btn" id="on-scan"><Ic name="scan" />Quét mã</button>
                 <button type="button" class="btn" id="on-add">+ Thêm sản phẩm</button>
               </div>
+              <p id="on-add-note" class="on-note" role="status"></p>
               <div id="on-results" class="on-results" hidden></div>
               <div class="on-cols" id="on-cols" hidden aria-hidden="true"><span>Sản phẩm</span><span>Số lượng</span><span>Đơn giá</span><span>Thành tiền</span><span></span></div>
               <div id="on-lines"></div>
@@ -101,7 +103,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
                 {hasBank && <label class="radio"><input type="radio" name="payment" value="bank_transfer" /><span>Chuyển khoản</span><small>Giữ hàng {holdHours} giờ</small></label>}
                 {dealer && <label class="radio" id="on-credit" hidden><input type="radio" name="payment" value="credit" /><span></span></label>}
               </div>
-              {!hasBank && <p class="muted">Chưa nhập tài khoản ngân hàng của cửa hàng nên chưa chọn được chuyển khoản.</p>}
+              {!hasBank && <p class="muted">Chưa nhập tài khoản ngân hàng của cửa hàng nên chưa chọn được chuyển khoản.{can(staff, OWNER) ? <> <a href="/quan-tri/cau-hinh-thanh-toan">Nhập tài khoản ngân hàng</a></> : ' Nhờ chủ cửa hàng nhập ở Cấu hình thanh toán.'}</p>}
               <label class="radio"><input type="checkbox" name="invoice" value="1" />Xuất hoá đơn công ty</label>
               <div id="on-invoice" hidden>
                 <div class="on-two">
@@ -119,7 +121,8 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
               <div><dt>Tổng số lượng</dt><dd id="on-count">0 sản phẩm</dd></div>
               <div><dt>Thanh toán</dt><dd id="on-pay">COD</dd></div>
             </dl>
-            <label>Mã giảm giá<input name="couponCode" maxlength={50} autocapitalize="characters" /></label>
+            <label class="on-coupon">Mã giảm giá<span><input name="couponCode" maxlength={50} autocapitalize="characters" /><button type="button" class="btn" id="on-coupon">Áp dụng</button></span></label>
+            <p id="on-coupon-note" class="on-note" role="status"></p>
             <div id="on-totals" class="on-totals" aria-live="polite"></div>
             <p id="on-error" class="err" role="alert"></p>
             <button class="btn primary block" id="on-submit">Tạo {kind}</button>
@@ -128,7 +131,7 @@ function OrderNewPage({ staff, dealer, variants, dealers, hasBank, holdHours }: 
       )}
       <script type="application/json" id="on-data" dangerouslySetInnerHTML={{ __html: embed({ dealer, variants, dealers, canEditDealer: can(staff, 'customers.write') }) }} />
       <script src="/assets/scan.js?v=1" defer></script>
-      <script src="/assets/order-new.js?v=8" defer></script>
+      <script src="/assets/order-new.js?v=9" defer></script>
     </AdminLayout>
   );
 }
@@ -180,6 +183,13 @@ orderNew.post('/tinh-gia', requireStaff(CREATE), json(async (c, f) => {
     reportStock: true, // thiếu hàng thì vẫn báo giá, trang tạo đơn tự cảnh báo và khoá nút tạo
   });
   return { ...q.quote, groupDiscount: q.groupDiscount, coupon: q.coupon, lines: q.lines.map((l) => ({ id: l.variantId, unitPrice: l.unitPrice, unitDiscount: l.unitDiscount })) };
+}));
+
+// Kiểm tra mã giảm giá khi đơn chưa có sản phẩm nên chưa tính giá được
+orderNew.post('/kiem-ma', requireStaff(CREATE), json(async (c, f) => {
+  const code = String(f.couponCode ?? '').trim().toUpperCase();
+  if (!code) throw new ApiError(422, 'empty', 'Nhập mã giảm giá');
+  return checkCoupon(c.env.DB, code, String(f.phone ?? '').trim() || undefined, f.loai === 'dai-ly');
 }));
 
 orderNew.post('/', requireStaff(CREATE), json(async (c, f) => {

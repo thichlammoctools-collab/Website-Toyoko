@@ -63,9 +63,9 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
         {items.length === 0 && !d.sales && !d.orders && !d.debts && !d.dealers && <p class="muted">Trang này chưa có số liệu hay việc nào thuộc phần của bạn. Mở menu để vào phần việc của bạn.</p>}
         {(d.sales || d.orders || d.debts) && (
           <div class="kpis">
-            {d.sales && <Kpi href={report(today, today)} label="Doanh thu hôm nay" icon="chart" value={formatVnd(d.sales.today)} note={`Hôm qua ${formatVnd(d.sales.yesterday)} (${pct(d.sales.today, d.sales.yesterday)})`} />}
+            {d.sales && <Kpi href={report(today, today)} label="Doanh thu hôm nay" icon="chart" value={formatVnd(d.sales.today)} note={`Tính theo ngày giao · Hôm qua ${formatVnd(d.sales.yesterday)} (${pct(d.sales.today, d.sales.yesterday)})`} />}
             {d.sales && <Kpi href={report(monthStart, today)} label="Doanh thu tháng này" icon="calendar" value={formatVnd(d.sales.month)} note={`Cùng kỳ tháng trước ${formatVnd(d.sales.lastMonthSamePeriod)} (${pct(d.sales.month, d.sales.lastMonthSamePeriod)})`} />}
-            {d.sales && <Kpi href={report(`${lastMonthEnd.slice(0, 8)}01`, lastMonthEnd)} label="Cả tháng trước" icon="chart" value={formatVnd(d.sales.lastMonth)} note="Tính theo ngày giao, không gồm ship" />}
+            {d.sales && <Kpi href={report(`${lastMonthEnd.slice(0, 8)}01`, lastMonthEnd)} label="Cả tháng trước" icon="chart" value={formatVnd(d.sales.lastMonth)} note="Theo ngày giao, đã trừ hoàn tiền" />}
             {newOrders}
             {d.debts && <Kpi href="/quan-tri/cong-no" label="Công nợ phải thu" icon="card" value={formatVnd(d.debts.owed)} bad={d.debts.overdue > 0} note={d.debts.overdue ? `Quá hạn ${formatVnd(d.debts.overdue)} (${d.debts.overdueCustomers} khách)` : `${d.debts.customers} khách đang nợ, chưa quá hạn`} />}
           </div>
@@ -82,7 +82,7 @@ export function DashboardPage({ staff, d }: { staff: Staff; d: Dashboard }) {
             {d.sales && (
               <section class="ad-card">
                 <h2>Doanh thu 14 ngày gần nhất</h2>
-                <p class="dash-sum"><strong>{formatVnd(total)}</strong><span>Theo ngày giao · Không gồm ship</span></p>
+                <p class="dash-sum"><strong>{formatVnd(total)}</strong><span>Theo ngày giao · Đã trừ hoàn tiền, không gồm ship</span></p>
                 <div class={total > 0 ? 'days' : 'days none'}>
                   {total === 0 && <p>Chưa ghi nhận doanh thu trong giai đoạn này.</p>}
                   <div>{days.map((x) => <a href={report(x.day, x.day)} title={`${x.day}: ${formatVnd(x.revenue)} (${x.orders} đơn)`} aria-label={`Báo cáo ngày ${x.day}: ${formatVnd(x.revenue)}`}>{total > 0 && <i style={`height:${Math.round((x.revenue / max) * 100)}%`}></i>}</a>)}</div>
@@ -140,7 +140,7 @@ export function RetailPage({ staff, r }: { staff: Staff; r: Retail }) {
   const pctOf = (n: number) => (f.created ? `${Math.round((n / f.created) * 100)}%` : '—');
   return (
     <AdminLayout title="Bán lẻ" staff={staff} nav="retail">
-      <PageHead title="Bán lẻ" sub={<>Chỉ tính khách lẻ (không gồm đại lý). Kỳ {fmtDay(r.from)} đến {fmtDay(r.to - 1)}, so với {r.days} ngày liền trước. Doanh thu là tiền hàng của đơn đã giao, không gồm phí ship.</>} />
+      <PageHead title="Bán lẻ" sub={<>Chỉ tính khách lẻ (không gồm đại lý). Kỳ {fmtDay(r.from)} đến {fmtDay(r.to - 1)}, so với {r.days} ngày liền trước. Doanh thu là tiền hàng của đơn đã giao, đã trừ tiền hoàn, không gồm phí ship.</>} />
       <div class="tabs">{[7, 30, 90].map((d) => <a href={`/quan-tri/ban-le?ngay=${d}`} class={r.days === d ? 'on' : ''}>{d} ngày</a>)}</div>
       <div class="kpis">
         <div class="kpi"><span>Doanh thu</span><strong>{formatVnd(r.cur.revenue)}</strong><small>Kỳ trước {formatVnd(r.prev.revenue)} ({pct(r.cur.revenue, r.prev.revenue)})</small></div>

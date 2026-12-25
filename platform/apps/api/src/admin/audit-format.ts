@@ -10,9 +10,9 @@ const ACTIONS: Record<string, string> = {
   'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
   'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
   'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
-  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.bonus': 'Xuất lương thưởng',
+  'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.list': 'Xuất danh sách', 'export.bonus': 'Xuất lương thưởng',
   'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
-  'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán',
+  'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán', 'order.test_on': 'Đánh dấu đơn thử', 'order.test_off': 'Bỏ đánh dấu đơn thử',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
   'product.create': 'Tạo sản phẩm', 'product.update': 'Sửa sản phẩm', 'product.delete': 'Xoá sản phẩm',
   'product.image_add': 'Thêm ảnh sản phẩm', 'product.image_alt': 'Sửa mô tả ảnh', 'product.image_delete': 'Xoá ảnh sản phẩm', 'product.image_first': 'Đổi ảnh chính',
@@ -39,7 +39,7 @@ const FIELDS: Record<string, string> = {
   type: 'Loại khách', company_name: 'Công ty', tax_code: 'Mã số thuế', contact_name: 'Người liên hệ', contact_phone: 'SĐT liên hệ', address: 'Địa chỉ', group_id: 'Nhóm khách',
   discount_percent: 'Chiết khấu (%)', debt_days: 'Số ngày công nợ', debt_mode: 'Cách tính hạn trả', credit_limit: 'Hạn mức công nợ', free_ship_threshold: 'Miễn phí ship từ', rank_min_sales: 'Doanh số xét hạng', note: 'Ghi chú',
   roleId: 'Vai trò', level: 'Cấp bậc', managerId: 'Quản lý trực tiếp', permissions: 'Quyền', emails: 'Email nhận',
-  courier: 'Người giao', sale: 'Sale phụ trách', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày',
+  courier: 'Người giao', sale: 'Sale phụ trách', amount: 'Số tiền', reason: 'Lý do', bank: 'Ngân hàng', account_no: 'Số tài khoản', account_name: 'Chủ tài khoản', resolution: 'Kết quả xử lý', invoice_no: 'Số hoá đơn', invoice_date: 'Ngày hoá đơn', from: 'Từ ngày', to: 'Đến ngày', rows: 'Số dòng', filter: 'Bộ lọc',
   hcmFee: 'Phí giao trong TP. Hồ Chí Minh', otherFee: 'Phí giao tỉnh thành khác', freeThreshold: 'Miễn phí giao từ', store: 'Tự giao', ghn: 'Giao Hàng Nhanh (GHN)', pickup: 'Khách nhận tại cửa hàng', pickupAddress: 'Địa chỉ nhận hàng', pickupHours: 'Giờ nhận hàng',
   cod: 'Thanh toán khi nhận hàng (COD)', bankTransfer: 'Chuyển khoản ngân hàng', payos: 'PayOS', holdWebMinutes: 'Giữ đơn khách đặt trên web (phút)', holdStaffHours: 'Giữ đơn nhân viên tạo (giờ)', provider: 'Kết nối', changed_keys: 'Khoá đã đổi',
   bonus_basis: 'Cách tính thưởng', plan_month: 'Áp dụng từ tháng', base_salary: 'Lương cứng', min_from: 'Mức tối thiểu từ', min_percent: 'Thưởng mức tối thiểu', hit_from: 'Mức đạt từ', hit_percent: 'Thưởng mức đạt', over_from: 'Mức vượt từ', over_percent: 'Thưởng mức vượt',
@@ -123,7 +123,7 @@ export function changesOf(r: AuditRow, names: Record<string, string>): Change[] 
 }
 
 export function objectName(r: AuditRow, names: Record<string, string>): string {
-  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
+  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá', 'don-le': 'Đơn lẻ', 'don-dai-ly': 'Đơn đại lý', 'don-hang': 'Đơn hàng', 'hoan-tien': 'Hoàn tiền', 'dat-truoc': 'Đặt trước', 'ma-giam-gia': 'Mã giảm giá', 'khuyen-mai': 'Chương trình khuyến mãi' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
   if (r.entity_type === 'settings') return '';
   if (r.entity_id && names[r.entity_id]) return names[r.entity_id]!;
   // Đối tượng đã xoá: lấy tên còn ghi trong nhật ký.

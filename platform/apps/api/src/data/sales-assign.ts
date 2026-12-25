@@ -1,3 +1,4 @@
+import { NET, SOLD } from './revenue';
 import { ApiError } from '../lib/errors';
 import type { DealerRow } from './dealer-stats';
 import { DAY, vnDayStart } from '../lib/vn-time';
@@ -64,7 +65,7 @@ export async function setRetailSale(db: D1Database, actor: string, staffId: stri
 /** Doanh thu bán lẻ 30 ngày, gồm hôm nay: cùng cách tính với trang Bán lẻ. */
 export async function retailRevenue30(db: D1Database, now = Date.now()): Promise<number> {
   const to = vnDayStart(now) + DAY;
-  return (await db.prepare("SELECT COALESCE(SUM(total - shipping_fee), 0) AS n FROM orders WHERE customer_type = 'retail' AND status IN ('delivered','completed') AND delivered_at >= ? AND delivered_at < ?").bind(to - 30 * DAY, to).first<{ n: number }>())!.n;
+  return (await db.prepare(`SELECT COALESCE(SUM(${NET}), 0) AS n FROM orders o WHERE customer_type = 'retail' AND ${SOLD} AND delivered_at >= ? AND delivered_at < ?`).bind(to - 30 * DAY, to).first<{ n: number }>())!.n;
 }
 
 /** Chưa ai chăm sóc, hoặc người đang giao đã bị khoá tài khoản. */

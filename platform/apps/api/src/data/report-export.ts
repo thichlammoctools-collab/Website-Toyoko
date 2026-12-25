@@ -5,6 +5,7 @@ import { REFUND_VIEW } from '../admin/permissions';
 import { allStock } from './admin-stock';
 import { accountLedger, debtSummary } from './groups';
 import { buildReport, reportRange } from './reports';
+import { DELIVERED, GROSS, NET, SOLD } from './revenue';
 import { DAY, vnDay } from '../lib/vn-time';
 
 /** `perm`: quyền cần thêm ngoài quyền xem báo cáo. `now`: số liệu tại lúc xuất, không theo khoảng ngày. */
@@ -24,13 +25,14 @@ export const reportTypeOf = (k: string | undefined) => REPORT_TYPES.find((t) => 
 export interface ReportDoc { type: ReportType; title: string; period: string; notes: string[]; notice: string | null; sheets: Sheet[]; filename: string }
 
 const MAX_ROWS = 20_000;
-const DONE = "o.status IN ('delivered','completed') AND o.delivered_at >= ? AND o.delivered_at < ?";
+const DAYS = 'o.delivered_at >= ? AND o.delivered_at < ?';
+const DONE = `${SOLD} AND ${DAYS}`;
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const typeName = (t: string) => (t === 'dealer' ? 'Đại lý' : 'Khách lẻ');
 const PAY: Record<string, string> = { cod: 'COD', bank_transfer: 'Chuyển khoản', payos: 'PayOS', cash: 'Tiền mặt', card: 'Quẹt thẻ' };
 const payName = (m: string) => PAY[m] ?? m;
 const STATUS_VI: Record<string, string> = { draft: 'Bản nháp', active: 'Đang bán', hidden: 'Đang ẩn', discontinued: 'Ngừng bán' };
-const PERIOD_NOTE = 'Đơn đã giao hoặc hoàn tất, tính theo ngày giao. Doanh thu là tiền hàng sau giảm giá, không gồm phí giao hàng.';
+const PERIOD_NOTE = 'Đơn đã giao hoặc hoàn tất, tính theo ngày giao. Doanh thu thuần là tiền hàng sau giảm giá, đã trừ tiền hoàn, không gồm phí giao hàng. Không tính đơn thử.';
 
 /** Thà báo chọn khoảng ngắn hơn còn hơn âm thầm cắt bớt dòng. */
 const whole = <T,>(rows: T[]): T[] => {
@@ -46,9 +48,9 @@ async function content(db: D1Database, type: ReportType, from: string, to: strin
       const share = (first: string, rows: CellValue[][]) => ({ cols: [{ label: first, kind: 'text' as const, width: 38 }, { label: 'Số đơn', kind: 'num' as const, sum: true }, { label: 'Doanh thu', kind: 'num' as const, sum: true }], rows });
       return { title: 'Tổng hợp bán hàng', notes: [PERIOD_NOTE, `Kỳ trước: ${dmy(r.prevFrom)} đến ${dmy(r.prevTo)}.`], sheets: [{ name: 'Tổng hợp', tables: [
         { cols: [{ label: 'Chỉ tiêu', kind: 'text', width: 38 }, { label: 'Kỳ này', kind: 'num' }, { label: 'Kỳ trước', kind: 'num' }], rows: [
-          ['Số đơn đã giao', t.orders, p.orders], ['Tiền hàng theo giá bán', t.subtotal, p.subtotal], ['Giảm giá', t.discount, p.discount], ['Doanh thu', t.revenue, p.revenue],
-          ['Trung bình mỗi đơn', t.avgOrder, p.avgOrder], ['Phí giao hàng', t.shipping, p.shipping], ['Khách trả', t.collected, p.collected],
-          ['Đã hoàn tiền trong kỳ (chưa trừ ở trên)', t.refunded, null], ['Đơn đã huỷ trong kỳ', t.cancelled, null],
+          ['Số đơn đã giao (không kể đơn hoàn toàn bộ)', t.orders, p.orders], ['Số đơn đã hoàn toàn bộ tiền hàng', t.refundedOrders, p.refundedOrders], ['Tiền hàng theo giá bán', t.subtotal, p.subtotal], ['Giảm giá', t.discount, p.discount], ['Doanh thu gộp', t.gross, p.gross], ['Đã hoàn cho khách', t.refunded, p.refunded], ['Doanh thu thuần', t.revenue, p.revenue],
+          ['Trung bình mỗi đơn', t.avgOrder, p.avgOrder], ['Phí giao hàng', t.shipping, p.shipping], ['Khách trả trước khi hoàn', t.collected, p.collected],
+          ['Đơn đã huỷ trong kỳ', t.cancelled, null],
         ] },
         { title: 'Khách lẻ và đại lý', ...share('Loại khách', r.byType.map((x) => [typeName(x.type), x.orders, x.revenue])) },
         { title: 'Hình thức thanh toán', ...share('Hình thức', r.byPayment.map((x) => [payName(x.method), x.orders, x.revenue])) },
@@ -65,7 +67,7 @@ async function content(db: D1Database, type: ReportType, from: string, to: strin
       // Tên lấy ở đơn giao gần nhất: SQLite trả các cột còn lại theo dòng có MAX().
       const rows = await list<{ sku: string; name: string; orders: number; quantity: number; revenue: number }>(`SELECT i.sku, i.name, COUNT(DISTINCT o.id) AS orders, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_price) AS revenue, MAX(o.delivered_at) AS latest
         FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${DONE} GROUP BY i.sku ORDER BY revenue DESC, i.sku`);
-      return { title: 'Doanh thu theo sản phẩm', notes: ['Đơn đã giao hoặc hoàn tất, tính theo ngày giao. Tiền hàng theo giá bán, chưa trừ giảm giá của đơn.'], sheets: [{ name: 'Theo sản phẩm', tables: [{
+      return { title: 'Doanh thu theo sản phẩm', notes: ['Đơn đã giao hoặc hoàn tất, tính theo ngày giao. Tiền hàng theo giá bán, chưa trừ giảm giá và phần hoàn một phần của đơn. Không tính đơn đã hoàn toàn bộ và đơn thử.'], sheets: [{ name: 'Theo sản phẩm', tables: [{
         cols: [{ label: 'Mã hàng', kind: 'text', width: 18 }, { label: 'Tên hàng', kind: 'text', width: 60 }, { label: 'Số đơn có mã này', kind: 'num', width: 18 }, { label: 'Số lượng', kind: 'num', sum: true, width: 12 }, { label: 'Tiền hàng', kind: 'num', sum: true }],
         rows: rows.map((r) => [r.sku, r.name, r.orders, r.quantity, r.revenue]),
       }] }] };
@@ -73,7 +75,7 @@ async function content(db: D1Database, type: ReportType, from: string, to: strin
     case 'khach-hang': {
       // Đại lý gộp theo tài khoản (email), khách lẻ gộp theo số điện thoại.
       const rows = await list<{ type: string; name: string; phone: string; company: string | null; orders: number; revenue: number; latest: number }>(`SELECT o.customer_type AS type, o.customer_name AS name, o.customer_phone AS phone,
-          (SELECT company_name FROM customer_accounts c WHERE c.email = lower(o.customer_email)) AS company, COUNT(*) AS orders, SUM(o.total - o.shipping_fee) AS revenue, MAX(o.delivered_at) AS latest
+          (SELECT company_name FROM customer_accounts c WHERE c.email = lower(o.customer_email)) AS company, COUNT(*) AS orders, SUM(${NET}) AS revenue, MAX(o.delivered_at) AS latest
         FROM orders o WHERE ${DONE} GROUP BY o.customer_type, CASE WHEN o.customer_type = 'dealer' AND COALESCE(o.customer_email, '') != '' THEN lower(o.customer_email) ELSE o.customer_phone END ORDER BY revenue DESC, o.customer_phone`);
       return { title: 'Doanh thu theo khách hàng', notes: [PERIOD_NOTE, 'Khách lẻ gộp theo số điện thoại, đại lý gộp theo tài khoản.'], sheets: [{ name: 'Theo khách hàng', tables: [{
         cols: [{ label: 'Khách hàng', kind: 'text', width: 34 }, { label: 'Công ty', kind: 'text', width: 34 }, { label: 'Điện thoại', kind: 'text', width: 15 }, { label: 'Loại khách', kind: 'text', width: 12 }, { label: 'Đơn gần nhất', kind: 'date', width: 15 }, { label: 'Số đơn', kind: 'num', sum: true, width: 10 }, { label: 'Doanh thu', kind: 'num', sum: true }],
@@ -81,19 +83,19 @@ async function content(db: D1Database, type: ReportType, from: string, to: strin
       }] }] };
     }
     case 'don-hang': {
-      const rows = await list<{ code: string; delivered_at: number; customer_name: string; customer_phone: string; customer_type: string; payment_method: string; subtotal: number; shipping_fee: number; total: number; invoice_no: string | null }>(
-        `SELECT o.code, o.delivered_at, o.customer_name, o.customer_phone, o.customer_type, o.payment_method, o.subtotal, o.shipping_fee, o.total, o.invoice_no FROM orders o WHERE ${DONE} ORDER BY o.delivered_at, o.code`);
+      const rows = await list<{ code: string; delivered_at: number; customer_name: string; customer_phone: string; customer_type: string; payment_method: string; subtotal: number; shipping_fee: number; total: number; invoice_no: string | null; gross: number; net: number }>(
+        `SELECT o.code, o.delivered_at, o.customer_name, o.customer_phone, o.customer_type, o.payment_method, o.subtotal, o.shipping_fee, o.total, o.invoice_no, ${GROSS} AS gross, ${NET} AS net FROM orders o WHERE ${DELIVERED} AND ${DAYS} ORDER BY o.delivered_at, o.code`);
       return { title: 'Danh sách đơn đã giao', notes: [PERIOD_NOTE], sheets: [{ name: 'Đơn đã giao', tables: [{
         cols: [{ label: 'Ngày giao', kind: 'date' }, { label: 'Mã đơn', kind: 'text', width: 20 }, { label: 'Khách hàng', kind: 'text', width: 30 }, { label: 'Điện thoại', kind: 'text', width: 14 }, { label: 'Loại khách', kind: 'text', width: 12 }, { label: 'Thanh toán', kind: 'text', width: 15 }, { label: 'Số hoá đơn', kind: 'text', width: 13 },
-          { label: 'Tiền hàng', kind: 'num', sum: true, width: 14 }, { label: 'Giảm giá', kind: 'num', sum: true, width: 14 }, { label: 'Doanh thu', kind: 'num', sum: true, width: 14 }, { label: 'Phí giao', kind: 'num', sum: true, width: 12 }, { label: 'Khách trả', kind: 'num', sum: true, width: 14 }],
-        rows: rows.map((r) => { const revenue = r.total - r.shipping_fee; return [r.delivered_at, r.code, r.customer_name, r.customer_phone, typeName(r.customer_type), payName(r.payment_method), r.invoice_no, r.subtotal, r.subtotal - revenue, revenue, r.shipping_fee, r.total]; }),
+          { label: 'Tiền hàng', kind: 'num', sum: true, width: 14 }, { label: 'Giảm giá', kind: 'num', sum: true, width: 14 }, { label: 'Doanh thu gộp', kind: 'num', sum: true, width: 15 }, { label: 'Đã hoàn', kind: 'num', sum: true, width: 14 }, { label: 'Doanh thu thuần', kind: 'num', sum: true, width: 16 }, { label: 'Phí giao', kind: 'num', sum: true, width: 12 }, { label: 'Khách trả', kind: 'num', sum: true, width: 14 }],
+        rows: rows.map((r) => [r.delivered_at, r.code, r.customer_name, r.customer_phone, typeName(r.customer_type), payName(r.payment_method), r.invoice_no, r.subtotal, r.subtotal - r.gross, r.gross, r.gross - r.net, r.net, r.shipping_fee, r.total]),
       }] }] };
     }
     case 'hoan-tien': {
       const rows = await list<{ created_at: number; code: string; status: OrderStatus; customer_name: string; customer_phone: string; method: string; reason: string | null; note: string | null; staff: string | null; amount: number }>(`SELECT r.created_at, o.code, o.status, o.customer_name, o.customer_phone, r.method,
           (SELECT q.reason FROM refund_requests q WHERE q.refund_id = r.id) AS reason, r.note, s.name AS staff, r.amount
-        FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN staff s ON s.id = r.approved_by WHERE r.created_at >= ? AND r.created_at < ? ORDER BY r.created_at, o.code`);
-      return { title: 'Hoàn tiền', notes: ['Tính theo ngày hoàn tiền, gồm cả đơn đã huỷ và đơn trả hàng. Trang Báo cáo chỉ cộng tiền hoàn của đơn đã giao nên có thể ít hơn.'], sheets: [{ name: 'Hoàn tiền', tables: [{
+        FROM refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN staff s ON s.id = r.approved_by WHERE o.test_at IS NULL AND r.created_at >= ? AND r.created_at < ? ORDER BY r.created_at, o.code`);
+      return { title: 'Hoàn tiền', notes: ['Tính theo ngày hoàn tiền, gồm cả đơn đã huỷ và đơn trả hàng. Trang Báo cáo trừ tiền hoàn vào ngày giao của đơn nên số có thể khác.'], sheets: [{ name: 'Hoàn tiền', tables: [{
         cols: [{ label: 'Ngày hoàn', kind: 'date' }, { label: 'Mã đơn', kind: 'text', width: 20 }, { label: 'Trạng thái đơn', kind: 'text', width: 18 }, { label: 'Khách hàng', kind: 'text', width: 28 }, { label: 'Điện thoại', kind: 'text', width: 14 }, { label: 'Hình thức', kind: 'text', width: 15 }, { label: 'Lý do', kind: 'text', width: 34 }, { label: 'Ghi chú', kind: 'text', width: 26 }, { label: 'Người duyệt', kind: 'text', width: 20 }, { label: 'Số tiền', kind: 'num', sum: true }],
         rows: rows.map((r) => [r.created_at, r.code, ORDER_STATUS_LABEL[r.status] ?? r.status, r.customer_name, r.customer_phone, payName(r.method), r.reason, r.note, r.staff, r.amount]),
       }] }] };
