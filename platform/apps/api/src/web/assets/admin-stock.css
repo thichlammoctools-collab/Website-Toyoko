@@ -84,7 +84,7 @@ form.ad-card{scroll-margin-top:64px}
 .sk-open{list-style:none;margin:0;padding:0;background:#fff;border:1px solid #dfe4ec;border-radius:12px}
 .sk-open li{display:grid;grid-template-columns:48px minmax(0,1fr) 120px;gap:12px;align-items:center;padding:10px 14px}
 .sk-open li+li{border-top:1px solid #eef1f5}
-.sk-open .sk-img{width:48px;height:48px}
+.sk-open .sk-img{grid-area:auto;width:48px;height:48px}
 .sk-open label{margin:0}.sk-open label strong{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}.sk-open label small{color:#566276;font-size:12px;overflow-wrap:anywhere}
 .sk-open input{width:100%;margin:0;box-sizing:border-box;text-align:right}
 .sk-open-foot{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 0;background:#f4f6f9}

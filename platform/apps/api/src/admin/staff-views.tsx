@@ -213,7 +213,7 @@ export function StaffPage({ staff, rows, roles, flash, open, f = {} }: { staff: 
         </form>
       </Dialog>
       <section class="ad-card toolbar">
-        <form class="ad-search" method="get" action="/quan-tri/nhan-vien">
+        <form class="ad-search list-find" method="get" action="/quan-tri/nhan-vien">
           {view.key && <input type="hidden" name="loc" value={view.key} />}
           <select name="vai-tro" aria-label="Vai trò"><option value="">Mọi vai trò</option>{roles.map((r) => <option value={r.id} selected={r === role}>{r.name}</option>)}</select>
           <FindBox q={f.q} placeholder="Tên hoặc email nhân viên" />

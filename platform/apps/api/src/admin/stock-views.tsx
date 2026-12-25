@@ -123,7 +123,7 @@ export function OpeningStockPage({ staff, rows, values, flash }: { staff: Staff;
               <li>
                 <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="48" height="48" />
                 <label for={`q-${r.variant_id}`}><strong>{r.name}</strong><small>{r.sku}{r.variant_name ? ` · ${r.variant_name}` : ''}{r.status !== 'active' ? ` · ${STATUS_VI[r.status] ?? r.status}` : ''}</small></label>
-                <input id={`q-${r.variant_id}`} name={`qty_${r.variant_id}`} type="number" inputmode="numeric" min="0" max="1000000" step="1" value={String(values?.[`qty_${r.variant_id}`] ?? '')} placeholder="Số lượng" autocomplete="off" />
+                <input id={`q-${r.variant_id}`} name={`qty_${r.variant_id}`} type="number" inputmode="numeric" min="0" max="1000000" step="1" value={String(values?.[`qty_${r.variant_id}`] ?? '')} placeholder="SL" aria-label={`Số lượng ${r.sku}`} autocomplete="off" />
               </li>
             ))}
           </ul>

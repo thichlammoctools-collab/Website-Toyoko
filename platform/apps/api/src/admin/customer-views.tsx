@@ -87,7 +87,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
               <tr>
                 <td class="c-who"><span class="who-ava"><Initial name={title} /><span><strong>{title}</strong>{title !== a.email && <span class="muted c-mail">{a.email}</span>}</span><ZaloButton phone={a.zalo_phone} name={title} /></span></td>
                 <td class="c-info c-company">{a.company_name}{a.tax_code && <div class="muted">MST {a.tax_code}</div>}</td>
-                <td class="c-info c-contact">{a.contact_phone && <a class="c-call" href={`tel:${a.contact_phone}`}>{a.contact_phone}</a>}{a.address && <p class="muted c-addr">{a.address}</p>}</td>
+                <td class="c-info c-contact">{a.contact_phone && <a href={`tel:${a.contact_phone}`}>{a.contact_phone}</a>}{a.address && <p class="muted c-addr">{a.address}</p>}</td>
                 <td class="c-orders num">{a.orders}<span class="m-only"> đơn</span></td>
                 <td class="c-date"><span class="m-only">Tham gia </span>{fmtDay(a.created_at)}</td>
                 {canEdit && (
