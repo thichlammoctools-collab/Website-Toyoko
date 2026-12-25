@@ -28,13 +28,14 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <title>{title} | Quản trị Toyoko</title>
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
-        <link rel="apple-touch-icon" href="/assets/logo.png" />
+        <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="stylesheet" href="/assets/admin.css?v=49" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=7" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
+        <script src="/assets/ios-install.js?v=1" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
         <script src="/assets/admin.js?v=28" defer></script>
         {(staff?.bonus || nav === 'my-sales') && <script src="/assets/admin-push.js?v=2" defer></script>}

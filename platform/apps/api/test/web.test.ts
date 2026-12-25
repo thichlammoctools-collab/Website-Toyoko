@@ -34,6 +34,10 @@ describe('trang web khách', () => {
     expect(await (await get('/')).text()).toContain('rel="manifest"');
     expect(await (await get('/quan-tri/dang-nhap')).text()).toContain('/quan-tri/manifest.webmanifest');
   });
+  it('lời mời cài app trên iPhone: có ở trang khách và quản trị, tệp tải được', async () => {
+    for (const path of ['/', '/quan-tri/dang-nhap']) expect(await (await get(path)).text()).toContain('/assets/ios-install.js');
+    for (const f of ['ios-install.js', 'ios-install.css', 'apple-touch-icon.png']) expect((await get(`/assets/${f}`)).status).toBe(200);
+  });
   it('trang chủ hiển thị sản phẩm mới và WebSite SearchAction JSON-LD', async () => {
     const res = await get('/');
     expect(res.status).toBe(200);
