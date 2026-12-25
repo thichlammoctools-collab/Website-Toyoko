@@ -32,10 +32,13 @@ import warrantyScanJs from './assets/warranty-scan.client.js';
 import webpJs from './assets/webp.client.js';
 import paymentJs from './assets/admin-payment.client.js';
 import pwaJs from './assets/pwa.client.js';
+import iosCss from './assets/ios-install.css';
+import iosJs from './assets/ios-install.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
 import placeholder from './assets/placeholder.svg';
 import logo from './assets/logo.png';
+import touchIcon from './assets/apple-touch-icon.png';
 import logo512 from './assets/logo-512.png';
 import interLatin from './assets/inter-latin.woff2';
 import interVietnamese from './assets/inter-vietnamese.woff2';
@@ -75,12 +78,16 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   'webp.js': { body: webpJs, type: 'text/javascript; charset=utf-8' },
   'admin-payment.js': { body: paymentJs, type: 'text/javascript; charset=utf-8' },
   'pwa.js': { body: pwaJs, type: 'text/javascript; charset=utf-8' },
+  'ios-install.css': { body: iosCss, type: 'text/css; charset=utf-8' },
+  'ios-install.js': { body: iosJs, type: 'text/javascript; charset=utf-8' },
   'favicon.svg': { body: favicon, type: 'image/svg+xml' },
   'placeholder.svg': { body: placeholder, type: 'image/svg+xml' },
   // Phông Inter (giấy phép SIL OFL, xem assets/inter-LICENSE.txt), chỉ gồm chữ Latin và tiếng Việt
   'inter-latin.woff2': { body: interLatin, type: 'font/woff2' },
   'inter-vietnamese.woff2': { body: interVietnamese, type: 'font/woff2' },
   'logo.png': { body: logo, type: 'image/png' },
+  // iPhone tô đen phần trong suốt của biểu tượng, nên dùng bản nền trắng
+  'apple-touch-icon.png': { body: touchIcon, type: 'image/png' },
   'logo-512.png': { body: logo512, type: 'image/png' },
 };
 
