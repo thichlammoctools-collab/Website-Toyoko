@@ -41,7 +41,7 @@ describe('tạm ẩn nút mua hàng', () => {
       for (const s of ['data-add-to-cart', 'data-buy-now', 'Đặt trước ngay']) expect(`${p} ${s} ${h.includes(s)}`).toBe(`${p} ${s} false`);
     }
     const pdp = await html('/san-pham/sf-con');
-    expect(pdp).toContain('Liên hệ đặt hàng qua Zalo'); expect(pdp).toContain('Còn hàng'); expect(pdp).toContain('Giá bán lẻ đề xuất, đã gồm VAT');
+    expect(pdp).toContain('Đặt hàng qua Zalo'); expect(pdp).toContain('Còn hàng'); expect(pdp).toContain('Giá bán lẻ đề xuất, đã gồm VAT');
     const r = await order('v-sf-con');
     expect(r.status).toBe(403); expect(((await r.json()) as { error: { code: string } }).error.code).toBe('buying_paused');
     expect(await html("/gio-hang")).toMatch(/<a [^>]*data-cart-checkout[^>]* hidden/);

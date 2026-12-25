@@ -155,7 +155,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
               <div class="pd-buy">{addButton}<button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay<Icon name="arrow" /></button></div>
             </div>
           ) : (
-            <div class="pd-buy"><a href={telHref(phone)} class="btn btn-ghost pd-add"><Icon name="phone" />Gọi {phone}</a><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Liên hệ đặt hàng qua Zalo</a></div>
+            <div class="pd-buy"><a href={telHref(phone)} class="btn btn-ghost pd-add"><Icon name="phone" />Gọi {phone}</a><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Đặt hàng qua Zalo</a></div>
           )}
           {canBuy && <p class="error" data-qty-error role="alert" hidden></p>}
           <p class="pd-help">{preorder ? 'Tư vấn đặt trước' : 'Tư vấn mua hàng'}: <a href={telHref(phone)}>{phone}</a></p>
