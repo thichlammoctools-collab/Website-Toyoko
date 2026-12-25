@@ -1,12 +1,13 @@
 import type { AvatarStaff } from '../data/staff-avatar';
 import { levelLabel } from '../data/staff-level';
 import type { Staff } from './auth';
+import { TwoFactorCard } from './two-factor-views';
 import { AdminLayout, Avatar, FlashMsg, PageHead, type Flash } from './views';
 
 const PEOPLE = { path: '/quan-tri/nhan-vien', title: 'Nhân viên' };
 
-/** Đổi ảnh đại diện: dùng chung cho tài khoản của mình và khi chủ cửa hàng sửa giúp nhân viên. */
-export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarStaff; flash?: Flash }) {
+/** Tài khoản của tôi (ảnh và mật khẩu); chủ cửa hàng cũng dùng trang này để đổi ảnh giúp nhân viên. */
+export function AvatarPage({ staff, who, flash, twoFactor }: { staff: Staff; who: AvatarStaff; flash?: Flash; twoFactor?: number | null }) {
   const self = who.id === staff.id;
   const action = self ? '/quan-tri/tai-khoan/anh' : `/quan-tri/nhan-vien/${who.id}/anh`;
   const title = self ? 'Tài khoản của tôi' : 'Ảnh đại diện nhân viên';
@@ -26,6 +27,19 @@ export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarSta
         {who.avatar && <form method="post" action={`${action}/xoa`} data-confirm="Xoá ảnh đại diện này?">{csrf}<button class="btn danger">Xoá ảnh</button></form>}
         <p class="hint">Ảnh PNG, JPG hoặc WebP, tối đa 5 MB. Ảnh được cắt vuông ở giữa. Chỉ người đăng nhập trang quản trị mới xem được.</p>
       </section>
+      {self && (
+        <section class="ad-card">
+          <h2>Đổi mật khẩu</h2>
+          <form method="post" action="/quan-tri/tai-khoan/mat-khau" class="stack">{csrf}
+            <label>Mật khẩu hiện tại<input name="current" type="password" autocomplete="current-password" required /></label>
+            <label>Mật khẩu mới (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
+            <label>Nhập lại mật khẩu mới<input name="again" type="password" minlength={12} autocomplete="new-password" required /></label>
+            <p class="hint">Đổi xong, các thiết bị khác đang đăng nhập tài khoản này sẽ phải đăng nhập lại.</p>
+            <div class="right"><button class="btn primary">Đổi mật khẩu</button></div>
+          </form>
+        </section>
+      )}
+      {self && <TwoFactorCard csrf={staff.csrf} on={twoFactor ?? null} />}
       </div>
     </AdminLayout>
   );

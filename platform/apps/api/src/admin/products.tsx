@@ -16,7 +16,7 @@ import { addProductImage, deleteProductImage, makeFirstImage, updateProductImage
 export const products = new Hono<AppEnv>();
 
 const categoriesPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, open?: CategoryForm) =>
-  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} siteOrigin={siteOriginOf(c)} flash={flash} open={open} />, status);
+  c.html(<CategoriesPage staff={c.get('staff')} rows={await listCategoriesAdmin(c.env.DB)} siteOrigin={siteOriginOf(c)} flash={flash} open={open} q={qOf(c)} state={c.req.query('loc')} />, status);
 const categoryMedia = (c: Context<AppEnv>) => ({ bucket: c.env.MEDIA, images: c.env.IMAGES });
 products.get('/danh-muc', requireStaff('products.read'), (c) => categoriesPage(c, flashOf(c)));
 const catAct = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<unknown>) =>

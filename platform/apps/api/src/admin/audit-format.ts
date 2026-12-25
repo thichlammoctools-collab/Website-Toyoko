@@ -4,15 +4,15 @@ import { reportTypeOf } from '../data/report-export';
 import { PERMISSION_GROUPS } from './permissions';
 
 const ACTIONS: Record<string, string> = {
-  'account.create': 'Tạo tài khoản khách', 'account.group': 'Đổi nhóm của khách', 'account.type': 'Sửa hồ sơ khách', 'account.sale': 'Phân công sale',
+  'account.create': 'Tạo tài khoản khách', 'account.group': 'Đổi nhóm của khách', 'account.type': 'Sửa hồ sơ khách', 'account.sale': 'Phân công sale', 'account.delete': 'Xoá tài khoản khách',
   'category.create': 'Tạo danh mục', 'category.update': 'Sửa danh mục', 'category.delete': 'Xoá danh mục',
   'coupon.create': 'Tạo mã giảm giá', 'coupon.update': 'Sửa mã giảm giá', 'coupon.delete': 'Xoá mã giảm giá', 'coupon.enable': 'Bật mã giảm giá', 'coupon.disable': 'Tắt mã giảm giá',
   'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
   'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
   'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
   'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.list': 'Xuất danh sách', 'export.bonus': 'Xuất lương thưởng',
-  'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
-  'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán', 'order.test_on': 'Đánh dấu đơn thử', 'order.test_off': 'Bỏ đánh dấu đơn thử',
+  'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách', 'group.delete': 'Xoá nhóm khách',
+  'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán', 'order.restock': 'Nhập lại hàng khách trả', 'order.test_on': 'Đánh dấu đơn thử', 'order.test_off': 'Bỏ đánh dấu đơn thử',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
   'product.create': 'Tạo sản phẩm', 'product.update': 'Sửa sản phẩm', 'product.delete': 'Xoá sản phẩm',
   'product.image_add': 'Thêm ảnh sản phẩm', 'product.image_alt': 'Sửa mô tả ảnh', 'product.image_delete': 'Xoá ảnh sản phẩm', 'product.image_first': 'Đổi ảnh chính',
@@ -21,7 +21,7 @@ const ACTIONS: Record<string, string> = {
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
   'settings.retail_sale': 'Đổi sale kênh bán lẻ', 'settings.notify': 'Đổi email nhận thông báo', 'notification.resend': 'Gửi lại thư thông báo', 'settings.shipping': 'Đổi cấu hình vận chuyển', 'settings.storefront': 'Đổi cấu hình bán hàng trên web', 'settings.payment': 'Đổi cấu hình thanh toán', 'settings.keys': 'Đổi khoá kết nối', 'settings.keys_delete': 'Xoá khoá kết nối',
   'shipment.courier': 'Đổi người giao',
-  'staff.create': 'Tạo tài khoản nhân viên', 'staff.bonus_plan': 'Thiết lập lương thưởng', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
+  'staff.create': 'Tạo tài khoản nhân viên', 'staff.bonus_plan': 'Thiết lập lương thưởng', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu', 'staff.password_own': 'Tự đổi mật khẩu', 'staff.2fa_on': 'Bật xác thực hai lớp', 'staff.2fa_off': 'Tắt xác thực hai lớp',
   'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
   'warranty.activate': 'Kích hoạt bảo hành', 'warranty.claim': 'Xử lý yêu cầu bảo hành', 'warranty.reject': 'Từ chối kích hoạt bảo hành',
 };
@@ -29,7 +29,7 @@ const ACTIONS: Record<string, string> = {
 export const actionLabel = (a: string) => ACTIONS[a] ?? a;
 
 const FIELDS: Record<string, string> = {
-  cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện',
+  items: 'Hàng nhập lại', cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện',
   name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
   status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
   category_id: 'Danh mục', warranty_months: 'Bảo hành (tháng)', short_description: 'Mô tả sản phẩm', description_html: 'Mô tả chi tiết', description: 'Mô tả',
@@ -124,7 +124,7 @@ export function changesOf(r: AuditRow, names: Record<string, string>): Change[] 
 }
 
 export function objectName(r: AuditRow, names: Record<string, string>): string {
-  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá', 'don-le': 'Đơn lẻ', 'don-dai-ly': 'Đơn đại lý', 'don-hang': 'Đơn hàng', 'hoan-tien': 'Hoàn tiền', 'dat-truoc': 'Đặt trước', 'ma-giam-gia': 'Mã giảm giá', 'khuyen-mai': 'Chương trình khuyến mãi' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
+  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá', 'don-le': 'Đơn lẻ', 'don-dai-ly': 'Đơn đại lý', 'don-hang': 'Đơn hàng', 'hoan-tien': 'Hoàn tiền', 'dat-truoc': 'Đặt trước', 'ma-giam-gia': 'Mã giảm giá', 'khuyen-mai': 'Chương trình khuyến mãi', 'dai-ly': 'Đại lý', 'bao-hanh': 'Phiếu bảo hành', 'nhat-ky': 'Nhật ký thao tác' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
   if (r.entity_type === 'settings') return '';
   if (r.entity_id && names[r.entity_id]) return names[r.entity_id]!;
   // Đối tượng đã xoá: lấy tên còn ghi trong nhật ký.

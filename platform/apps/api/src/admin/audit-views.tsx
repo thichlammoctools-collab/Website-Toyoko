@@ -1,6 +1,8 @@
 import { AUDIT_TYPES, type AuditFilter, type AuditRow } from '../data/audit-log';
 import { actionLabel, changesOf, objectName } from './audit-format';
-import type { Staff } from './auth';
+import { can, type Staff } from './auth';
+import { ExportLinks } from './list-tools';
+import type { Sheet } from '../lib/xlsx';
 import { Pager } from './pager';
 import { AdminLayout, EmptyList, fmtDay, PageHead } from './views';
 
@@ -21,6 +23,12 @@ const Row = ({ r, names }: { r: AuditRow; names: Record<string, string> }) => {
   );
 };
 
+/** Bảng xuất tệp: mỗi thao tác một dòng, các mục đã đổi gộp vào một ô. */
+export const auditSheet = (rows: AuditRow[], names: Record<string, string>): Sheet => ({ name: 'Nhật ký', tables: [{
+  cols: [{ label: 'Ngày', kind: 'date' }, { label: 'Giờ', kind: 'text', width: 8 }, { label: 'Người làm', kind: 'text', width: 22 }, { label: 'Thao tác', kind: 'text', width: 28 }, { label: 'Đối tượng', kind: 'text', width: 30 }, { label: 'Chi tiết', kind: 'text', width: 70 }],
+  rows: rows.map((r) => [r.created_at, hhmm(r.created_at), r.staff_name ?? 'Hệ thống', actionLabel(r.action), objectName(r, names), changesOf(r, names).map((c) => `${c.label}: ${c.before} → ${c.after}`).join('; ').slice(0, 2000)]),
+}] });
+
 export function AuditPage({ staff, rows, total, pages, people, names, f }: { staff: Staff; rows: AuditRow[]; total: number; pages: number; people: { id: string; name: string }[]; names: Record<string, string>; f: AuditFilter }) {
   const extra = Object.fromEntries(Object.entries({ staff: f.staff, type: f.type, from: f.from, to: f.to }).filter((e): e is [string, string] => !!e[1]));
   const filtered = !!f.q || Object.keys(extra).length > 0;
@@ -33,8 +41,8 @@ export function AuditPage({ staff, rows, total, pages, people, names, f }: { sta
   }
   return (
     <AdminLayout title="Nhật ký thao tác" staff={staff} nav="audit">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=5" />
-      <PageHead title="Nhật ký thao tác" count={`${total} dòng`} sub="Ai đã làm gì trong trang quản trị, mới nhất ở trên." />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=6" />
+      <PageHead title="Nhật ký thao tác" count={`${total} dòng`} sub="Ai đã làm gì trong trang quản trị, mới nhất ở trên.">{total > 0 && can(staff, 'exports.write') && <ExportLinks base="/quan-tri/nhat-ky" params={{ q: f.q, ...extra }} />}</PageHead>
       <form class="ad-card au-filter" method="get" action="/quan-tri/nhat-ky">
         <label>Tìm<input name="q" type="search" value={f.q ?? ''} placeholder="Tên sản phẩm, mã đơn, khách..." /></label>
         <label>Người làm<select name="staff"><option value="">Tất cả</option>{people.map((p) => <option value={p.id} selected={p.id === f.staff}>{p.name}</option>)}</select></label>

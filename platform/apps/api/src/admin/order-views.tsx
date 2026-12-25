@@ -8,6 +8,8 @@ import { can, type Staff } from './auth';
 import { Ic, type AdminIcon } from './icons';
 import { METHOD_LABEL, PayDialog, PayList } from './payment-views';
 import { PAY_RECORD, REFUND_VIEW } from './permissions';
+import type { ReturnLine } from '../data/goods-return';
+import { GoodsReturnCard } from './goods-return-view';
 import { canRequestRefund } from '../data/refunds';
 import { isLocked } from '../data/order-payments';
 import { OWNER } from './request';
@@ -36,7 +38,7 @@ export const Row = ({ label, children }: { label: string; children: Child }) => 
 const NONE = <span class="muted">Chưa có thông tin</span>;
 export const addressOf = (a: Record<string, string>) => [a.street, a.ward, a.provinceName].filter(Boolean).join(', ');
 
-export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled = true, couriers, deliverTo, flash, credit, payForm }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; storeEnabled?: boolean; couriers: CourierOption[]; deliverTo?: DeliverTo; flash?: Flash; credit?: CreditState; payForm?: Record<string, unknown> }) {
+export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled = true, couriers, deliverTo, flash, credit, payForm, returnable = [] }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; storeEnabled?: boolean; couriers: CourierOption[]; deliverTo?: DeliverTo; flash?: Flash; credit?: CreditState; payForm?: Record<string, unknown>; returnable?: ReturnLine[] }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
   const dealer = o.customer_type === 'dealer';
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
@@ -225,6 +227,7 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
         </div>
         <div class="stackv side">
           {next && <section class="ad-card todo-card"><Head icon="clock">Việc cần làm</Head>{next}</section>}
+          {returnable.length > 0 && <GoodsReturnCard code={o.code} csrf={staff.csrf} lines={returnable} />}
           <section class="ad-card">
             <Head icon="truck">Thông tin giao hàng</Head>
             <dl class="facts one">

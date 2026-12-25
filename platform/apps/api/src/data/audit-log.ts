@@ -1,5 +1,7 @@
 // Đọc nhật ký thao tác để hiển thị: lọc, và tra tên đối tượng từ bảng nghiệp vụ. Dữ liệu đã ghi giữ nguyên.
 
+import { limitSql, whole } from './list-filter';
+
 export interface AuditRow { id: string; action: string; entity_type: string; entity_id: string | null; before_json: string | null; after_json: string | null; created_at: number; staff_name: string | null }
 export interface AuditFilter { q?: string; staff?: string; type?: string; from?: string; to?: string; page: number }
 
@@ -41,7 +43,8 @@ const dayMs = (d?: string) => {
   return Number.isNaN(ms) ? null : ms;
 };
 
-export async function listAudit(db: D1Database, f: AuditFilter) {
+/** `all`: lấy hết các dòng khớp bộ lọc để xuất tệp. */
+export async function listAudit(db: D1Database, f: AuditFilter, all = false) {
   const conds: string[] = []; const args: (string | number)[] = [];
   const text = f.q?.replace(/[%_]/g, '').trim();
   if (text) {
@@ -62,8 +65,9 @@ export async function listAudit(db: D1Database, f: AuditFilter) {
   const src = 'FROM audit_logs a LEFT JOIN staff s ON s.id = a.staff_id';
   const count = db.prepare(`SELECT COUNT(*) AS n ${src} ${where}`);
   const total = (await (args.length ? count.bind(...args) : count).first<{ n: number }>())!.n;
-  const { results: rows } = await db.prepare(`SELECT a.id, a.action, a.entity_type, a.entity_id, a.before_json, a.after_json, a.created_at, s.name AS staff_name ${src} ${where} ORDER BY a.created_at DESC, a.rowid DESC LIMIT ${PAGE} OFFSET ?`)
-    .bind(...args, (f.page - 1) * PAGE).all<AuditRow>();
+  const { results: rows } = await db.prepare(`SELECT a.id, a.action, a.entity_type, a.entity_id, a.before_json, a.after_json, a.created_at, s.name AS staff_name ${src} ${where} ORDER BY a.created_at DESC, a.rowid DESC ${limitSql({ page: f.page, all }, PAGE)}`)
+    .bind(...args).all<AuditRow>();
+  if (all) whole(rows);
   const people = (await db.prepare('SELECT DISTINCT s.id, s.name FROM audit_logs a JOIN staff s ON s.id = a.staff_id ORDER BY s.name').all<{ id: string; name: string }>()).results;
   return { rows, total, pages: Math.max(1, Math.ceil(total / PAGE)), people, names: await namesFor(db, rows) };
 }

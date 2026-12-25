@@ -1,5 +1,6 @@
 import { ApiError, notFound } from '../lib/errors';
 import { likeOf, PAGE } from './admin-form';
+import { limitSql, whole } from './list-filter';
 import { readImageFile, toWebp } from './images';
 import { VN_OFFSET } from '../lib/vn-time';
 
@@ -27,13 +28,13 @@ export async function getWarrantyImage(db: D1Database, bucket: R2Bucket, id: str
   if (!obj) throw notFound('Không tìm thấy ảnh');
   return obj;
 }
-export async function listWarranties(db: D1Database, f: { q?: string; page: number }) {
+export async function listWarranties(db: D1Database, f: { q?: string; page: number; all?: boolean }) {
   const like = likeOf(f.q);
   const where = like ? 'WHERE w.code LIKE ?1 OR w.serial LIKE ?1 OR w.phone LIKE ?1 OR a.company_name LIKE ?1 OR a.name LIKE ?1' : '';
   const total = (await (like ? db.prepare(`SELECT COUNT(*) AS n FROM warranties w LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where}`).bind(like) : db.prepare('SELECT COUNT(*) AS n FROM warranties w')).first<{ n: number }>())!.n;
-  const st = db.prepare(`SELECT w.id, w.code, w.serial, w.phone, w.source, w.activated_at, w.expires_at, p.name AS product_name, v.sku, (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key, ${DEALER_NAME} AS dealer_name, w.images FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where} ORDER BY w.created_at DESC LIMIT 30 OFFSET ${like ? '?2' : '?1'}`);
-  const { results } = await (like ? st.bind(like, (f.page - 1) * PAGE) : st.bind((f.page - 1) * PAGE)).all<WarrantyRow>();
-  return { rows: results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
+  const st = db.prepare(`SELECT w.id, w.code, w.serial, w.phone, w.source, w.activated_at, w.expires_at, p.name AS product_name, v.sku, (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key, ${DEALER_NAME} AS dealer_name, w.images FROM warranties w JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id LEFT JOIN customer_accounts a ON a.id = w.dealer_id ${where} ORDER BY w.created_at DESC ${limitSql(f)}`);
+  const { results } = await (like ? st.bind(like) : st).all<WarrantyRow>();
+  return { rows: f.all ? whole(results) : results, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
 
 /** Cộng tháng lịch theo giờ Việt Nam: kích hoạt ngày nào, hết hạn đúng ngày đó sau số tháng bảo hành, cùng giờ.
@@ -159,7 +160,7 @@ export async function listClaims(db: D1Database, status?: string) {
   const ok = ['received', 'repairing', 'done', 'rejected'].includes(String(status));
   const st = db.prepare(`SELECT c.id, c.description, c.status, c.resolution, c.created_at, c.updated_at, w.code, w.serial, w.phone, p.name AS product_name, v.sku, (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key, w.id AS warranty_id, w.images
     FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id
-    ${ok ? 'WHERE c.status = ?' : ''} ORDER BY CASE c.status WHEN 'received' THEN 0 WHEN 'repairing' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 100`);
+    ${ok ? 'WHERE c.status = ?' : ''} ORDER BY CASE c.status WHEN 'received' THEN 0 WHEN 'repairing' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 1000`);
   return (await (ok ? st.bind(status) : st).all<ClaimRow>()).results;
 }
 const NEXT: Record<string, string[]> = { received: ['repairing', 'rejected'], repairing: ['done', 'rejected'], done: [], rejected: [] };

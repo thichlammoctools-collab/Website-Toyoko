@@ -100,7 +100,7 @@ td .inline{margin:2px 0}
 /* Đầu trang: tiêu đề bên trái, nút chính bên phải (điện thoại hẹp thì nút xuống dòng, vẫn nằm bên phải). */
 .ad-dialog-foot{display:flex;justify-content:flex-end}
 .right{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:flex-end;align-items:center;margin:12px 0}.ad-card>.right:last-child{margin-bottom:0}.right>.grow{flex:1}.stack>.right{max-width:420px}
-.refund-done{display:flex}.refund-done input[name=note]{flex:1 1 200px}.refund-done .btn{margin-left:auto}
+.refund-done{display:flex}.refund-done input[name=note]{flex:1 1 200px}.refund-done .btn{margin-left:auto}.refund-done{flex-wrap:wrap}.refund-goods{flex:1 0 100%;order:-1}
 .reject>summary{color:#c9131c}
 .ad-dialog [data-warranty-scan]{margin-top:12px}
 /* Trang khách hàng: pop up tạo/sửa và thẻ khách trên điện thoại. */
@@ -454,4 +454,4 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
 .st-test{background:#151b28;color:#fff}.c-code .st-test{display:block;width:fit-content;margin-top:5px}h1 .st-test{vertical-align:middle}
 .ask .ad-dialog-head{position:static}.ask .ad-dialog-head h2{overflow-wrap:anywhere}.ask p{margin:14px 0}
 .list-find{flex-wrap:wrap;align-items:center}.find-dates{display:flex;gap:8px;order:2}.list-find .find{flex:1 1 240px}.list-find>.btn{order:3}.ad-search.list-find .find-dates label{display:flex;align-items:center;gap:6px;margin:0;color:#566276;font-size:13px;font-weight:600;white-space:nowrap}.ad-search.list-find .find-dates input{width:auto;margin:0;flex:none;height:var(--btn-h)}
-@media(max-width:640px){.list-find .find{flex:1 0 100%}.find-dates{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ad-search.list-find .find-dates label{flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:3px}.ad-search.list-find .find-dates input{width:100%;min-width:0;padding-inline:8px}.list-find>.btn{flex:1}}
+@media(max-width:640px){.list-find .find{flex:1 0 100%;order:-1}.list-find>select{flex:1}.refund-done select{flex:1 0 100%}.find-dates{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ad-search.list-find .find-dates label{flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:3px}.ad-search.list-find .find-dates input{width:100%;min-width:0;padding-inline:8px}.list-find>.btn{flex:1}}

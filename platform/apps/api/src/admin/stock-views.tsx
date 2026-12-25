@@ -31,7 +31,7 @@ export function StockState({ r }: { r: StockRow }) {
   return n <= LOW_STOCK ? <span class="sk-tag low">Sắp hết</span> : <span class="sk-tag good">Đủ hàng</span>;
 }
 export const Thumb = ({ r }: { r: StockRow }) => <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="56" height="56" />;
-export const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=7" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
+export const Assets = () => <><link rel="stylesheet" href="/assets/admin-stock.css?v=8" /><script src="/assets/admin-stock.js?v=2" defer></script></>;
 
 /** Nút mở hộp nhập số ngay tại danh sách; không có JavaScript thì dẫn tới biểu mẫu ở trang chi tiết. */
 export const ActionButton = ({ r, mode, label, primary, main }: { r: StockRow; mode: 'nhap' | 'kiem-ke'; label: string; primary?: boolean; /** Nút chính của trang chi tiết: nền đỏ. */ main?: boolean }) => (
@@ -60,7 +60,7 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
   return (
     <AdminLayout title="Tồn kho" staff={staff} nav="stock">
       <Assets />
-      <PageHead title="Tồn kho" count={`${counts.all} mã`} sub={warehouse?.name ?? 'Chưa có kho nào đang hoạt động'}><a class="btn" href={`${BASE}/truy-vet`}><Label full="Truy vết xuất nhập kho" short="Truy vết" /></a></PageHead>
+      <PageHead title="Tồn kho" count={`${counts.all} mã`} sub={warehouse?.name ?? 'Chưa có kho nào đang hoạt động'}>{w && counts['chua-theo-doi'] > 0 && <a class="btn primary" href={`${BASE}/nhap-ton-dau`}><Label full="Nhập tồn đầu nhiều mã" short="Nhập tồn đầu" /></a>}<a class="btn" href={`${BASE}/truy-vet`}><Label full="Truy vết xuất nhập kho" short="Truy vết" /></a></PageHead>
       <div class="sk-flash"><FlashMsg f={flash} /></div>
       <nav class="tabs tabs-count sk-tabs" aria-label="Lọc tồn kho">
         {FILTERS.filter(([k]) => k !== 'an-sap-het' || counts['an-sap-het'] > 0).map(([k, label, short]) => <a href={href({ loc: k })} class={view.loc === k ? 'on' : ''} aria-current={view.loc === k ? 'page' : undefined}>{short ? <Label full={label} short={short} /> : label} <b>{counts[k ?? 'all']}</b></a>)}
@@ -71,7 +71,7 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
         <FindBox q={view.q} placeholder="Tìm tên, mã SKU" />
       </form>
       </section>
-      {view.loc === 'chua-theo-doi' && counts['chua-theo-doi'] > 0 && <p class="sk-note">Các mã này chưa nhập tồn, nên hệ thống không chặn bán và không trừ kho. Nhập số lượng đang có để bắt đầu theo dõi.</p>}
+      {view.loc === 'chua-theo-doi' && counts['chua-theo-doi'] > 0 && <p class="sk-note">Các mã này chưa nhập tồn, nên hệ thống không chặn bán và không trừ kho. Nhập số lượng đang có để bắt đầu theo dõi.{w && <> <a href={`${BASE}/nhap-ton-dau`}>Nhập nhiều mã một lần</a></>}</p>}
       {rows.length === 0 ? (
         <EmptyList title={view.q ? `Không tìm thấy mã nào khớp “${view.q}”` : view.loc === 'can-nhap' ? 'Không có mã nào cần nhập thêm' : 'Không có mã nào ở mục này'}>{(view.q || view.loc) && <a class="btn" href={BASE}>Xem tất cả</a>}</EmptyList>
       ) : (
@@ -103,6 +103,33 @@ export function StockPage({ staff, rows, warehouse, counts, pages, view, flash }
       )}
       <Pager page={view.page} pages={pages} total={counts[view.loc ?? 'all']} href={(p) => BASE + stockQuery({ ...view, page: p })} />
       {w && <StockDialog staff={staff} query={stockQuery(view)} />}
+    </AdminLayout>
+  );
+}
+
+/** Nhập tồn đầu cho mọi mã chưa theo dõi trong một lần lưu. */
+export function OpeningStockPage({ staff, rows, values, flash }: { staff: Staff; rows: Omit<StockRow, 'in_transit'>[]; values?: Record<string, unknown>; flash?: Flash }) {
+  return (
+    <AdminLayout title="Nhập tồn đầu" staff={staff} nav="stock" parent={{ path: BASE, title: 'Tồn kho' }}>
+      <Assets />
+      <PageHead title="Nhập tồn đầu" count={`${rows.length} mã`} back={{ path: BASE, title: 'Tồn kho' }} sub="Đếm hàng thật trong kho rồi ghi vào đây. Ô để trống thì mã đó vẫn chưa được theo dõi." />
+      <FlashMsg f={flash} />
+      {rows.length === 0 ? <EmptyList title="Mọi mã đã được theo dõi tồn"><a class="btn" href={BASE}>Về Tồn kho</a></EmptyList> : (
+        <form method="post" action={`${BASE}/nhap-ton-dau`}>
+          <input type="hidden" name="_csrf" value={staff.csrf} />
+          <p class="sk-note">Từ lúc lưu, hệ thống trừ kho theo đơn và chặn bán khi hết hàng, trừ mã có tích "Cho đặt khi hết hàng".</p>
+          <ul class="sk-open">
+            {rows.map((r) => (
+              <li>
+                <img class="sk-img" src={r.image_key ? `/media/${r.image_key}` : '/assets/placeholder.svg'} alt="" loading="lazy" width="48" height="48" />
+                <label for={`q-${r.variant_id}`}><strong>{r.name}</strong><small>{r.sku}{r.variant_name ? ` · ${r.variant_name}` : ''}{r.status !== 'active' ? ` · ${STATUS_VI[r.status] ?? r.status}` : ''}</small></label>
+                <input id={`q-${r.variant_id}`} name={`qty_${r.variant_id}`} type="number" inputmode="numeric" min="0" max="1000000" step="1" value={String(values?.[`qty_${r.variant_id}`] ?? '')} placeholder="SL" aria-label={`Số lượng ${r.sku}`} autocomplete="off" />
+              </li>
+            ))}
+          </ul>
+          <div class="sk-open-foot"><a class="btn" href={BASE}>Huỷ</a><button class="btn primary">Lưu tồn đầu</button></div>
+        </form>
+      )}
     </AdminLayout>
   );
 }

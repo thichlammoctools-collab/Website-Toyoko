@@ -1,15 +1,16 @@
 import { ApiError, notFound } from '../lib/errors';
 import { hashPassword } from '../lib/password';
+import { checkOwnPassword } from './two-factor';
 import { checkManager, DEFAULT_LEVEL, parseLevel } from './staff-level';
 import { ALL_PERMISSIONS, withRequiredReads } from '../admin/permissions';
 
-export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number; avatar_key: string | null; level: number; manager_id: string | null }
+export interface StaffRow { id: string; email: string; name: string; role_id: string; role_name: string; is_active: number; last_login_at: number | null; is_owner: number; avatar_key: string | null; level: number; manager_id: string | null; totp_on_at: number | null }
 export interface RoleRow { id: string; name: string; permissions: string[]; staff_count: number; is_owner: boolean }
 
 const isOwnerPerms = (p: string) => (JSON.parse(p) as string[]).includes('*');
 
 export async function listStaff(db: D1Database): Promise<StaffRow[]> {
-  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, s.avatar_key, s.level, s.manager_id, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.level, s.is_active DESC, s.created_at`).all<StaffRow & { permissions: string }>();
+  const { results } = await db.prepare(`SELECT s.id, s.email, s.name, s.role_id, r.name AS role_name, s.is_active, s.last_login_at, s.avatar_key, s.level, s.manager_id, s.totp_on_at, r.permissions FROM staff s JOIN roles r ON r.id = s.role_id ORDER BY s.level, s.is_active DESC, s.created_at`).all<StaffRow & { permissions: string }>();
   return results.map(({ permissions, ...s }) => ({ ...s, is_owner: isOwnerPerms(permissions) ? 1 : 0 }));
 }
 
@@ -83,6 +84,32 @@ export async function resetStaffPassword(db: D1Database, actor: string, staffId:
   await db.prepare('UPDATE staff SET password_hash = ?, updated_at = ? WHERE id = ?').bind(await hashPassword(password), now, staffId).run();
   await revokeSessions(db, staffId, now);
   await audit(db, actor, 'staff.password', 'staff', staffId, null, null, now);
+}
+
+/** Nhân viên tự đổi mật khẩu: phải nhập đúng mật khẩu đang dùng. Các thiết bị khác bị đăng xuất, phiên đang mở (`sessionId`) giữ nguyên. */
+export async function changeOwnPassword(db: D1Database, me: { id: string; sessionId: string }, f: { current: string; password: string; again: string }, now = Date.now()) {
+  await checkOwnPassword(db, me.id, f.current, now);
+  checkPassword(f.password);
+  if (f.password !== f.again) throw new ApiError(422, 'password_mismatch', 'Hai lần nhập mật khẩu mới không giống nhau');
+  if (f.password === f.current) throw new ApiError(422, 'same_password', 'Mật khẩu mới phải khác mật khẩu đang dùng');
+  await db.batch([
+    db.prepare('UPDATE staff SET password_hash = ?, updated_at = ? WHERE id = ?').bind(await hashPassword(f.password), now, me.id),
+    db.prepare("UPDATE sessions SET revoked_at = ? WHERE subject_type = 'staff' AND subject_id = ? AND id != ? AND revoked_at IS NULL").bind(now, me.id, me.sessionId),
+  ]);
+  await audit(db, me.id, 'staff.password_own', 'staff', me.id, null, null, now);
+}
+
+/**
+ * Quyền Chủ cửa hàng mở được mọi thứ, nên việc trao quyền đó hoặc đụng tới tài khoản của một chủ khác phải nhập lại mật khẩu của người đang làm.
+ * `roleId` là vai trò sắp trao, `staffId` là tài khoản sắp bị sửa.
+ */
+export async function confirmOwnerChange(db: D1Database, actor: string, target: { roleId?: string; staffId?: string }, password: string, now = Date.now()) {
+  const r = await db.prepare("SELECT (SELECT permissions FROM roles WHERE id = ?1) AS next, (SELECT r.permissions FROM staff s JOIN roles r ON r.id = s.role_id WHERE s.id = ?2) AS now").bind(target.roleId ?? null, target.staffId ?? null).first<{ next: string | null; now: string | null }>();
+  const next = !!r?.next && isOwnerPerms(r.next); const was = !!r?.now && isOwnerPerms(r.now);
+  // Đổi vai trò: chỉ hỏi khi quyền chủ được thêm vào hoặc bị lấy đi. Việc khác: hỏi khi tài khoản đó là chủ.
+  if (target.roleId && target.staffId ? next === was : !(next || was)) return;
+  if (!password) throw new ApiError(422, 'confirm_password', 'Việc này liên quan tới quyền Chủ cửa hàng. Nhập mật khẩu của bạn để xác nhận');
+  await checkOwnPassword(db, actor, password, now);
 }
 
 function cleanPerms(input: string[]): string[] {

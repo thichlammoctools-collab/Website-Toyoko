@@ -27,9 +27,9 @@ const qty = z.object({ qty: z.number().int() });
 
 export const staffApi = new Hono<AppEnv>()
   .post('/staff/login', async (c) => {
-    const { email, password } = z.object({ email: z.string().max(320), password: z.string().max(200) }).parse(await c.req.json().catch(() => ({})));
-    const token = await login(c.env.DB, email, password, clientIp(c.req.raw), c.req.header('user-agent') ?? 'app');
-    if (!token) throw new ApiError(401, 'bad_login', 'Email hoặc mật khẩu không đúng');
+    const { email, password, code } = z.object({ email: z.string().max(320), password: z.string().max(200), code: z.string().max(20).optional() }).parse(await c.req.json().catch(() => ({})));
+    const token = await login(c.env.DB, email, password, clientIp(c.req.raw), c.req.header('user-agent') ?? 'app', Date.now(), { code, key: c.env.SETTINGS_KEY });
+    if (!token) throw new ApiError(401, 'bad_login', code ? 'Email, mật khẩu hoặc mã xác thực không đúng' : 'Email hoặc mật khẩu không đúng');
     const s = (await staffFromToken(c.env.DB, token))!;
     c.header('Cache-Control', 'no-store');
     return c.json({ data: { token, staff: { name: s.name, email: s.email, permissions: s.permissions } } });

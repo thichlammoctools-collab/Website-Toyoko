@@ -3,7 +3,8 @@ import type { RoleRow, StaffRow } from '../data/admin-staff';
 import { DEFAULT_LEVEL, levelLabel, STAFF_LEVELS } from '../data/staff-level';
 import type { Staff } from './auth';
 import { NEEDS, PERMISSION_GROUPS } from './permissions';
-import { PageHead, AdminLayout, Avatar, FlashMsg, fmtTime, type Flash } from './views';
+import { finder } from '../lib/find-text';
+import { PageHead, AdminLayout, Avatar, EmptyList, FindBox, FlashMsg, fmtTime, type Flash } from './views';
 
 /** Pop up cần mở lại sau khi máy chủ từ chối: `new` là form tạo, còn lại là id đang sửa. */
 export interface OpenForm { id: string; values: Record<string, unknown> }
@@ -70,7 +71,7 @@ export function RolesPage({ staff, roles, people, flash, open }: { staff: Staff;
   };
   return (
     <AdminLayout title="Phân quyền" staff={staff} nav="roles">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=5" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=6" />
       <PageHead title="Vai trò và phân quyền" count={`${roles.length} vai trò`} sub="Đổi quyền của vai trò thì mọi người đang giữ vai trò đó đổi theo ngay.">
         <button type="button" class="btn primary" data-dialog="role-new">+ Tạo vai trò</button>
       </PageHead>
@@ -115,7 +116,19 @@ export function RolesPage({ staff, roles, people, flash, open }: { staff: Staff;
   );
 }
 
-export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash; open?: OpenForm }) {
+const STAFF_VIEWS: { key: string; label: string; has: (r: StaffRow) => boolean }[] = [
+  { key: '', label: 'Tất cả', has: () => true },
+  { key: 'dang-dung', label: 'Đang dùng', has: (r) => !!r.is_active },
+  { key: 'chua-vao', label: 'Chưa đăng nhập', has: (r) => !!r.is_active && !r.last_login_at },
+  { key: 'da-khoa', label: 'Đã khoá', has: (r) => !r.is_active },
+];
+export function StaffPage({ staff, rows, roles, flash, open, f = {} }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash; open?: OpenForm; f?: { q?: string; role?: string; state?: string } }) {
+  const view = STAFF_VIEWS.find((v) => v.key === f.state) ?? STAFF_VIEWS[0]!;
+  const role = roles.find((r) => r.id === f.role);
+  const match = finder(f.q);
+  const found = rows.filter((r) => match(r.name, r.email) && (!role || r.role_id === role.id));
+  const shown = found.filter(view.has);
+  const href = (key: string) => { const u = new URLSearchParams({ ...(key ? { loc: key } : {}), ...(role ? { 'vai-tro': role.id } : {}), ...(f.q ? { q: f.q } : {}) }).toString(); return `/quan-tri/nhan-vien${u ? '?' + u : ''}`; };
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const activeOwnerCount = rows.filter((r) => r.is_owner && r.is_active).length;
   const isSoleOwner = (r: StaffRow) => !!r.is_owner && !!r.is_active && activeOwnerCount <= 1;
@@ -137,7 +150,7 @@ export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; r
           <strong>{r.name}</strong>
           <span>{r.email}</span>
         </div>
-        <span class="sf-tags"><span class="st">{r.role_name}</span>{soleOwner && <span class="st">Chủ duy nhất</span>}{!r.is_active && <span class="st st-cancelled">Đã khoá</span>}</span>
+        <span class="sf-tags"><span class="st">{r.role_name}</span>{soleOwner && <span class="st">Chủ duy nhất</span>}{!!r.totp_on_at && <span class="st st-completed">Hai lớp</span>}{!r.is_active && <span class="st st-cancelled">Đã khoá</span>}</span>
         <p class="sf-line">
           {r.manager_id && <>Quản lý trực tiếp: <b>{names.get(r.manager_id)}</b><br /></>}
           {reports.length > 0 && <>Cấp dưới: {reports.map((x) => x.name).join(', ')}<br /></>}
@@ -147,15 +160,24 @@ export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; r
         <Dialog id={`staff-${r.id}`} title={`Sửa ${r.name}`} open={open?.id === r.id} flash={flash}>
           <form method="post" action={base} class="sf-form" data-levels>{csrf}
             <h3>Vị trí và quyền</h3>
-            {!soleOwner && <label class="span">Vai trò<select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id}>{ro.name}</option>)}</select></label>}
+            {!soleOwner && <label class="span">Vai trò<select name="roleId">{roles.map((ro) => <option value={ro.id} selected={ro.id === r.role_id} data-owner={ro.is_owner !== !!r.is_owner ? '1' : undefined}>{ro.name}</option>)}</select></label>}
+            {!soleOwner && <label class="span sf-confirm">Mật khẩu của bạn, vì đang đổi quyền Chủ cửa hàng<input name="confirm" type="password" autocomplete="off" /></label>}
             <LevelFields rows={rows} self={r} />
             <div class="span end"><button class="btn primary">Lưu thay đổi</button></div>
           </form>
           <form method="post" action={`${base}/mat-khau`} class="sf-form">{csrf}
             <h3>Đặt lại mật khẩu</h3>
             <label class="span">Mật khẩu mới (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
+            {!!r.is_owner && <label class="span">Mật khẩu hiện tại của bạn, vì đây là tài khoản Chủ cửa hàng<input name="confirm" type="password" autocomplete="off" required /></label>}
             <div class="span end"><button class="btn">Đặt lại mật khẩu</button></div>
           </form>
+          {r.totp_on_at && r.id !== staff.id && (
+            <form method="post" action={`${base}/tat-hai-lop`} class="sf-form">{csrf}
+              <h3>Xác thực hai lớp đang bật</h3>
+              <label class="span">Nhân viên mất điện thoại thì tắt giúp. Mật khẩu của bạn<input name="confirm" type="password" autocomplete="off" required /></label>
+              <div class="span end"><button class="btn danger">Tắt xác thực hai lớp</button></div>
+            </form>
+          )}
           <p class="hint">Đổi vai trò, khoá hoặc đặt lại mật khẩu đều buộc nhân viên đăng nhập lại.</p>
           <div class="pp-foot">
             {!soleOwner && <form method="post" action={`${base}/${r.is_active ? 'khoa' : 'mo-khoa'}`} data-confirm={r.is_active ? `Khoá tài khoản ${r.name}?` : undefined}>{csrf}<button class={r.is_active ? 'btn danger' : 'btn'}>{r.is_active ? 'Khoá tài khoản' : 'Mở khoá'}</button></form>}
@@ -169,7 +191,7 @@ export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; r
   };
   return (
     <AdminLayout title="Nhân viên" staff={staff} nav="staff">
-      <link rel="stylesheet" href="/assets/admin-staff.css?v=5" />
+      <link rel="stylesheet" href="/assets/admin-staff.css?v=6" />
       <PageHead title="Nhân viên" count={`${rows.length} người`} sub="Tài khoản đăng nhập trang quản trị, xếp theo cấp bậc.">
         <button type="button" class="btn primary" data-dialog="staff-new">+ Thêm nhân viên</button>
       </PageHead>
@@ -192,15 +214,25 @@ export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; r
           <label class="span">Mật khẩu ban đầu (tối thiểu 12 ký tự)<input name="password" type="password" minlength={12} autocomplete="new-password" required /></label>
           <label class="span">Vai trò<select name="roleId" required>
             {!newRole && <option value="" selected>Chọn vai trò</option>}
-            {roles.map((ro) => <option value={ro.id} selected={newRole === ro.id}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}
+            {roles.map((ro) => <option value={ro.id} selected={newRole === ro.id} data-owner={ro.is_owner ? '1' : undefined}>{ro.name}{ro.is_owner ? ' (mọi quyền)' : ''}</option>)}
           </select></label>
+          <label class="span sf-confirm">Mật khẩu của bạn, để xác nhận trao quyền Chủ cửa hàng<input name="confirm" type="password" autocomplete="off" /></label>
           <LevelFields rows={rows} level={typed ? Number(val('level')) : undefined} manager={val('managerId')} />
           <p class="hint span">Mật khẩu do anh chị đặt và đưa trực tiếp cho nhân viên.</p>
           <div class="span end"><button type="button" class="btn" data-dialog-close>Huỷ</button><button class="btn primary">Tạo tài khoản</button></div>
         </form>
       </Dialog>
+      <section class="ad-card toolbar">
+        <form class="ad-search list-find" method="get" action="/quan-tri/nhan-vien">
+          {view.key && <input type="hidden" name="loc" value={view.key} />}
+          <select name="vai-tro" aria-label="Vai trò"><option value="">Mọi vai trò</option>{roles.map((r) => <option value={r.id} selected={r === role}>{r.name}</option>)}</select>
+          <FindBox q={f.q} placeholder="Tên hoặc email nhân viên" />
+        </form>
+        <div class="tabs">{STAFF_VIEWS.map((v) => <a href={href(v.key)} class={v === view ? 'on' : ''} aria-current={v === view ? 'page' : undefined}>{v.label} <b>{found.filter(v.has).length}</b></a>)}</div>
+      </section>
+      {shown.length === 0 && <EmptyList title="Không có nhân viên phù hợp" text="Thử từ khác hoặc bỏ bộ lọc."><a class="btn" href="/quan-tri/nhan-vien">Xem tất cả</a></EmptyList>}
       {STAFF_LEVELS.map((l) => {
-        const group = rows.filter((r) => r.level === l.level);
+        const group = shown.filter((r) => r.level === l.level);
         return group.length > 0 && (
           <section class="ad-card sf-level">
             <h2><span class="sf-n">Cấp {l.level}</span>{l.label} <small>{group.length} người</small></h2>

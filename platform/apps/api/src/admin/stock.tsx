@@ -2,10 +2,10 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
-import { listStock, receiveStock, setStock, STOCK_FILTERS, type StockFilter, stockItem } from '../data/admin-stock';
+import { listStock, openStock, receiveStock, setStock, STOCK_FILTERS, type StockFilter, stockItem, untrackedStock } from '../data/admin-stock';
 import { flashOf, pageNo, qOf } from './request';
 import type { Flash } from './views';
-import { StockPage, stockQuery } from './stock-views';
+import { OpeningStockPage, StockPage, stockQuery } from './stock-views';
 import { TRACE_KINDS, traceBalance, traceDays, type TraceKind, traceStock } from '../data/stock-trace';
 import { can, requireStaff } from './auth';
 import { StockItemPage, StockTracePage } from './stock-trace-views';
@@ -39,6 +39,17 @@ stock.get('/ton-kho', requireStaff('inventory.read'), (c) => stockPage(c, flashO
 stock.get('/ton-kho/truy-vet', requireStaff('inventory.read'), async (c) => {
   const v = traceView(c);
   return c.html(<StockTracePage staff={c.get('staff')} trace={await traceStock(c.env.DB, v)} view={v} />);
+});
+const openingPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 422 = 200, values?: Record<string, unknown>) =>
+  c.html(<OpeningStockPage staff={c.get('staff')} rows={await untrackedStock(c.env.DB)} values={values} flash={flash} />, status);
+stock.get('/ton-kho/nhap-ton-dau', requireStaff('inventory.write'), (c) => openingPage(c));
+stock.post('/ton-kho/nhap-ton-dau', requireStaff('inventory.write'), async (c) => {
+  const f = await c.req.parseBody();
+  try {
+    const r = await openStock(c.env.DB, c.get('staff').id, f);
+    const msg = `Đã nhập tồn đầu cho ${r.saved} mã${r.skipped ? `, bỏ qua ${r.skipped} mã đã có người nhập trước` : ''}`;
+    return c.redirect(`/quan-tri/ton-kho?ok=${encodeURIComponent(msg)}`, 303);
+  } catch (e) { if (e instanceof ApiError) return openingPage(c, { err: e.message }, 422, f); throw e; }
 });
 stock.get('/ton-kho/:id', requireStaff('inventory.read'), (c) => stockItemPage(c, flashOf(c)));
 /** Gửi từ trang chi tiết (?ve=chi-tiet) thì quay lại đó; gửi từ danh sách thì giữ nguyên bộ lọc và vị trí dòng. */

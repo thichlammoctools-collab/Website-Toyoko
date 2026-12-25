@@ -1,11 +1,11 @@
 import { normalizeVnPhone } from '@toyoko/shared';
 import { splitAddress } from '../lib/address';
+import { plain } from '../lib/find-text';
 
 type Address = { provinceCode: string; ward: string; street: string };
 interface FoundCustomer { name: string; phone: string; email: string; address: Address | null; orders: number; lastOrderAt: number | null }
 
 const LIMIT = 8;
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 const parseAddress = (raw: string | null): Address | null => {
   if (!raw) return null;
   try {
