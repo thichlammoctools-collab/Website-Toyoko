@@ -1,7 +1,8 @@
 import { ZaloButton } from './zalo';
 import type { CourierOption } from '../data/courier';
+import type { DeliverTo } from '../data/shipments';
 import type { Child } from 'hono/jsx';
-import { formatVnd, ORDER_STATUS_LABEL, type OrderStatus } from '@toyoko/shared';
+import { formatVnd, ORDER_STATUS_LABEL, PROVINCES, type OrderStatus } from '@toyoko/shared';
 import { DEBT_METHODS, ORDER_METHODS } from '../data/receipts';
 import { can, type Staff } from './auth';
 import { Ic, type AdminIcon } from './icons';
@@ -32,7 +33,7 @@ export const Row = ({ label, children }: { label: string; children: Child }) => 
 const NONE = <span class="muted">Chưa có thông tin</span>;
 export const addressOf = (a: Record<string, string>) => [a.street, a.ward, a.provinceName].filter(Boolean).join(', ');
 
-export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled = true, couriers, flash, credit, payForm }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; storeEnabled?: boolean; couriers: CourierOption[]; flash?: Flash; credit?: CreditState; payForm?: Record<string, unknown> }) {
+export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled = true, couriers, deliverTo, flash, credit, payForm }: { staff: Staff; d: Detail; shipments: Shipment; ghnEnabled: boolean; storeEnabled?: boolean; couriers: CourierOption[]; deliverTo?: DeliverTo; flash?: Flash; credit?: CreditState; payForm?: Record<string, unknown> }) {
   const o = d.order; const status = o.status as OrderStatus; const a = d.address;
   const dealer = o.customer_type === 'dealer';
   const list = ORDER_LIST[dealer ? 'dealer' : 'retail'];
@@ -69,11 +70,19 @@ export function OrderDetailPage({ staff, d, shipments, ghnEnabled, storeEnabled 
           : <><p>Đối chiếu hàng và nhãn giao trước khi giao cho bên vận chuyển.</p><a class="btn primary block" href={act('dong-goi')}><Ic name="box" size={15} />Đối chiếu và đóng gói</a></>}
         <details class="more" open={!!o.packed_at}><summary>Giao cho bên vận chuyển</summary>
           <form method="post" action={act('van-chuyen')}>{csrf}
-            <label>Bên giao hàng<select name="carrier">{(storeEnabled || pickup) && <option value="store">Tự giao / nhập mã vận đơn tay</option>}{ghnEnabled && !pickup && <option value="ghn">GHN (tạo vận đơn tự động)</option>}</select></label>
-            {!pickup && (
+            <label>Bên giao hàng<select name="carrier">{pickup && <option value="pickup">Khách nhận tại cửa hàng</option>}{storeEnabled && <option value="store">Tự giao / nhập mã vận đơn tay</option>}{ghnEnabled && !pickup && <option value="ghn">GHN (tạo vận đơn tự động)</option>}</select></label>
+            {(!pickup || storeEnabled) && (
               <div class="courier">
                 <label>Người giao hàng *<select name="courier"><option value="">Chọn người giao</option>{courierOptions()}<option value="ext">Người ngoài (không có tài khoản)</option></select></label>
                 <div class="courier-ext"><label>Tên người giao<input name="courierName" maxlength={80} /></label><label>Số điện thoại<input name="courierPhone" inputmode="tel" maxlength={20} /></label></div>
+                {pickup && (
+                  <>
+                    <p class="muted">Đơn này đang là khách nhận tại cửa hàng. Nhập địa chỉ để người giao mang hàng đến.</p>
+                    <label>Tỉnh/thành *<select name="provinceCode"><option value="">Chọn tỉnh/thành</option>{PROVINCES.map((p) => <option value={p.code} selected={p.code === deliverTo?.provinceCode}>{p.name}</option>)}</select></label>
+                    <label>Phường/xã *<input name="ward" maxlength={100} value={deliverTo?.ward} /></label>
+                    <label>Số nhà, tên đường *<input name="street" maxlength={255} value={deliverTo?.street} /></label>
+                  </>
+                )}
               </div>
             )}
             <label>Mã vận đơn (nếu có, bỏ trống với GHN)<input name="trackingCode" maxlength={60} /></label>
