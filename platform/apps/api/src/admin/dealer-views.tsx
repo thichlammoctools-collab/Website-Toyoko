@@ -3,7 +3,7 @@ import { DEALER_TABS, type DealerFilter, type DealerRow, type DealerSale, type D
 import { can, type Staff } from './auth';
 import type { DebtRow } from './debt-views';
 import { AdminLayout, EmptyList, FindBox, type Flash, FlashMsg, fmtDay, fmtTime, Initial, InvoiceNo, PageHead } from './views';
-import { activeParams, AddressField, DealerContactFields, FilterSelect, JOINED_FILTER } from './customer-views';
+import { activeParams, AddressField, DealerContactFields, DeleteAccount, FilterSelect, JOINED_FILTER } from './customer-views';
 import { Pager, paginate, PER_PAGE } from './pager';
 import { formatVnd, ORDER_STATUS_LABEL } from '@toyoko/shared';
 import { ZaloButton } from './zalo';
@@ -154,6 +154,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
             <div class="ad-dialog-foot"><button class="btn primary">Lưu</button></div>
           </form>
           <form method="post" action={`/quan-tri/dai-ly/${r.id}/thanh-khach-le`} class="switch-type" data-confirm={`Chuyển ${title} về khách lẻ? Đại lý sẽ mất nhóm và giá đại lý.`}>{csrf}<button class="btn">Chuyển về khách lẻ</button></form>
+          {r.all_orders === 0 && <DeleteAccount action={`/quan-tri/dai-ly/${r.id}/xoa`} title={title} csrf={staff.csrf} label="Xoá đại lý" />}
         </dialog>
         );
       })}

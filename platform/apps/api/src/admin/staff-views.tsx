@@ -3,7 +3,8 @@ import type { RoleRow, StaffRow } from '../data/admin-staff';
 import { DEFAULT_LEVEL, levelLabel, STAFF_LEVELS } from '../data/staff-level';
 import type { Staff } from './auth';
 import { NEEDS, PERMISSION_GROUPS } from './permissions';
-import { PageHead, AdminLayout, Avatar, FlashMsg, fmtTime, type Flash } from './views';
+import { finder } from '../lib/find-text';
+import { PageHead, AdminLayout, Avatar, EmptyList, FindBox, FlashMsg, fmtTime, type Flash } from './views';
 
 /** Pop up cần mở lại sau khi máy chủ từ chối: `new` là form tạo, còn lại là id đang sửa. */
 export interface OpenForm { id: string; values: Record<string, unknown> }
@@ -115,7 +116,19 @@ export function RolesPage({ staff, roles, people, flash, open }: { staff: Staff;
   );
 }
 
-export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash; open?: OpenForm }) {
+const STAFF_VIEWS: { key: string; label: string; has: (r: StaffRow) => boolean }[] = [
+  { key: '', label: 'Tất cả', has: () => true },
+  { key: 'dang-dung', label: 'Đang dùng', has: (r) => !!r.is_active },
+  { key: 'chua-vao', label: 'Chưa đăng nhập', has: (r) => !!r.is_active && !r.last_login_at },
+  { key: 'da-khoa', label: 'Đã khoá', has: (r) => !r.is_active },
+];
+export function StaffPage({ staff, rows, roles, flash, open, f = {} }: { staff: Staff; rows: StaffRow[]; roles: RoleRow[]; flash?: Flash; open?: OpenForm; f?: { q?: string; role?: string; state?: string } }) {
+  const view = STAFF_VIEWS.find((v) => v.key === f.state) ?? STAFF_VIEWS[0]!;
+  const role = roles.find((r) => r.id === f.role);
+  const match = finder(f.q);
+  const found = rows.filter((r) => match(r.name, r.email) && (!role || r.role_id === role.id));
+  const shown = found.filter(view.has);
+  const href = (key: string) => { const u = new URLSearchParams({ ...(key ? { loc: key } : {}), ...(role ? { 'vai-tro': role.id } : {}), ...(f.q ? { q: f.q } : {}) }).toString(); return `/quan-tri/nhan-vien${u ? '?' + u : ''}`; };
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const activeOwnerCount = rows.filter((r) => r.is_owner && r.is_active).length;
   const isSoleOwner = (r: StaffRow) => !!r.is_owner && !!r.is_active && activeOwnerCount <= 1;
@@ -199,8 +212,17 @@ export function StaffPage({ staff, rows, roles, flash, open }: { staff: Staff; r
           <div class="span end"><button type="button" class="btn" data-dialog-close>Huỷ</button><button class="btn primary">Tạo tài khoản</button></div>
         </form>
       </Dialog>
+      <section class="ad-card toolbar">
+        <form class="ad-search" method="get" action="/quan-tri/nhan-vien">
+          {view.key && <input type="hidden" name="loc" value={view.key} />}
+          <select name="vai-tro" aria-label="Vai trò"><option value="">Mọi vai trò</option>{roles.map((r) => <option value={r.id} selected={r === role}>{r.name}</option>)}</select>
+          <FindBox q={f.q} placeholder="Tên hoặc email nhân viên" />
+        </form>
+        <div class="tabs">{STAFF_VIEWS.map((v) => <a href={href(v.key)} class={v === view ? 'on' : ''} aria-current={v === view ? 'page' : undefined}>{v.label} <b>{found.filter(v.has).length}</b></a>)}</div>
+      </section>
+      {shown.length === 0 && <EmptyList title="Không có nhân viên phù hợp" text="Thử từ khác hoặc bỏ bộ lọc."><a class="btn" href="/quan-tri/nhan-vien">Xem tất cả</a></EmptyList>}
       {STAFF_LEVELS.map((l) => {
-        const group = rows.filter((r) => r.level === l.level);
+        const group = shown.filter((r) => r.level === l.level);
         return group.length > 0 && (
           <section class="ad-card sf-level">
             <h2><span class="sf-n">Cấp {l.level}</span>{l.label} <small>{group.length} người</small></h2>

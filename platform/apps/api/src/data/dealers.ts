@@ -97,23 +97,63 @@ export async function createAccount(
 }
 
 /** Đánh dấu hoặc bỏ đánh dấu đại lý. Thu hồi phiên cũ không cần: loại khách được đọc lại ở mỗi lần đặt hàng. */
-export async function setAccountType(db: D1Database, actor: string, id: string, f: { type: string; company_name?: unknown; tax_code?: unknown; group_id?: unknown; starts_on?: unknown; ends_on?: unknown } & ContactInput, now = Date.now()) {
+export async function setAccountType(db: D1Database, actor: string, id: string, f: { type: string; email?: unknown; name?: unknown; company_name?: unknown; tax_code?: unknown; group_id?: unknown; starts_on?: unknown; ends_on?: unknown } & ContactInput, now = Date.now()) {
   if (f.type !== 'dealer' && f.type !== 'retail') throw new ApiError(422, 'bad_type', 'Loại khách không hợp lệ');
-  const before = await db.prepare('SELECT id, email, type, company_name, tax_code, group_id, group_starts_at, group_ends_at, contact_name, contact_phone, address, (SELECT name FROM staff WHERE staff.id = sales_staff_id) AS sale FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  const before = await db.prepare('SELECT id, email, name, last_login_at, type, company_name, tax_code, group_id, group_starts_at, group_ends_at, contact_name, contact_phone, address, (SELECT name FROM staff WHERE staff.id = sales_staff_id) AS sale FROM customer_accounts WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!before) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
   const company = String(f.company_name ?? before.company_name ?? '').trim().slice(0, 200) || null;
   const tax = String(f.tax_code ?? before.tax_code ?? '').trim().replace(/\s+/g, '').slice(0, 20) || null;
   if (tax && !/^[0-9-]{10,14}$/.test(tax)) throw new ApiError(422, 'bad_tax', 'Mã số thuế gồm 10 hoặc 13 chữ số');
+  const name = f.name === undefined ? (before.name as string | null) : String(f.name).trim().slice(0, 120) || null;
+  const email = await changedEmail(db, before as { id: string; email: string; last_login_at: number | null }, f.email);
   // Ô nào không gửi thì giữ nguyên giá trị đã lưu.
   const contact = parseContact({ contact_name: f.contact_name ?? before.contact_name, contact_phone: f.contact_phone ?? before.contact_phone, address: f.address ?? before.address });
   // Không gửi group_id thì giữ nguyên nhóm; chuyển về khách lẻ thì bỏ nhóm.
   const group = f.group_id === undefined ? null : await parseGroup(db, f.type === 'dealer' ? f : {});
-  await db.batch([
-    db.prepare('UPDATE customer_accounts SET type = ?, company_name = ?, tax_code = ?, contact_name = ?, contact_phone = ?, address = ? WHERE id = ?').bind(f.type, company, tax, contact.contact_name, contact.contact_phone, contact.address, id),
+  const { last_login_at: _seen, ...old } = before;
+  const stmts = [
+    db.prepare('UPDATE customer_accounts SET type = ?, email = ?, name = ?, company_name = ?, tax_code = ?, contact_name = ?, contact_phone = ?, address = ? WHERE id = ?').bind(f.type, email, name, company, tax, contact.contact_name, contact.contact_phone, contact.address, id),
     // Khách lẻ không có sale riêng: cả kênh do một người phụ trách.
     ...(f.type === 'retail' ? [db.prepare('UPDATE customer_accounts SET sales_staff_id = NULL, sales_assigned_at = NULL WHERE id = ?').bind(id)] : []),
     ...(group ? [db.prepare('UPDATE customer_accounts SET group_id = ?, group_starts_at = ?, group_ends_at = ? WHERE id = ?').bind(group.gid, group.starts, group.ends, id)] : []),
     db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), actor, 'account.type', 'customer_account', id, JSON.stringify(before), JSON.stringify({ type: f.type, company_name: company, tax_code: tax, ...contact, ...(f.type === 'retail' && before.sale ? { sale: null } : {}), ...(group ? { group_id: group.gid, starts: group.starts, ends: group.ends } : {}) }), now),
-  ]);
+      .bind(crypto.randomUUID(), actor, 'account.type', 'customer_account', id, JSON.stringify(old), JSON.stringify({ type: f.type, email, name, company_name: company, tax_code: tax, ...contact, ...(f.type === 'retail' && before.sale ? { sale: null } : {}), ...(group ? { group_id: group.gid, starts: group.starts, ends: group.ends } : {}) }), now),
+  ];
+  try { await db.batch(stmts); }
+  catch (e) { if (String(e).includes('UNIQUE')) throw new ApiError(409, 'duplicate_email', 'Email này đã tồn tại'); throw e; }
+}
+
+/** Đơn của tài khoản được nối bằng email, và khách đăng nhập bằng email: chỉ sửa được khi chưa có đơn và chưa đăng nhập lần nào. */
+async function changedEmail(db: D1Database, a: { id: string; email: string; last_login_at: number | null }, raw: unknown): Promise<string> {
+  if (raw === undefined) return a.email;
+  const email = normEmail(String(raw));
+  if (email === a.email) return email;
+  if (a.last_login_at || (await accountInUse(db, a))) throw new ApiError(422, 'email_locked', 'Không đổi được email vì khách đã đăng nhập hoặc đã có đơn hàng, bảo hành theo email này');
+  return email;
+}
+
+/** Tài khoản đã gắn với đơn hàng, công nợ hoặc bảo hành thì phải giữ lại để đối chiếu. */
+async function accountInUse(db: D1Database, a: { id: string; email: string }): Promise<boolean> {
+  const r = await db.prepare(`SELECT EXISTS (SELECT 1 FROM orders WHERE account_id = ?1 OR lower(customer_email) = ?2)
+      OR EXISTS (SELECT 1 FROM debt_payments WHERE account_id = ?1) OR EXISTS (SELECT 1 FROM sales_credits WHERE account_id = ?1)
+      OR EXISTS (SELECT 1 FROM warranties WHERE dealer_id = ?1) OR EXISTS (SELECT 1 FROM warranty_requests WHERE account_id = ?1)
+      OR EXISTS (SELECT 1 FROM account_warranties WHERE account_id = ?1) AS used`).bind(a.id, a.email).first<{ used: number }>();
+  return !!r!.used;
+}
+
+/** Xoá hẳn tài khoản tạo nhầm hoặc tạo thử, kèm phiên đăng nhập. `type` là trang đang đứng, để trang Khách hàng không xoá nhầm đại lý. */
+export async function deleteAccount(db: D1Database, actor: string, id: string, type: 'retail' | 'dealer', now = Date.now()) {
+  const before = await db.prepare('SELECT id, email, name, type, company_name, tax_code, contact_name, contact_phone, address, group_id FROM customer_accounts WHERE id = ? AND type = ?').bind(id, type).first<{ id: string; email: string }>();
+  if (!before) throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản');
+  const inUse = () => new ApiError(409, 'in_use', 'Không xoá được vì tài khoản đã có đơn hàng, công nợ hoặc bảo hành');
+  if (await accountInUse(db, before)) throw inUse();
+  try {
+    await db.batch([
+      db.prepare("DELETE FROM sessions WHERE subject_type = 'customer' AND subject_id = ?").bind(id),
+      db.prepare('DELETE FROM email_otps WHERE email = ?').bind(before.email),
+      db.prepare('UPDATE dealer_applications SET account_id = NULL WHERE account_id = ?').bind(id),
+      db.prepare('DELETE FROM customer_accounts WHERE id = ?').bind(id),
+      db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) VALUES (?, ?, 'account.delete', 'customer_account', ?, ?, ?)").bind(crypto.randomUUID(), actor, id, JSON.stringify(before), now),
+    ]);
+  } catch (e) { if (String(e).includes('FOREIGN KEY')) throw inUse(); throw e; }
 }

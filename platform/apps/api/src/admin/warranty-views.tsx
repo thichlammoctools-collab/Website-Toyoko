@@ -1,6 +1,7 @@
+import { finder } from '../lib/find-text';
 import { type ClaimRow, type DealerOption, imageKeys, type SkuOption, type WarrantyRow } from '../data/admin-extra';
 import { can, type Staff } from './auth';
-import { AdminLayout, EmptyList, type Flash, FlashMsg, Label, fmtDay, fmtTime, PageHead, Search } from './views';
+import { AdminLayout, EmptyList, FindBox, type Flash, FlashMsg, Label, fmtDay, fmtTime, PageHead, Search } from './views';
 import { Pager, paginate, splitName } from './pager';
 import { Thumb } from './thumb';
 import type { WarrantyRequestRow } from '../data/warranty-requests';
@@ -91,16 +92,19 @@ const ProductTitle = ({ name, note }: { name: string; note?: string }) => {
 };
 
 /** Khách tự quét mã và gửi: nhân viên xem ảnh, chọn đại lý rồi duyệt hoặc từ chối. */
-export function WarrantyRequestsPage({ staff, rows: all, page: at, claims, dealers, skus, flash }: { page: number; claims: number; staff: Staff; rows: WarrantyRequestRow[]; dealers: DealerOption[]; skus: SkuOption[]; flash?: Flash }) {
+export function WarrantyRequestsPage({ staff, rows: all, page: at, q, claims, dealers, skus, flash }: { page: number; q?: string; claims: number; staff: Staff; rows: WarrantyRequestRow[]; dealers: DealerOption[]; skus: SkuOption[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const w = can(staff, 'warranty.write');
-  const { rows, ...pg } = paginate(all, at);
+  const match = finder(q);
+  const { rows, ...pg } = paginate(all.filter((r) => match(r.serial, r.phone, r.sku, r.product_name, r.shop_name)), at);
   return (
     <AdminLayout title="Kích hoạt chờ duyệt" staff={staff} nav="warranty" parent={WARRANTY}>
       <PageHead title="Chờ duyệt" count={`${all.length} yêu cầu`} sub="Xem ảnh khách gửi, chọn nơi bán rồi duyệt hoặc từ chối." />
       <WarrantyTabs on="pending" waiting={all.length} claims={claims} />
       <FlashMsg f={flash} />
-      {rows.length === 0 && <EmptyList title="Không có yêu cầu nào chờ duyệt" text="Khách quét mã trên sản phẩm và gửi thông tin thì sẽ hiện ở đây." />}
+      {all.length > 0 && <Search action="/quan-tri/bao-hanh/cho-duyet" q={q} placeholder="Serial, SĐT, SKU, nơi mua" />}
+      {all.length > 0 && rows.length === 0 && <EmptyList title={`Không có yêu cầu nào khớp “${q}”`} text="Thử số điện thoại, serial hoặc mã SKU khác."><a class="btn" href="/quan-tri/bao-hanh/cho-duyet">Xem tất cả</a></EmptyList>}
+      {all.length === 0 && <EmptyList title="Không có yêu cầu nào chờ duyệt" text="Khách quét mã trên sản phẩm và gửi thông tin thì sẽ hiện ở đây." />}
       <datalist id="warranty-skus">{skus.map((s) => <option value={s.sku}>{s.name}</option>)}</datalist>
       {rows.map((r) => (
         <section class="ad-card">
@@ -128,23 +132,38 @@ export function WarrantyRequestsPage({ staff, rows: all, page: at, claims, deale
           </>}
         </section>
       ))}
-      <Pager base="/quan-tri/bao-hanh/cho-duyet" {...pg} />
+      <Pager base="/quan-tri/bao-hanh/cho-duyet" {...pg} q={q} />
     </AdminLayout>
   );
 }
 
 const CLAIM_ST: Record<string, string> = { received: 'st-pending_confirm', repairing: 'st-confirmed', done: 'st-completed', rejected: 'st-cancelled' };
 const CLAIM_LABEL: Record<string, string> = { received: 'Mới nhận', repairing: 'Đang sửa', done: 'Đã xong', rejected: 'Từ chối' };
-export function ClaimsPage({ staff, rows: all, page: at, waiting, flash }: { page: number; waiting: number; staff: Staff; rows: ClaimRow[]; flash?: Flash }) {
+const CLAIM_VIEWS: Record<string, string> = { 'moi-nhan': 'received', 'dang-sua': 'repairing', 'da-xong': 'done', 'tu-choi': 'rejected' };
+export function ClaimsPage({ staff, rows: all, page: at, waiting, flash, q, state }: { page: number; q?: string; state?: string; waiting: number; staff: Staff; rows: ClaimRow[]; flash?: Flash }) {
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const w = can(staff, 'warranty.write');
-  const { rows, ...pg } = paginate(all, at);
+  const view = CLAIM_VIEWS[state ?? ''] ? state! : undefined;
+  const match = finder(q);
+  const found = all.filter((c) => match(c.phone, c.code, c.serial, c.sku, c.product_name, c.description));
+  const { rows, ...pg } = paginate(found.filter((c) => !view || c.status === CLAIM_VIEWS[view]), at);
+  const href = (key?: string) => { const u = new URLSearchParams({ ...(key ? { loc: key } : {}), ...(q ? { q } : {}) }).toString(); return `/quan-tri/bao-hanh/yeu-cau${u ? '?' + u : ''}`; };
   return (
     <AdminLayout title="Yêu cầu bảo hành" staff={staff} nav="warranty" parent={WARRANTY}>
       <PageHead title="Yêu cầu bảo hành" count={`${all.length} yêu cầu`} sub="Khách báo lỗi trên website. Cập nhật tình trạng để khách theo dõi." />
       <WarrantyTabs on="claims" waiting={waiting} claims={all.filter((c) => c.status === 'received' || c.status === 'repairing').length} />
       <FlashMsg f={flash} />
-      {rows.length === 0 && <EmptyList title="Chưa có yêu cầu bảo hành nào" text="Khách báo lỗi trên website thì sẽ hiện ở đây." />}
+      {all.length > 0 && (
+        <section class="ad-card toolbar">
+          <form class="ad-search" method="get" action="/quan-tri/bao-hanh/yeu-cau">{view && <input type="hidden" name="loc" value={view} />}<FindBox q={q} placeholder="SĐT, mã BH, serial, SKU" /></form>
+          <div class="tabs">
+            <a href={href()} class={view ? '' : 'on'}>Tất cả <b>{found.length}</b></a>
+            {Object.entries(CLAIM_VIEWS).map(([key, st]) => <a href={href(key)} class={view === key ? 'on' : ''}>{CLAIM_LABEL[st]} <b>{found.filter((c) => c.status === st).length}</b></a>)}
+          </div>
+        </section>
+      )}
+      {all.length > 0 && rows.length === 0 && <EmptyList title="Không có yêu cầu phù hợp" text="Thử từ khác hoặc bỏ bộ lọc."><a class="btn" href="/quan-tri/bao-hanh/yeu-cau">Xem tất cả</a></EmptyList>}
+      {all.length === 0 && <EmptyList title="Chưa có yêu cầu bảo hành nào" text="Khách báo lỗi trên website thì sẽ hiện ở đây." />}
       {rows.map((c) => (
         <section class="ad-card">
           <div class="list-h with-img"><Thumb image={c.image_key} /><ProductTitle name={c.product_name} /><span class={`st ${CLAIM_ST[c.status] ?? ''}`}>{CLAIM_LABEL[c.status]}</span></div>
@@ -168,7 +187,7 @@ export function ClaimsPage({ staff, rows: all, page: at, waiting, flash }: { pag
           )}
         </section>
       ))}
-      <Pager base="/quan-tri/bao-hanh/yeu-cau" {...pg} />
+      <Pager base="/quan-tri/bao-hanh/yeu-cau" {...pg} q={q} extra={view ? { loc: view } : undefined} />
     </AdminLayout>
   );
 }

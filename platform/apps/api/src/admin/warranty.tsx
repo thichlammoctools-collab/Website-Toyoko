@@ -32,7 +32,7 @@ warranty.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
 warranty.get('/bao-hanh/doc-ma', requireStaff('warranty.write'), async (c) => c.json({ data: await resolveScan(c.env.DB, c.req.query('code')) }));
 const requestsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
   const [rows, claims, dealers, skus] = await Promise.all([listWarrantyRequests(c.env.DB), countOpenClaims(c.env.DB), listDealerOptions(c.env.DB), listWarrantySkus(c.env.DB)]);
-  return c.html(<WarrantyRequestsPage page={pageNo(c)} staff={c.get('staff')} rows={rows} claims={claims} dealers={dealers} skus={skus} flash={flash} />, status);
+  return c.html(<WarrantyRequestsPage q={qOf(c)} page={pageNo(c)} staff={c.get('staff')} rows={rows} claims={claims} dealers={dealers} skus={skus} flash={flash} />, status);
 };
 warranty.get('/bao-hanh/cho-duyet', requireStaff('warranty.read'), (c) => requestsPage(c, flashOf(c)));
 warranty.post('/bao-hanh/cho-duyet/:id', requireStaff('warranty.write'), async (c) => {
@@ -52,7 +52,7 @@ warranty.get('/bao-hanh/:id/anh/:n{[01]}', requireStaff('warranty.read'), async 
 
 const claimsPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200) => {
   const [rows, waiting] = await Promise.all([listClaims(c.env.DB), countWarrantyRequests(c.env.DB)]);
-  return c.html(<ClaimsPage page={pageNo(c)} staff={c.get('staff')} rows={rows} waiting={waiting} flash={flash} />, status);
+  return c.html(<ClaimsPage q={qOf(c)} state={c.req.query('loc')} page={pageNo(c)} staff={c.get('staff')} rows={rows} waiting={waiting} flash={flash} />, status);
 };
 warranty.get('/bao-hanh/yeu-cau', requireStaff('warranty.read'), (c) => claimsPage(c, flashOf(c)));
 warranty.post('/bao-hanh/yeu-cau/:id', requireStaff('warranty.write'), async (c) => {

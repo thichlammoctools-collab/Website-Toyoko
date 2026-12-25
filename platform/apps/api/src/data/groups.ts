@@ -258,3 +258,17 @@ export async function assignGroup(db: D1Database, actor: string, accountId: stri
       .bind(crypto.randomUUID(), actor, 'account.group', 'customer_account', accountId, JSON.stringify(acc), JSON.stringify({ group_id: gid || null, starts, ends }), now),
   ]);
 }
+
+/** Xoá nhóm tạo nhầm. Đơn cũ đã chốt tên và điều khoản nhóm vào đơn nên không bị ảnh hưởng. */
+export async function deleteGroup(db: D1Database, actor: string, id: string, now = Date.now()) {
+  const before = await db.prepare('SELECT * FROM customer_groups WHERE id = ?').bind(id).first();
+  if (!before) throw new ApiError(404, 'not_found', 'Không tìm thấy nhóm');
+  const inUse = () => new ApiError(409, 'in_use', 'Nhóm đang có đại lý. Hãy chuyển các đại lý sang nhóm khác trước khi xoá');
+  if (await db.prepare('SELECT 1 AS x FROM customer_accounts WHERE group_id = ? LIMIT 1').bind(id).first()) throw inUse();
+  try {
+    await db.batch([
+      db.prepare('DELETE FROM customer_groups WHERE id = ?').bind(id),
+      db.prepare("INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, created_at) VALUES (?, ?, 'group.delete', 'customer_group', ?, ?, ?)").bind(crypto.randomUUID(), actor, id, JSON.stringify(before), now),
+    ]);
+  } catch (e) { if (String(e).includes('FOREIGN KEY')) throw inUse(); throw e; }
+}

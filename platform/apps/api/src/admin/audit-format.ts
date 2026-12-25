@@ -4,14 +4,14 @@ import { reportTypeOf } from '../data/report-export';
 import { PERMISSION_GROUPS } from './permissions';
 
 const ACTIONS: Record<string, string> = {
-  'account.create': 'Tạo tài khoản khách', 'account.group': 'Đổi nhóm của khách', 'account.type': 'Sửa hồ sơ khách', 'account.sale': 'Phân công sale',
+  'account.create': 'Tạo tài khoản khách', 'account.group': 'Đổi nhóm của khách', 'account.type': 'Sửa hồ sơ khách', 'account.sale': 'Phân công sale', 'account.delete': 'Xoá tài khoản khách',
   'category.create': 'Tạo danh mục', 'category.update': 'Sửa danh mục', 'category.delete': 'Xoá danh mục',
   'coupon.create': 'Tạo mã giảm giá', 'coupon.update': 'Sửa mã giảm giá', 'coupon.delete': 'Xoá mã giảm giá', 'coupon.enable': 'Bật mã giảm giá', 'coupon.disable': 'Tắt mã giảm giá',
   'promotion.create': 'Tạo khuyến mãi', 'promotion.update': 'Sửa khuyến mãi', 'promotion.delete': 'Xoá khuyến mãi', 'promotion.enable': 'Bật khuyến mãi', 'promotion.disable': 'Tắt khuyến mãi',
   'debt.payment': 'Ghi nhận thu công nợ', 'debt.payment_void': 'Huỷ ghi nhận thu công nợ',
   'dealer_application.contacted': 'Đã liên hệ đăng ký đại lý', 'dealer_application.approved': 'Duyệt đăng ký đại lý', 'dealer_application.rejected': 'Từ chối đăng ký đại lý',
   'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.bonus': 'Xuất lương thưởng',
-  'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách',
+  'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách', 'group.delete': 'Xoá nhóm khách',
   'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
   'product.create': 'Tạo sản phẩm', 'product.update': 'Sửa sản phẩm', 'product.delete': 'Xoá sản phẩm',
@@ -21,7 +21,7 @@ const ACTIONS: Record<string, string> = {
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
   'settings.retail_sale': 'Đổi sale kênh bán lẻ', 'settings.notify': 'Đổi email nhận thông báo', 'settings.shipping': 'Đổi cấu hình vận chuyển', 'settings.storefront': 'Đổi cấu hình bán hàng trên web', 'settings.payment': 'Đổi cấu hình thanh toán', 'settings.keys': 'Đổi khoá kết nối', 'settings.keys_delete': 'Xoá khoá kết nối',
   'shipment.courier': 'Đổi người giao',
-  'staff.create': 'Tạo tài khoản nhân viên', 'staff.bonus_plan': 'Thiết lập lương thưởng', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
+  'staff.create': 'Tạo tài khoản nhân viên', 'staff.bonus_plan': 'Thiết lập lương thưởng', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu', 'staff.password_own': 'Tự đổi mật khẩu',
   'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
   'warranty.activate': 'Kích hoạt bảo hành', 'warranty.claim': 'Xử lý yêu cầu bảo hành', 'warranty.reject': 'Từ chối kích hoạt bảo hành',
 };

@@ -3,9 +3,9 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { type OpenForm, RolesPage, StaffPage } from './staff-views';
-import { createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
+import { changeOwnPassword, createRole, createStaff, deleteRole, listRoles, listStaff, resetStaffPassword, setStaffActive, setStaffRole, updateRole } from '../data/admin-staff';
 import { requireStaff } from './auth';
-import { flashOf, OWNER, str, strs } from './request';
+import { flashOf, OWNER, qOf, str, strs } from './request';
 import { ApiError } from '../lib/errors';
 import { checkAvatarFile, deleteStaffAvatar, getAvatarStaff, readAvatar, setStaffAvatar } from '../data/staff-avatar';
 import { setStaffLevel } from '../data/staff-level';
@@ -16,7 +16,7 @@ export const staffRoutes = new Hono<AppEnv>();
 
 const staffPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, open?: OpenForm) => {
   const [rows, roles] = await Promise.all([listStaff(c.env.DB), listRoles(c.env.DB)]);
-  return c.html(<StaffPage staff={c.get('staff')} rows={rows} roles={roles} flash={flash} open={open} />, status);
+  return c.html(<StaffPage staff={c.get('staff')} rows={rows} roles={roles} flash={flash} open={open} f={open ? {} : { q: qOf(c), role: c.req.query('vai-tro') || undefined, state: c.req.query('loc') || undefined }} />, status);
 };
 const rolesPage = async (c: Context<AppEnv>, flash?: { ok?: string; err?: string }, status: 200 | 409 | 422 = 200, open?: OpenForm) => {
   const [roles, people] = await Promise.all([listRoles(c.env.DB), listStaff(c.env.DB)]);
@@ -70,6 +70,12 @@ const avatarRoutes = (path: string, page: string, perm: string | undefined, idOf
 const myAvatar = avatarRoutes('/tai-khoan/anh', '/quan-tri/tai-khoan', undefined, (c) => c.get('staff').id);
 const staffAvatar = avatarRoutes('/nhan-vien/:id/anh', '/quan-tri/nhan-vien/:id/anh', OWNER, (c) => c.req.param('id')!);
 staffRoutes.get('/tai-khoan', requireStaff(), (c) => myAvatar(c, flashOf(c)));
+staffRoutes.post('/tai-khoan/mat-khau', requireStaff(), async (c) => {
+  const f = await c.req.parseBody();
+  try { await changeOwnPassword(c.env.DB, c.get('staff'), { current: str(f.current), password: str(f.password), again: str(f.again) }); }
+  catch (e) { if (e instanceof ApiError && e.status === 422) return myAvatar(c, { err: e.message }, 422); throw e; }
+  return c.redirect(`/quan-tri/tai-khoan?ok=${encodeURIComponent('Đã đổi mật khẩu')}`, 303);
+});
 staffRoutes.get('/nhan-vien/:id/anh', requireStaff(OWNER), (c) => staffAvatar(c, flashOf(c)));
 staffRoutes.get('/anh-nhan-vien/:name', requireStaff(), async (c) => { const a = await readAvatar(c.env.MEDIA, c.req.param('name')!); return c.body(a.body, 200, a.headers); });
 

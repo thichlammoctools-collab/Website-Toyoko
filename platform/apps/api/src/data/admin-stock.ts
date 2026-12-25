@@ -101,3 +101,32 @@ export async function stockItem(db: D1Database, variantId: string): Promise<Stoc
   if (!stock) throw notFound('Không tìm thấy sản phẩm');
   return (await inTransit(db, wh?.id))(stock);
 }
+
+/** Các mã chưa theo dõi tồn, để nhập tồn đầu một lần. Mã đang bán lên trước. */
+export async function untrackedStock(db: D1Database): Promise<Omit<StockRow, 'in_transit'>[]> {
+  const wh = await defaultWarehouse(db);
+  return (await db.prepare(`SELECT ${STOCK_COLS} ${STOCK_FROM} WHERE i.on_hand IS NULL ORDER BY p.status <> 'active', p.name, v.sku LIMIT 500`).bind(wh?.id ?? '').all<Omit<StockRow, 'in_transit'>>()).results;
+}
+
+/** Nhập tồn đầu cho nhiều mã: ô `qty_<mã>` để trống thì bỏ qua. Sai một ô thì không ghi mã nào; mã vừa có người nhập trước thì giữ số của họ. */
+export async function openStock(db: D1Database, staffId: string, f: Record<string, unknown>, now = Date.now()): Promise<{ saved: number; skipped: number }> {
+  const wh = await defaultWarehouse(db);
+  if (!wh) throw new ApiError(422, 'no_warehouse', 'Chưa có kho nào đang hoạt động');
+  const open = new Map((await untrackedStock(db)).map((r) => [r.variant_id, r.sku]));
+  const lines: [string, number][] = []; let skipped = 0;
+  for (const [k, raw] of Object.entries(f)) {
+    const text = k.startsWith('qty_') ? String(raw ?? '').trim() : '';
+    if (!text) continue;
+    const id = k.slice(4); const sku = open.get(id);
+    if (!sku) { skipped++; continue; }
+    if (!/^\d{1,7}$/.test(text) || Number(text) > 1_000_000) throw new ApiError(422, 'bad_qty', `Số lượng của ${sku} phải là số nguyên từ 0 đến 1.000.000`);
+    lines.push([id, Number(text)]);
+  }
+  if (!lines.length) throw new ApiError(422, 'nothing', skipped ? 'Các mã này vừa được người khác nhập tồn, vui lòng xem lại danh sách' : 'Nhập số lượng cho ít nhất một mã');
+  const res = await db.batch(lines.flatMap(([id, n]) => [
+    db.prepare('INSERT INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES (?, ?, ?, 0, ?) ON CONFLICT(variant_id, warehouse_id) DO NOTHING').bind(id, wh.id, n, now),
+    db.prepare("INSERT INTO stock_movements (id, variant_id, warehouse_id, delta_on_hand, delta_reserved, reason, ref_type, staff_id, created_at) SELECT ?, ?, ?, ?, 0, 'stocktake', 'manual', ?, ? WHERE changes() = 1").bind(crypto.randomUUID(), id, wh.id, n, staffId, now),
+  ]));
+  const saved = res.filter((r, i) => i % 2 === 0 && r.meta.changes === 1).length;
+  return { saved, skipped: skipped + lines.length - saved };
+}

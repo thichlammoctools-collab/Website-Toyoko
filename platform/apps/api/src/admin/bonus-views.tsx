@@ -14,8 +14,8 @@ const STEPS = [['min', 'Tối thiểu'], ['hit', 'Đạt'], ['over', 'Vượt m�
 const LevelPill = ({ r }: { r: Result | null }) => <span class={`st lv-${r?.level ?? 'unset'}`}>{LEVEL_LABEL[r?.level ?? 'unset']}</span>;
 const MonthNav = ({ base, month, first, also = '' }: { base: string; month: string; first: string; also?: string }) => (
   <div class="sb-month">
-    {month > first ? <a class="btn" href={`${base}?thang=${shiftMonth(month, -1)}${also}`} aria-label="Tháng trước">‹</a> : <span class="btn off" aria-hidden="true">‹</span>}<b>Tháng {monthLabel(month)}</b>
-    {month < vnMonth(Date.now()) ? <a class="btn" href={`${base}?thang=${shiftMonth(month, 1)}${also}`} aria-label="Tháng sau">›</a> : <span class="btn off" aria-hidden="true">›</span>}
+    {month > first ? <a class="btn" href={`${base}?thang=${shiftMonth(month, -1)}${also}`} aria-label="Tháng trước">‹</a> : <span class="btn off" title="Chưa có số liệu trước tháng này" aria-hidden="true">‹</span>}<b>Tháng {monthLabel(month)}</b>
+    {month < vnMonth(Date.now()) ? <a class="btn" href={`${base}?thang=${shiftMonth(month, 1)}${also}`} aria-label="Tháng sau">›</a> : <span class="btn off" title="Đây là tháng mới nhất" aria-hidden="true">›</span>}
   </div>
 );
 

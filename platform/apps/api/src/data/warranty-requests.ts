@@ -59,7 +59,7 @@ export async function submitWarrantyRequest(db: D1Database, media: WarrantyMedia
 // ───────────── Nhân viên duyệt ─────────────
 export interface WarrantyRequestRow { image_key: string | null; id: string; serial: string; phone: string; source: string; shop_name: string | null; images: string | null; created_at: number; sku: string; product_name: string }
 export async function listWarrantyRequests(db: D1Database): Promise<WarrantyRequestRow[]> {
-  return (await db.prepare("SELECT r.id, r.serial, r.phone, r.source, r.shop_name, r.images, r.created_at, v.sku, p.name AS product_name, (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key FROM warranty_requests r JOIN product_variants v ON v.id = r.variant_id JOIN products p ON p.id = v.product_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 100").all<WarrantyRequestRow>()).results;
+  return (await db.prepare("SELECT r.id, r.serial, r.phone, r.source, r.shop_name, r.images, r.created_at, v.sku, p.name AS product_name, (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key FROM warranty_requests r JOIN product_variants v ON v.id = r.variant_id JOIN products p ON p.id = v.product_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 1000").all<WarrantyRequestRow>()).results;
 }
 export const countWarrantyRequests = async (db: D1Database) => (await db.prepare("SELECT COUNT(*) AS n FROM warranty_requests WHERE status = 'pending'").first<{ n: number }>())!.n;
 

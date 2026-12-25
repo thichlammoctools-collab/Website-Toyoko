@@ -8,7 +8,7 @@ import { chartRange, dealerBoard, dealerCharts, dealerDetail, filterDealers, par
 import { assignGroup, debtSummary, listGroups } from '../data/groups';
 import { can, requireStaff } from './auth';
 import { DealerDetailPage, DealersPage } from './dealer-views';
-import { createAccount, setAccountType } from '../data/dealers';
+import { createAccount, deleteAccount, setAccountType } from '../data/dealers';
 import { ApiError } from '../lib/errors';
 import { vnDay } from '../lib/vn-time';
 
@@ -37,7 +37,7 @@ dealers.post('/dai-ly', requireStaff('customers.write'), async (c) => {
 dealers.post('/dai-ly/:id', requireStaff('customers.write'), async (c) => {
   const f = await c.req.parseBody(); const id = c.req.param('id')!;
   try { await setAccountType(c.env.DB, c.get('staff').id, id, { ...f, type: 'dealer' }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã cập nhật đại lý')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422, f, id); throw e; }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f, id); throw e; }
 });
 dealers.post('/dai-ly/:id/thanh-khach-le', requireStaff('customers.write'), async (c) => {
   try { await setAccountType(c.env.DB, c.get('staff').id, c.req.param('id')!, { type: 'retail', group_id: '' }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã chuyển về khách lẻ')}`, 303); }
@@ -53,4 +53,8 @@ dealers.get('/dai-ly/:id', requireStaff('customers.read'), async (c) => {
 dealers.post('/dai-ly/:id/ap-dung-hang', requireStaff('customers.write'), async (c) => {
   try { const f = await c.req.parseBody(); await assignGroup(c.env.DB, c.get('staff').id, c.req.param('id')!, { group_id: f.group_id, starts_on: vnDay(Date.now()) }); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã áp dụng hạng cho đại lý')}`, 303); }
   catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, 422); throw e; }
+});
+dealers.post('/dai-ly/:id/xoa', requireStaff('customers.write'), async (c) => {
+  try { await deleteAccount(c.env.DB, c.get('staff').id, c.req.param('id')!, 'dealer'); return c.redirect(`/quan-tri/dai-ly?ok=${encodeURIComponent('Đã xoá đại lý')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return dealersPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
 });

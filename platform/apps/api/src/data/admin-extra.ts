@@ -159,7 +159,7 @@ export async function listClaims(db: D1Database, status?: string) {
   const ok = ['received', 'repairing', 'done', 'rejected'].includes(String(status));
   const st = db.prepare(`SELECT c.id, c.description, c.status, c.resolution, c.created_at, c.updated_at, w.code, w.serial, w.phone, p.name AS product_name, v.sku, (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order, id LIMIT 1) AS image_key, w.id AS warranty_id, w.images
     FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id JOIN product_variants v ON v.id = w.variant_id JOIN products p ON p.id = v.product_id
-    ${ok ? 'WHERE c.status = ?' : ''} ORDER BY CASE c.status WHEN 'received' THEN 0 WHEN 'repairing' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 100`);
+    ${ok ? 'WHERE c.status = ?' : ''} ORDER BY CASE c.status WHEN 'received' THEN 0 WHEN 'repairing' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 1000`);
   return (await (ok ? st.bind(status) : st).all<ClaimRow>()).results;
 }
 const NEXT: Record<string, string[]> = { received: ['repairing', 'rejected'], repairing: ['done', 'rejected'], done: [], rejected: [] };

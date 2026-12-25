@@ -81,7 +81,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
 }
 
 type NavKey = 'home' | 'deliveries' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-storefront' | 'cfg-shipping' | 'cfg-payment';
-const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit', 'cfg-storefront', 'cfg-shipping', 'cfg-payment'];
+const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'notify', 'staff', 'roles', 'audit', 'cfg-storefront', 'cfg-shipping', 'cfg-payment'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 interface NavGroup { title: string; items: NavItem[]; settings?: boolean }
@@ -111,6 +111,7 @@ function navGroups(staff: Staff): NavGroup[] {
     ] },
     { title: 'Đại lý', items: [
       { key: 'dealers', path: 'dai-ly', label: 'Đại lý', icon: 'store', show: can(staff, 'customers.read') },
+      { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: 'person', show: can(staff, 'customers.read') },
       { key: 'dealer-apps', path: 'dang-ky-dai-ly', label: 'Đăng ký đại lý', icon: 'doc', show: can(staff, 'customers.read') },
       { key: 'sales', path: 'phan-cong-sale', label: 'Phân công sale', icon: 'person', show: can(staff, 'sales.assign') },
       { key: 'debts', path: 'cong-no', label: 'Công nợ', icon: 'card', show: can(staff, 'debts.read') },
@@ -125,7 +126,6 @@ function navGroups(staff: Staff): NavGroup[] {
     ] },
     // Ít dùng: nằm trong menu tài khoản ở đáy, không lẫn với việc hằng ngày.
     { title: 'Cài đặt', settings: true, items: [
-      { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: 'person', show: can(staff, 'customers.read') },
       { key: 'cfg-storefront', path: 'cau-hinh-ban-hang', label: 'Bán hàng trên web', icon: 'store', show: owner },
       { key: 'cfg-shipping', path: 'cau-hinh-van-chuyen', label: 'Vận chuyển', icon: 'truck', show: owner },
       { key: 'cfg-payment', path: 'cau-hinh-thanh-toan', label: 'Thanh toán', icon: 'card', show: owner },
@@ -201,8 +201,10 @@ export const Search = ({ action, q, placeholder }: { action: string; q?: string;
   <section class="ad-card toolbar"><form class="ad-search" method="get" action={action}><FindBox q={q} placeholder={placeholder} /></form></section>
 );
 export const STATUS_VI: Record<string, string> = { draft: 'Nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh' };
+/** Chữ cái đầu của tên gọi (từ cuối cùng bắt đầu bằng chữ): "Dai ly 2212" ra L, không ra 2. */
+const initialOf = (name: string) => { const words = name.trim().split(/\s+/); return ([...(words.reverse().find((w) => /^\p{L}/u.test(w)) ?? words[0]!)][0] ?? '?').toUpperCase(); };
 /** Khách chưa có ảnh: chữ cái đầu của tên trên nền màu, mỗi người giữ một màu cố định. */
-export const Initial = ({ name }: { name: string }) => <span class={`ini ini-${[...name].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % 6}`} aria-hidden="true">{[...name.trim().split(/\s+/).pop()!][0]?.toUpperCase() ?? '?'}</span>;
+export const Initial = ({ name }: { name: string }) => <span class={`ini ini-${[...name].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % 6}`} aria-hidden="true">{initialOf(name)}</span>;
 
 /** Số hóa đơn VAT của đơn, kèm nút mở pop up nhập hoặc sửa. `ve` là trang quay lại sau khi lưu. */
 export const InvoiceNo = ({ staff, o, ve }: { staff: Staff; o: { code: string; invoice_no?: string | null; invoice_date?: number | null }; ve?: string }) => {

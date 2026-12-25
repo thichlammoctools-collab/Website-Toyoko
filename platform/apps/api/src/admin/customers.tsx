@@ -4,7 +4,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import type { Flash } from './views';
 import { flashOf, pageNo, qOf } from './request';
-import { createAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
+import { createAccount, deleteAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
 import { CustomersPage } from './customer-views';
 import { requireStaff } from './auth';
 import { ApiError } from '../lib/errors';
@@ -36,7 +36,7 @@ customers.post('/khach-hang/:id', requireStaff('customers.write'), async (c) => 
   // Đại lý chỉ sửa ở trang Đại lý, để form cũ còn mở không vô tình hạ đại lý thành khách lẻ.
   if ((await accountOf(c.env.DB, id))?.type === 'dealer') return customersPage(c, { err: 'Tài khoản này là đại lý, vui lòng sửa ở trang Đại lý' }, 422);
   try { await setAccountType(c.env.DB, c.get('staff').id, id, { ...f, type: 'retail' }); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã cập nhật khách hàng')}`, 303); }
-  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422, f, id); throw e; }
+  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, e.status === 409 ? 409 : 422, f, id); throw e; }
 });
 customers.post('/khach-hang/:id/thanh-dai-ly', requireStaff('customers.write'), async (c) => {
   const id = c.req.param('id')!;
@@ -45,4 +45,8 @@ customers.post('/khach-hang/:id/thanh-dai-ly', requireStaff('customers.write'), 
     const q = encodeURIComponent((await accountOf(c.env.DB, id))!.email);
     return c.redirect(`/quan-tri/dai-ly?q=${q}&ok=${encodeURIComponent('Đã chuyển thành đại lý')}`, 303);
   } catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, 422); throw e; }
+});
+customers.post('/khach-hang/:id/xoa', requireStaff('customers.write'), async (c) => {
+  try { await deleteAccount(c.env.DB, c.get('staff').id, c.req.param('id')!, 'retail'); return c.redirect(`/quan-tri/khach-hang?ok=${encodeURIComponent('Đã xoá khách hàng')}`, 303); }
+  catch (e) { if (e instanceof ApiError) return customersPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
 });

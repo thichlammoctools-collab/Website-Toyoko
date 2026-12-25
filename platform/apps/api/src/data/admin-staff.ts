@@ -1,5 +1,6 @@
 import { ApiError, notFound } from '../lib/errors';
-import { hashPassword } from '../lib/password';
+import { hashPassword, verifyPassword } from '../lib/password';
+import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
 import { checkManager, DEFAULT_LEVEL, parseLevel } from './staff-level';
 import { ALL_PERMISSIONS, withRequiredReads } from '../admin/permissions';
 
@@ -83,6 +84,25 @@ export async function resetStaffPassword(db: D1Database, actor: string, staffId:
   await db.prepare('UPDATE staff SET password_hash = ?, updated_at = ? WHERE id = ?').bind(await hashPassword(password), now, staffId).run();
   await revokeSessions(db, staffId, now);
   await audit(db, actor, 'staff.password', 'staff', staffId, null, null, now);
+}
+
+/** Nhân viên tự đổi mật khẩu: phải nhập đúng mật khẩu đang dùng. Các thiết bị khác bị đăng xuất, phiên đang mở (`sessionId`) giữ nguyên. */
+export async function changeOwnPassword(db: D1Database, me: { id: string; sessionId: string }, f: { current: string; password: string; again: string }, now = Date.now()) {
+  // Chỉ đếm lần nhập sai, để người mượn máy đang đăng nhập không dò được mật khẩu.
+  await rateLimitCheck(db, 'staff-password-fail', me.id, 8, 900, now);
+  const s = await db.prepare('SELECT password_hash FROM staff WHERE id = ?').bind(me.id).first<{ password_hash: string }>();
+  if (!s || !(await verifyPassword(f.current, s.password_hash))) {
+    await rateLimit(db, 'staff-password-fail', me.id, 1000, 900, now);
+    throw new ApiError(422, 'wrong_password', 'Mật khẩu hiện tại không đúng');
+  }
+  checkPassword(f.password);
+  if (f.password !== f.again) throw new ApiError(422, 'password_mismatch', 'Hai lần nhập mật khẩu mới không giống nhau');
+  if (f.password === f.current) throw new ApiError(422, 'same_password', 'Mật khẩu mới phải khác mật khẩu đang dùng');
+  await db.batch([
+    db.prepare('UPDATE staff SET password_hash = ?, updated_at = ? WHERE id = ?').bind(await hashPassword(f.password), now, me.id),
+    db.prepare("UPDATE sessions SET revoked_at = ? WHERE subject_type = 'staff' AND subject_id = ? AND id != ? AND revoked_at IS NULL").bind(now, me.id, me.sessionId),
+  ]);
+  await audit(db, me.id, 'staff.password_own', 'staff', me.id, null, null, now);
 }
 
 function cleanPerms(input: string[]): string[] {
