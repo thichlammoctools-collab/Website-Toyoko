@@ -1,0 +1,25 @@
+/* Thông báo cài app trên iPhone, dùng chung cho trang khách và trang quản trị. */
+.ios-bar{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 4px;background:#fff;border-bottom:1px solid #dee2e8;color:#171a21}
+.ios-bar img,.ios-head img{flex:none;border:1px solid #dee2e8;border-radius:10px;background:#fff}
+.ios-bar button,.ios-dlg button{font:inherit;cursor:pointer}
+.ios-x{flex:none;width:44px;height:44px;margin-right:-8px;padding:0;border:0;background:none;color:#555d69;font-size:1.4rem!important;line-height:1}
+.ios-txt{flex:1;min-width:0;line-height:1.3}
+.ios-txt b,.ios-txt span{display:block}
+.ios-txt b{font-size:.95rem}
+.ios-txt span{font-size:.8rem;color:#555d69}
+.ios-go{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:#c9131c;color:#fff;font-size:.9rem!important;font-weight:700!important}
+.ios-dlg{box-sizing:border-box;width:100%;max-width:520px;max-height:90dvh;margin:auto auto 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:16px 16px 0 0;background:#fff;color:#171a21;overflow:auto}
+.ios-dlg::backdrop{background:rgba(0,0,0,.5)}
+.ios-head{display:flex;align-items:center;gap:12px}
+.ios-head h2{margin:0;font-size:1.15rem;line-height:1.3}
+.ios-head p{margin:2px 0 0;font-size:.88rem;color:#555d69}
+.ios-dlg ol{list-style:none;margin:16px 0 0;padding:0}
+.ios-dlg li{display:flex;gap:12px;padding:12px 0;border-top:1px solid #dee2e8}
+.ios-dlg li i{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#fdebed;color:#c9131c}
+.ios-dlg li svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ios-dlg li b,.ios-dlg li span{display:block;line-height:1.4}
+.ios-dlg li b{font-size:.98rem}
+.ios-dlg li span{margin-top:2px;font-size:.86rem;color:#555d69}
+.ios-note{margin:0;padding:10px 12px;border-radius:8px;background:#f5f6f8;font-size:.86rem}
+.ios-copy,.ios-close{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:8px;background:#c9131c;color:#fff;font-weight:700!important}
+.ios-copy+.ios-close{margin-top:8px;border:1px solid #e9b9bd;background:#fff;color:#c9131c}

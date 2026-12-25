@@ -76,8 +76,9 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <meta name="theme-color" content="#c9131c" />
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
-        <link rel="apple-touch-icon" href="/assets/logo.png" />
+        <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
         <script src="/assets/pwa.js?v=2" defer></script>
+        <script src="/assets/ios-install.js?v=1" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="stylesheet" href="/assets/app.css?v=30" />
