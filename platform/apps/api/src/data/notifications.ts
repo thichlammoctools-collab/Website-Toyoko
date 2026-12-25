@@ -3,6 +3,7 @@ import type { Env } from '../env';
 import { getShopSettings } from './shop-config';
 import { ApiError } from '../lib/errors';
 import { adminEmails, DEFAULT_ADMIN_EMAIL, emailEnabled, sendOne, telegramEnabled } from '../lib/notify';
+import { errorDetail, isBlockedRecipient, isPermanent } from '../lib/mail-error';
 import { DAY } from '../lib/vn-time';
 
 const SHOP = 'Quang Phú Toyoko';
@@ -66,7 +67,7 @@ export async function enqueueFromEvents(db: D1Database, env: Env, now = Date.now
 }
 
 const BACKOFF = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3600_000];
-/** Gửi các thông báo đến hạn. Thử tối đa 5 lần rồi đánh dấu thất bại. */
+/** Gửi các thông báo đến hạn. Thử tối đa 5 lần rồi đánh dấu thất bại; địa chỉ bị chặn thì báo lỗi ngay. */
 export async function dispatchDue(db: D1Database, env: Env, now = Date.now(), f: typeof fetch = fetch): Promise<{ sent: number; failed: number }> {
   const { results } = await db.prepare("SELECT id, channel, recipient, subject, body, attempts FROM notifications WHERE status = 'pending' AND next_try_at <= ? AND recipient != 'marker' ORDER BY created_at LIMIT 30").bind(now).all<{ id: string; channel: 'email' | 'telegram'; recipient: string; subject: string; body: string; attempts: number }>();
   let sent = 0; let failed = 0;
@@ -77,8 +78,9 @@ export async function dispatchDue(db: D1Database, env: Env, now = Date.now(), f:
       sent++;
     } catch (e) {
       const attempts = r.attempts + 1;
-      const dead = attempts >= 5;
-      await db.prepare('UPDATE notifications SET status = ?, attempts = ?, next_try_at = ?, last_error = ? WHERE id = ?').bind(dead ? 'failed' : 'pending', attempts, now + (BACKOFF[attempts - 1] ?? BACKOFF[3]!), String(e instanceof Error ? e.message : e).slice(0, 200), r.id).run();
+      const detail = errorDetail(e);
+      const dead = attempts >= 5 || isPermanent(detail);
+      await db.prepare('UPDATE notifications SET status = ?, attempts = ?, next_try_at = ?, last_error = ? WHERE id = ?').bind(dead ? 'failed' : 'pending', attempts, now + (BACKOFF[attempts - 1] ?? BACKOFF[3]!), detail, r.id).run();
       if (dead) failed++;
     }
   }
@@ -123,7 +125,38 @@ export async function setNotifyEmails(db: D1Database, actor: string, raw: string
   ]);
 }
 export interface NotifRow { id: string; audience: string; channel: string; recipient: string; subject: string; status: string; attempts: number; last_error: string | null; created_at: number }
-export async function recentNotifications(db: D1Database) {
-  const { results } = await db.prepare("SELECT id, audience, channel, recipient, subject, status, attempts, last_error, created_at FROM notifications WHERE recipient != 'marker' ORDER BY created_at DESC LIMIT 30").all<NotifRow>();
-  return results;
+/** Thư đã hỏng hẳn, hoặc đang chờ nhưng đã hỏng ít nhất 2 lần (đủ để báo sớm, không đợi hết 5 lần thử). */
+export const MAIL_TROUBLE = "recipient != 'marker' AND (status = 'failed' OR (status = 'pending' AND attempts >= 2))";
+export type MailFilter = 'loi' | 'cho' | 'gui';
+const MAIL_FILTER: Record<MailFilter, string> = { loi: MAIL_TROUBLE, cho: "status = 'pending'", gui: "status = 'sent'" };
+export const mailFilterOf = (v: string | undefined): MailFilter | undefined => (v === 'loi' || v === 'cho' || v === 'gui' ? v : undefined);
+const MAIL_PAGE = 30;
+export interface MailList { rows: NotifRow[]; total: number; page: number; pages: number; q?: string; loc?: MailFilter }
+export async function listNotifications(db: D1Database, f: { q?: string; loc?: MailFilter; page: number }): Promise<MailList> {
+  const text = f.q?.replace(/[%_]/g, '').trim();
+  const where = `recipient != 'marker'${f.loc ? ` AND (${MAIL_FILTER[f.loc]})` : ''}${text ? ' AND (recipient LIKE ?1 OR subject LIKE ?1)' : ''}`;
+  const args = text ? [`%${text}%`] : [];
+  const total = (await db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE ${where}`).bind(...args).first<{ n: number }>())!.n;
+  const pages = Math.max(1, Math.ceil(total / MAIL_PAGE));
+  const page = Math.min(f.page, pages);
+  const { results } = await db.prepare(`SELECT id, audience, channel, recipient, subject, status, attempts, last_error, created_at FROM notifications WHERE ${where} ORDER BY created_at DESC, id LIMIT ${MAIL_PAGE} OFFSET ${(page - 1) * MAIL_PAGE}`).bind(...args).all<NotifRow>();
+  return { rows: results, total, page, pages, q: f.q, loc: f.loc };
+}
+export interface MailHealth { failing: number; /** Địa chỉ nhận của cửa hàng đang bị chặn gửi: đơn mới sẽ không có email báo. */ blockedAdmins: string[] }
+export async function mailHealth(db: D1Database): Promise<MailHealth> {
+  const [count, last] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE ${MAIL_TROUBLE}`).first<{ n: number }>(),
+    // Lần gửi gần nhất của từng địa chỉ: SQLite lấy các cột còn lại theo dòng có MAX(created_at)
+    db.prepare("SELECT recipient, status, last_error, MAX(created_at) FROM notifications WHERE audience = 'admin' AND channel = 'email' AND (status != 'pending' OR attempts > 0) GROUP BY recipient").all<{ recipient: string; status: string; last_error: string | null }>(),
+  ]);
+  return { failing: count?.n ?? 0, blockedAdmins: last.results.filter((r) => r.status !== 'sent' && isBlockedRecipient(r.last_error)).map((r) => r.recipient) };
+}
+/** Xếp lại một thư lỗi vào hàng đợi, cron gửi trong vòng một phút. Bấm hai lần chỉ gửi một lần. */
+export async function resendNotification(db: D1Database, actor: string, id: string, now = Date.now()): Promise<void> {
+  const row = await db.prepare("SELECT recipient, subject, last_error FROM notifications WHERE id = ? AND recipient != 'marker'").bind(id).first<{ recipient: string; subject: string; last_error: string | null }>();
+  if (!row) throw new ApiError(404, 'not_found', 'Không tìm thấy thư này');
+  const r = await db.prepare("UPDATE notifications SET status = 'pending', attempts = 0, next_try_at = ? WHERE id = ? AND status = 'failed'").bind(now, id).run();
+  if (!r.meta.changes) throw new ApiError(409, 'not_failed', 'Thư này đã gửi hoặc đang chờ gửi');
+  await db.prepare('INSERT INTO audit_logs (id, staff_id, action, entity_type, entity_id, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), actor, 'notification.resend', 'notification', id, null, JSON.stringify({ email: row.recipient, name: row.subject }), now).run();
 }

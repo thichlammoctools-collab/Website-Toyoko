@@ -68,7 +68,8 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
         </section>
         <details class="ad-card fold" open={!!(v('short_description') || v('description_html'))}>
           <summary><h2>Mô tả và chi tiết khác</h2><span class="muted">Không bắt buộc</span></summary>
-          <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{v('short_description')}</textarea></label>
+          <label>Mô tả sản phẩm<textarea name="short_description" rows={8} maxlength={5000}>{v('short_description')}</textarea></label>
+          <p class="hint">Mỗi ý một dòng. Dòng tiêu đề “Thông số kỹ thuật”, “Điểm nổi bật”, “Ứng dụng” sẽ tự tách thành từng mục trên trang sản phẩm.</p>
           <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={5} maxlength={20000}>{v('description_html')}</textarea></label>
           <div class="f2">
             <label>Thương hiệu<input name="brand" value={v('brand', 'Toyoko')} maxlength={100} /></label>
@@ -199,7 +200,8 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
 
         <details class="ad-card fold" open={!p.short_description && !p.description_html}>
           <summary><h2>Mô tả</h2><span class="muted">{p.short_description || p.description_html ? 'Đã có' : 'Chưa có'}</span></summary>
-          <label>Mô tả ngắn<textarea name="short_description" rows={2} maxlength={500}>{p.short_description ?? ''}</textarea></label>
+          <label>Mô tả sản phẩm<textarea name="short_description" rows={8} maxlength={5000}>{p.short_description ?? ''}</textarea></label>
+          <p class="hint">Mỗi ý một dòng. Dòng tiêu đề “Thông số kỹ thuật”, “Điểm nổi bật”, “Ứng dụng” sẽ tự tách thành từng mục trên trang sản phẩm.</p>
           <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={6} maxlength={20000}>{p.description_html ?? ''}</textarea></label>
         </details>
 

@@ -446,7 +446,6 @@ body{min-height:100vh;min-height:100dvh}
 .pd-price strong{color:var(--red);font-size:2rem;line-height:37px;font-weight:800;letter-spacing:-.75px}
 .pd-price s{margin-left:10px;color:var(--muted)}
 .pd-variants{display:flex;flex-wrap:wrap;gap:8px}
-.pd-short{white-space:pre-line;color:var(--muted);font-size:.875rem}
 .pd-order{display:grid;gap:11px}
 .pd-qty{display:flex;align-items:center;justify-content:space-between;gap:13px;font-size:.875rem;font-weight:600}
 .pd-qty .qty{font-size:1rem}
@@ -458,8 +457,9 @@ body{min-height:100vh;min-height:100dvh}
 .pd-help{color:var(--muted);font-size:.75rem;line-height:17px;font-weight:500}
 .pd-help a{color:var(--red);font-weight:700;text-decoration:none}
 .pd-warranty{background:var(--dark);color:#fff;border-radius:12px;padding:15px}
-.pd-warranty>*{margin:0 0 10px}
-.pd-warranty>:last-child{margin-bottom:0}
+.pd-warranty>div:first-child>*{margin:0 0 10px}
+.pd-warranty>div:first-child>small{margin-bottom:0}
+.pd-warranty .pd-wcta{margin-top:12px}
 .pd-wtag{display:inline-flex;align-items:center;gap:8px;padding:6px 9px;border-radius:6px;background:#382328;color:#ffb0b4;font-size:.6875rem;line-height:15px;font-weight:700;text-transform:uppercase}
 .pd-wtag .ico{color:#fff}
 .pd-warranty h2{font-size:1.5625rem;line-height:30px;font-weight:800;letter-spacing:-.4px}
@@ -477,13 +477,24 @@ body{min-height:100vh;min-height:100dvh}
 .pd-sec{margin-top:12px}
 .pd-related{margin-top:22px}
 .pd-related h2{font-size:1.375rem;font-weight:800}
-@media (max-width:959.98px){.pd-warranty{order:1}.pd-specs{order:2}}
+.pd-intro{margin:0 0 10px;font-size:.9375rem;line-height:1.6}
+.pd-desc>:last-child{margin-bottom:0}
+.pd-lists{display:grid;gap:16px;margin-top:14px}
+.pd-lists h3{margin:0 0 9px;font-size:1rem;line-height:24px;font-weight:700}
+.pd-lists ul{display:grid;gap:9px;margin:0;padding:0;list-style:none}
+.pd-lists li{display:flex;gap:10px;font-size:.875rem;line-height:22px;font-weight:500}
+.pd-lists .ico{flex:none;margin-top:2px;color:var(--red)}
+.pd-desc .prose{margin-top:14px}
+.pd-specs dl{display:grid;margin:0;border-radius:9px;overflow:hidden}
+.pd-specs dl>div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;padding:9px;background:#fafbfc;line-height:18px}
+.pd-specs dl>div:nth-child(odd){background:var(--bg)}
+.pd-specs dt{color:var(--muted);font-size:.75rem;font-weight:500}
+.pd-specs dd{margin:0;font-size:.8125rem;font-weight:700;white-space:pre-line;overflow-wrap:anywhere}
 @media (min-width:640px) and (max-width:959.98px){
   .pd{grid-template-columns:1fr 1fr}
   .pd-main{height:300px;margin:auto}
   .pd-buy{flex-direction:column}
   .pd-buy .btn-primary{flex:none}
-  .pd-wcta{flex-direction:column}.pd-wcta .btn{flex:none}
 }
 @media (min-width:960px){
   .pdp{padding-bottom:46px}
@@ -497,7 +508,7 @@ body{min-height:100vh;min-height:100dvh}
   .pd-gallery{padding:22px 24px}
   .pd-top{font-size:.6875rem}
   .pd-top b{font-size:.75rem;line-height:15px}
-  .pd-main{height:400px;margin-top:11px}
+  .pd-main{height:400px;margin:auto}
   .pd-info{padding:25px 28px}
   .pd-info>*{margin-bottom:16px}
   .pd-tags a,.pd-stock{padding:6px 10px;font-size:.75rem;line-height:15px}
@@ -513,15 +524,25 @@ body{min-height:100vh;min-height:100dvh}
   .pd-buy .ico{width:20px;height:20px}
   .pd-buy .btn-primary .ico{width:18px;height:18px}
   .pd-help{font-size:.8125rem}
-  .pd-specs,.pd-warranty{min-height:278px}
-  /* Bảng thông số dài thì thẻ bảo hành giữ chiều cao riêng, không kéo thành mảng đen trống */
-  .pd-warranty{align-self:start}
-  .pd-warranty{border-radius:14px;padding:21px 28px}
-  .pd-warranty>*{margin-bottom:11px}
+  .pd-desc,.pd-specs{padding:26px 29px}
+  .pd-intro{max-width:1000px;font-size:1rem;line-height:27px}
+  .pd-lists{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:24px;margin-top:16px}
+  .pd-lists>div{padding:18px 20px;border-radius:10px;background:var(--bg)}
+  .pd-lists h3{margin-bottom:11px;font-size:1.125rem}
+  .pd-lists ul{gap:11px}
+  .pd-lists li{font-size:.9375rem}
+  .pd-specs dl{grid-template-columns:1fr 1fr;column-gap:24px}
+  .pd-specs dl>div{grid-template-columns:178px minmax(0,1fr);padding:10px 14px}
+  .pd-specs dl>div:nth-child(n){background:#fafbfc}
+  .pd-specs dl>div:nth-child(4n+1),.pd-specs dl>div:nth-child(4n+2){background:var(--bg)}
+  .pd-specs dt{font-size:.8125rem}
+  .pd-specs dd{font-size:.875rem}
+  .pd-warranty{display:flex;align-items:center;justify-content:space-between;gap:24px;border-radius:14px;padding:26px 29px}
+  .pd-warranty>div:first-child>:not(small){margin-bottom:8px}
   .pd-warranty h2{font-size:2.0625rem;line-height:40px;letter-spacing:-.7px}
   .pd-warranty p{font-size:.9375rem;line-height:22px}
   .pd-warranty small{font-size:.8125rem;line-height:19px}
-  .pd-wcta{gap:10px}
+  .pd-warranty .pd-wcta{flex:none;gap:10px;margin-top:0}
   .pd-wcta .btn{flex:none;padding:0 14px;font-size:.8125rem}
   .specs th,.specs td{padding:8px 12px}
   .specs th{width:178px;font-size:.8125rem}
@@ -734,7 +755,7 @@ body{min-height:100vh;min-height:100dvh}
 .ship-ways{display:grid;gap:8px;margin:0 0 14px}.checkout .ship-ways label.radio{align-items:flex-start;padding:11px 13px;border:1px solid var(--line);border-radius:9px}.ship-ways label.radio:has(:checked){border-color:var(--red);background:var(--red-soft)}.ship-ways small{display:block;margin-top:2px;font-size:.8125rem;font-weight:400;color:var(--muted)}
 @media(min-width:900px){.ship-ways{grid-template-columns:1fr 1fr}}
 /* Chính sách, ghi chú giá, bản đồ, đăng ký doanh nghiệp ở chân trang */
-.pd-note{margin:6px 0 10px;color:var(--muted);font-size:.8125rem;line-height:19px}.pd-note a{color:var(--red);font-weight:600;text-decoration:none;white-space:nowrap}
+.pd-note{margin:0 0 16px;color:var(--muted);font-size:.8125rem;line-height:19px}.pd-note a{color:var(--red);font-weight:600;text-decoration:none;white-space:nowrap}
 .policy{font-size:.9375rem;line-height:1.65}.policy h2{margin:22px 0 6px}.policy h2:first-child{margin-top:0}.policy h3{margin:16px 0 4px;font-size:1rem;font-weight:700}
 .policy p,.policy ul,.policy ol{margin:0 0 10px}.policy ul,.policy ol{padding-left:20px}.policy li{margin:4px 0;overflow-wrap:anywhere}.policy a{color:var(--red)}
 .policy table{margin:6px 0 12px}.policy-times thead th{font-size:.8125rem;text-align:left}

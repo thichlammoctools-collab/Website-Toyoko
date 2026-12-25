@@ -1,12 +1,14 @@
 import type { Feed, FeedItem } from '../data/staff-feed';
-import type { NotifRow } from '../data/notifications';
+import type { MailFilter, MailHealth, MailList, NotifRow } from '../data/notifications';
+import { mailErrorText } from '../lib/mail-error';
 import { DEFAULT_ADMIN_EMAIL } from '../lib/notify';
 import type { Staff } from './auth';
 import { Ic, type AdminIcon } from './icons';
-import { AdminLayout, EmptyList, FlashMsg, PageHead, fmtDay, fmtTime, type Flash } from './views';
+import { AdminLayout, EmptyList, FindBox, FlashMsg, PageHead, fmtDay, fmtTime, type Flash } from './views';
+import { Pager } from './pager';
 import { vnDay } from '../lib/vn-time';
 
-const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store', sale: 'card', level: 'chart', delivery: 'truck' };
+const ICON: Record<FeedItem['kind'], AdminIcon> = { retail: 'doc', dealer: 'store', warranty: 'shield', preorder: 'clock', refund: 'back', application: 'store', sale: 'card', level: 'chart', delivery: 'truck', mail: 'info' };
 
 function timeAgo(at: number, now = Date.now()) {
   const m = Math.floor((now - at) / 60_000);
@@ -39,15 +41,55 @@ export const NotifyPanel = ({ staff, feed }: { staff: Staff; feed: Feed }) => (
 );
 
 export type NotifyTab = 'moi' | 'email' | 'cai-dat';
-interface NotifyOwnerData { emails: string[]; rows: NotifRow[]; channels: { email: boolean; telegram: boolean }; envRecipient: boolean }
+interface NotifyOwnerData { emails: string[]; mails: MailList; health: MailHealth; channels: { email: boolean; telegram: boolean }; envRecipient: boolean }
+
+const MailAlert = ({ h }: { h: MailHealth }) => (h.failing === 0 ? null : (
+  <a class="alert" role="alert" href="/quan-tri/thong-bao?tab=email&loc=loi">
+    {h.failing} thư gửi lỗi trong 30 ngày qua, người nhận chưa nhận được. Bấm để xem lý do và gửi lại.
+    {h.blockedAdmins.length > 0 && ` Email nhận đơn mới của cửa hàng (${h.blockedAdmins.join(', ')}) đang bị chặn gửi, nên đơn mới sẽ không được báo qua email.`}
+  </a>
+));
+const MailRow = ({ r, staff, loc }: { r: NotifRow; staff: Staff; loc?: MailFilter }) => {
+  const retrying = r.status === 'pending' && r.attempts > 0;
+  const error = r.status !== 'sent' && r.last_error;
+  return (
+    <tr>
+      <td>{fmtTime(r.created_at)}</td>
+      <td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td>
+      <td>{r.channel}</td>
+      <td>{r.subject}{error && <div class="mail-err"><strong>{mailErrorText(error)}</strong><small>Lỗi gốc: {error} ({r.attempts} lần thử)</small></div>}</td>
+      <td><span class={`st ${r.status === 'sent' ? 'st-completed' : r.status === 'failed' ? 'st-cancelled' : ''}`}>{retrying ? 'Đang thử lại' : MAIL_STATE[r.status]}</span></td>
+      <td class="mail-act">{r.status === 'failed' && <form method="post" action={`/quan-tri/thong-bao/gui-lai/${r.id}${loc ? `?loc=${loc}` : ''}`}><input type="hidden" name="_csrf" value={staff.csrf} /><button class="btn sm">Gửi lại</button></form>}</td>
+    </tr>
+  );
+};
+const MAIL_STATE: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };
+
+const MAIL_TABS: [MailFilter | undefined, string][] = [[undefined, 'Tất cả'], ['loi', 'Lỗi'], ['cho', 'Đang chờ'], ['gui', 'Đã gửi']];
+const MailTab = ({ staff, m }: { staff: Staff; m: MailList }) => {
+  const extra = { tab: 'email', ...(m.loc ? { loc: m.loc } : {}) };
+  const link = (loc?: MailFilter) => `/quan-tri/thong-bao?${new URLSearchParams({ tab: 'email', ...(loc ? { loc } : {}), ...(m.q ? { q: m.q } : {}) })}`;
+  return <>
+    <section class="ad-card toolbar">
+      <form class="ad-search" method="get" action="/quan-tri/thong-bao">{Object.entries(extra).map(([k, v]) => <input type="hidden" name={k} value={v} />)}<FindBox q={m.q} placeholder="Tìm email nhận, mã đơn, tiêu đề" /></form>
+      <div class="tabs">{MAIL_TABS.map(([loc, label]) => <a href={link(loc)} class={m.loc === loc ? 'on' : ''}>{label}</a>)}</div>
+    </section>
+    {m.rows.length === 0 ? (m.q || m.loc ? <EmptyList title="Không có thư nào khớp" text="Thử đổi từ khoá hoặc bỏ lọc trạng thái." /> : <EmptyList title="Chưa có thông báo nào được gửi" text="Email báo đơn mới và thay đổi đơn sẽ được liệt kê ở đây." />) : <>
+      <div class="table-wrap"><table class="mail-table">
+        <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>{m.rows.map((r) => <MailRow r={r} staff={staff} loc={m.loc} />)}</tbody>
+      </table></div>
+      <Pager base="/quan-tri/thong-bao" page={m.page} pages={m.pages} total={m.total} q={m.q} extra={extra} />
+    </>}
+  </>;
+};
 
 export function NotifyPage({ staff, tab, feed, owner, flash }: { staff: Staff; tab: NotifyTab; feed: Feed; owner?: NotifyOwnerData; flash?: Flash }) {
-  const ST: Record<string, string> = { pending: 'Đang chờ', sent: 'Đã gửi', failed: 'Lỗi' };
   const today = vnDay(Date.now()); const yesterday = vnDay(Date.now() - 86_400_000);
   const dayLabel = (at: number) => (vnDay(at) === today ? 'Hôm nay' : vnDay(at) === yesterday ? 'Hôm qua' : fmtDay(at));
   const days = new Map<string, FeedItem[]>();
   for (const i of feed.items) days.set(dayLabel(i.at), [...(days.get(dayLabel(i.at)) ?? []), i]);
-  const tabLink = (key: NotifyTab, label: string, n?: number) => <a href={key === 'moi' ? '/quan-tri/thong-bao' : `/quan-tri/thong-bao?tab=${key}`} class={tab === key ? 'on' : ''}>{label}{n != null && <b>{n}</b>}</a>;
+  const tabLink = (key: NotifyTab, label: string, n?: number | string) => <a href={key === 'moi' ? '/quan-tri/thong-bao' : `/quan-tri/thong-bao?tab=${key}`} class={tab === key ? 'on' : ''}>{label}{n != null && <b>{n}</b>}</a>;
   return (
     <AdminLayout title="Thông báo" staff={staff} nav="notify">
       <div class={owner && tab === 'cai-dat' ? 'ad-mid' : undefined}>
@@ -55,20 +97,14 @@ export function NotifyPage({ staff, tab, feed, owner, flash }: { staff: Staff; t
         {tab === 'moi' && feed.unread > 0 && <ReadAll staff={staff} cls="btn" label="Đánh dấu đã đọc hết" />}
       </PageHead>
       <FlashMsg f={flash} />
-      {owner && <div class="tabs">{tabLink('moi', 'Việc mới', feed.items.length)}{tabLink('email', 'Email đã gửi', owner.rows.length)}{tabLink('cai-dat', 'Cài đặt email')}</div>}
+      {owner && <MailAlert h={owner.health} />}
+      {owner && <div class="tabs">{tabLink('moi', 'Việc mới', feed.items.length)}{tabLink('email', 'Email đã gửi', owner.health.failing ? `${owner.health.failing} lỗi` : undefined)}{tabLink('cai-dat', 'Cài đặt email')}</div>}
       {tab === 'moi' && (feed.items.length === 0 ? <EmptyList title="Chưa có việc gì mới" text="Đơn mới và yêu cầu của khách sẽ hiện ở đây." /> : (
         <section class="ad-card nf-page">
           {[...days].map(([day, items]) => <><h2 class="nf-day">{day}</h2>{items.map((i) => <Item i={i} />)}</>)}
         </section>
       ))}
-      {owner && tab === 'email' && (owner.rows.length === 0 ? <EmptyList title="Chưa có thông báo nào được gửi" text="Email báo đơn mới và thay đổi đơn sẽ được liệt kê ở đây." /> : (
-        <div class="table-wrap"><table>
-          <thead><tr><th>Lúc</th><th>Gửi cho</th><th>Kênh</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
-          <tbody>{owner.rows.map((r) => (
-            <tr class={r.status === 'failed' ? 'off' : ''}><td>{fmtTime(r.created_at)}</td><td>{r.audience === 'customer' ? 'Khách' : 'Admin'}: {r.recipient}</td><td>{r.channel}</td><td>{r.subject}</td><td><span class={`st ${r.status === 'sent' ? 'st-completed' : r.status === 'failed' ? 'st-cancelled' : ''}`}>{ST[r.status]}</span></td></tr>
-          ))}</tbody>
-        </table></div>
-      ))}
+      {owner && tab === 'email' && <MailTab staff={staff} m={owner.mails} />}
       {owner && tab === 'cai-dat' && (
         <section class="ad-card nf-settings">
           <h2>Email nhận thông báo đơn mới và thay đổi đơn</h2>

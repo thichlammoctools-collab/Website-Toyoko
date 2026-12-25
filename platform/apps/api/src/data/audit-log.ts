@@ -11,7 +11,7 @@ export const AUDIT_TYPES: { key: string; label: string; entities: string[] }[] =
   { key: 'customer', label: 'Khách hàng, đại lý, công nợ', entities: ['customer_account', 'customer_group', 'dealer_application'] },
   { key: 'warranty', label: 'Bảo hành', entities: ['warranty', 'warranty_request', 'warranty_claim'] },
   { key: 'staff', label: 'Nhân viên, vai trò', entities: ['staff', 'role'] },
-  { key: 'other', label: 'Xuất file, cài đặt', entities: ['export', 'settings'] },
+  { key: 'other', label: 'Xuất file, cài đặt', entities: ['export', 'settings', 'notification'] },
 ];
 
 const PAGE = 30;
