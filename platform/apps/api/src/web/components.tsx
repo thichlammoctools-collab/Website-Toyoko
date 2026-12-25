@@ -1,5 +1,6 @@
 import type { ProductCard as Card } from '../data/catalog';
 import { Icon } from './icons';
+import { useSelling } from './selling';
 import { mediaUrl, vnd } from './format';
 
 /** Tên sản phẩm có dạng "Tên và mã – thông số (đi kèm)": thẻ hiện tên ở trên, thông số ở dòng nhỏ bên dưới. */
@@ -14,7 +15,8 @@ export function splitName(name: string): { title: string; spec: string } {
 function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: boolean; priority?: boolean; heading?: 'h2' | 'h3' }) {
   const off = p.price_compare && p.price_compare > p.price_min ? Math.round((1 - p.price_min / p.price_compare) * 100) : 0;
   const { title, spec } = splitName(p.name);
-  const canQuickAdd = (p.in_stock || p.allow_backorder === 1) && p.price_min > 0 && !!p.variant_id;
+  const selling = useSelling();
+  const canQuickAdd = selling.cart && (p.in_stock || (p.allow_backorder === 1 && selling.preorder)) && p.price_min > 0 && !!p.variant_id;
   const cartItem = canQuickAdd
     ? JSON.stringify({ variantId: p.variant_id, slug: p.slug, name: p.name, sku: p.variant_sku, price: p.price_min, image: mediaUrl(p.image_key), maxQty: p.allow_backorder === 1 ? 99 : Math.max(1, Math.min(99, p.available)) })
     : '';
@@ -36,7 +38,7 @@ function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: 
           {p.in_stock
             ? <span class="stock in">Còn hàng</span>
             : p.allow_backorder === 1
-              ? <span class="stock in">Nhận đặt trước</span>
+              ? <span class={selling.preorder ? 'stock in' : 'stock oos'}>{selling.preorder ? 'Nhận đặt trước' : 'Liên hệ đặt hàng'}</span>
               : <span class="stock oos">Tạm hết hàng</span>}
         </div>
         {canQuickAdd && (

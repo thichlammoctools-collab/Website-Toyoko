@@ -7,6 +7,7 @@ import { render } from './render';
 import { notFoundPage } from './error-pages';
 import { checkContact, getPreorderSummary, preorderQty, preorderTarget, submitPreorder } from '../data/preorders';
 import { clientIp, rateLimit } from '../lib/ratelimit';
+import { getStorefront } from '../data/storefront-config';
 import { ApiError } from '../lib/errors';
 
 export const preorderRoutes = new Hono<AppEnv>();
@@ -20,12 +21,13 @@ preorderRoutes.get('/dat-truoc/da-nhan/:id', async (c) => {
   const r = await getPreorderSummary(c.env.DB, c.req.param('id'));
   return r ? render(c, { title: 'Đã nhận yêu cầu đặt trước | Toyoko Quang Phú', canonical: '/dat-truoc/da-nhan', noindex: true }, <PreorderDonePage r={r} />, { private: true }) : notFoundPage(c);
 });
+const closed = async (c: Context<AppEnv>) => !(await getStorefront(c.env.DB)).selling.preorder;
 preorderRoutes.get('/dat-truoc/:slug', async (c) => {
   const sku = c.req.query('sku');
   const t = await preorderTarget(c.env.DB, c.req.param('slug'), sku);
   if (!t) return notFoundPage(c);
   // Hàng đã về hoặc mã ngừng nhận đặt: về trang sản phẩm để mua bình thường.
-  if (!t.variant) return c.redirect(productPath(t.product.slug, sku), 302);
+  if (!t.variant || await closed(c)) return c.redirect(productPath(t.product.slug, sku), 302);
   return preorderPage(c, t.product, t.variant, { quantity: preorderQty(c.req.query('sl')) });
 });
 preorderRoutes.post('/dat-truoc/:slug', async (c) => {
@@ -33,7 +35,7 @@ preorderRoutes.post('/dat-truoc/:slug', async (c) => {
   const sku = typeof f.sku === 'string' ? f.sku : undefined;
   const t = await preorderTarget(c.env.DB, c.req.param('slug'), sku);
   if (!t) return notFoundPage(c);
-  if (!t.variant) return c.redirect(productPath(t.product.slug, sku), 303);
+  if (!t.variant || await closed(c)) return c.redirect(productPath(t.product.slug, sku), 303);
   const quantity = preorderQty(f.sl);
   const who = checkContact(f);
   const form = { name: who.name, phone: who.rawPhone };

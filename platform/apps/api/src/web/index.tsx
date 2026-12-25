@@ -18,6 +18,8 @@ import { WarrantyActivatePage, WarrantyPage } from './warranty-pages';
 import { faqJsonLd, SimplePage } from './pages';
 import { HomePage } from './home-page';
 import { ListingPage, ProductPage } from './product-pages';
+import { POLICIES, PolicyPage, policyPath, WarrantyPolicy, type PolicyData } from './policy-pages';
+import { getStorefront } from '../data/storefront-config';
 import { breadcrumbLd } from './components';
 import { preorderRoutes } from './preorder-routes';
 import { feeds } from './feeds';
@@ -210,14 +212,20 @@ web.get('/san-pham/:slug', async (c) => {
 
 web.route('/', preorderRoutes);
 
-web.get('/gio-hang', (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage />));
+const policyData = async (c: Context<AppEnv>): Promise<PolicyData> => {
+  const [site, settings, { company }] = await Promise.all([getSite(c.env.DB), getShopSettings(c.env.DB), getStorefront(c.env.DB)]);
+  return { site, settings, company };
+};
+const phoneFor = async (c: Context<AppEnv>) => (await getSite(c.env.DB)).footer?.phone || DEFAULT_PHONE;
 
-web.get('/thanh-toan', async (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} settings={await getShopSettings(c.env.DB)} />, { private: true }));
+web.get('/gio-hang', async (c) => render(c, { title: 'Giỏ hàng | Toyoko Quang Phú', canonical: '/gio-hang', noindex: true }, <CartPage phone={await phoneFor(c)} />));
+
+web.get('/thanh-toan', async (c) => render(c, { title: 'Thanh toán | Toyoko Quang Phú', canonical: '/thanh-toan', noindex: true }, <CheckoutPage phone={await phoneFor(c)} provinces={PROVINCES.map((p) => ({ code: p.code, name: p.name }))} settings={await getShopSettings(c.env.DB)} />, { private: true }));
 web.get('/tra-cuu-don', (c) => render(c, { title: 'Tra cứu đơn hàng | Toyoko Quang Phú', canonical: '/tra-cuu-don', noindex: true }, <TrackPage code={(c.req.query('code') ?? '').slice(0, 20)} />, { private: true }));
 // Dữ liệu do account.js tải bằng phiên đăng nhập của khách, trang chỉ có khung.
 for (const v of ACCOUNT_VIEWS) web.get(v.path, (c) => render(c, { title: `${v.label} | Tài khoản Toyoko Quang Phú`, canonical: v.path, noindex: true }, <AccountPage view={v.key} provinces={PROVINCES} />, { private: true }));
 web.get('/tai-khoan/don-hang/:code', (c) => render(c, { title: 'Chi tiết đơn hàng | Tài khoản Toyoko Quang Phú', canonical: '/tai-khoan', noindex: true }, <AccountPage view="orders" code={c.req.param('code').slice(0, 20)} provinces={PROVINCES} />, { private: true }));
-web.get('/bao-hanh', (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn bảo hành và gửi yêu cầu bảo hành sản phẩm Toyoko.' }, <WarrantyPage />, { private: true }));
+web.get('/bao-hanh', async (c) => render(c, { title: 'Bảo hành điện tử | Toyoko Quang Phú', canonical: '/bao-hanh', description: 'Tra cứu thời hạn, gửi yêu cầu và xem chính sách bảo hành sản phẩm Toyoko: điều kiện, thời gian xử lý, nơi tiếp nhận.' }, <WarrantyPage policy={<WarrantyPolicy d={await policyData(c)} />} />, { private: true }));
 const activatePage = async (c: Context<AppEnv>, p: { form?: Record<string, unknown>; error?: string; sent?: boolean }, status: 200 | 409 | 422 | 429 = 200) => render(c,
   { title: 'Kích hoạt bảo hành | Toyoko Quang Phú', canonical: '/bao-hanh/kich-hoat', description: 'Quét mã QR hoặc mã vạch trên sản phẩm Toyoko để kích hoạt bảo hành điện tử.' },
   <WarrantyActivatePage skus={p.sent ? [] : await listWarrantySkus(c.env.DB)} {...p} />, { private: true, status });
@@ -238,6 +246,9 @@ web.post('/bao-hanh/kich-hoat', async (c) => {
 });
 web.get('/don-hang/:code', (c) => c.redirect(`/tra-cuu-don?code=${encodeURIComponent(c.req.param('code').slice(0, 20))}`, 302));
 
+/** Hồ sơ Google Maps của công ty (kho 234 Bình Thới), nhận diện bằng mã địa điểm nên không lệ thuộc tên tìm kiếm. */
+const MAP_LINK = 'https://www.google.com/maps?cid=7720636317936490038&hl=vi';
+const MAP_EMBED = `${MAP_LINK}&z=16&output=embed`;
 web.get('/lien-he', async (c) => {
   const site = await getSite(c.env.DB);
   const phone = site.footer?.phone || DEFAULT_PHONE;
@@ -250,6 +261,11 @@ web.get('/lien-he', async (c) => {
         {site.footer?.address && <div><dt>Địa chỉ</dt><dd>{raw(site.footer.address)}</dd></div>}
         {site.footer?.hours && <div><dt>Giờ làm việc</dt><dd>{site.footer.hours}</dd></div>}
       </dl>
+      <section class="box map">
+        <h2>Bản đồ tới kho Quang Phú</h2>
+        <iframe src={MAP_EMBED} title="Bản đồ Google tới Công ty TNHH Phát triển Quang Phú, 234 Bình Thới, TP.HCM" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <a class="btn btn-ghost" href={MAP_LINK} target="_blank" rel="noopener">Chỉ đường bằng Google Maps</a>
+      </section>
       <div class="acts"><a class="btn btn-ghost" href="/tra-cuu-don">Tra cứu đơn hàng</a><a class="btn btn-ghost" href="/bao-hanh">Bảo hành điện tử</a></div>
     </SimplePage>);
 });
@@ -285,12 +301,14 @@ web.post('/dai-ly', async (c) => {
   return c.redirect('/dai-ly?ok=1', 303);
 });
 
-const COMING: Record<string, string> = {
-  '/tin-tuc': 'Tin tức', '/chinh-sach/doi-tra': 'Chính sách đổi trả', '/chinh-sach/van-chuyen': 'Chính sách vận chuyển',
-};
-for (const [path, title] of Object.entries(COMING)) {
-  web.get(path, (c) => render(c, { title: `${title} | Toyoko Quang Phú`, canonical: path, noindex: true },
-    <SimplePage title={title}><p class="empty">Trang này đang được hoàn thiện. Vui lòng gọi hotline hoặc nhắn Zalo để được hỗ trợ ngay.</p></SimplePage>));
+for (const p of POLICIES) {
+  web.get(policyPath(p.slug), async (c) => render(c, {
+    title: `${p.title} | Toyoko Quang Phú`, canonical: policyPath(p.slug), description: p.description,
+    jsonLd: [breadcrumbLd(new URL(c.req.url).origin, [{ name: 'Trang chủ', href: '/' }, { name: p.title }])],
+  }, <PolicyPage p={p} d={await policyData(c)} />));
 }
+
+web.get('/tin-tuc', (c) => render(c, { title: 'Tin tức | Toyoko Quang Phú', canonical: '/tin-tuc', noindex: true },
+  <SimplePage title="Tin tức"><p class="empty">Trang này đang được hoàn thiện. Vui lòng gọi hotline hoặc nhắn Zalo để được hỗ trợ ngay.</p></SimplePage>));
 
 web.route('/', feeds);

@@ -32,7 +32,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="stylesheet" href="/assets/admin.css?v=50" />
-        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=7" />}
+        {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=8" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
         <script src="/assets/ios-install.js?v=1" defer></script>
@@ -80,8 +80,8 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
   );
 }
 
-type NavKey = 'home' | 'deliveries' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-shipping' | 'cfg-payment';
-const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit', 'cfg-shipping', 'cfg-payment'];
+type NavKey = 'home' | 'deliveries' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-storefront' | 'cfg-shipping' | 'cfg-payment';
+const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'groups', 'notify', 'staff', 'roles', 'audit', 'cfg-storefront', 'cfg-shipping', 'cfg-payment'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
 interface NavGroup { title: string; items: NavItem[]; settings?: boolean }
@@ -126,6 +126,7 @@ function navGroups(staff: Staff): NavGroup[] {
     // Ít dùng: nằm trong menu tài khoản ở đáy, không lẫn với việc hằng ngày.
     { title: 'Cài đặt', settings: true, items: [
       { key: 'groups', path: 'nhom-khach', label: 'Nhóm khách', icon: 'person', show: can(staff, 'customers.read') },
+      { key: 'cfg-storefront', path: 'cau-hinh-ban-hang', label: 'Bán hàng trên web', icon: 'store', show: owner },
       { key: 'cfg-shipping', path: 'cau-hinh-van-chuyen', label: 'Vận chuyển', icon: 'truck', show: owner },
       { key: 'cfg-payment', path: 'cau-hinh-thanh-toan', label: 'Thanh toán', icon: 'card', show: owner },
       { key: 'notify', path: 'thong-bao', label: 'Thông báo', icon: 'bell', show: owner },
