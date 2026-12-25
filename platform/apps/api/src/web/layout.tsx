@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx';
+import { FAVICON, Logo, LOGO_192, LOGO_512, TOUCH_ICON } from './brand';
 import { raw } from 'hono/html';
 import type { Category, SiteConfig } from '../data/catalog';
 import type { CompanyInfo } from '../data/storefront-config';
@@ -41,10 +42,10 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
   const footDesc = (site.footer?.desc || `${company.name} – nhà nhập khẩu và phân phối thương hiệu Toyoko tại Việt Nam.`).replace(/📍\s*/gu, '');
   const addresses = (site.footer?.address ?? '').split(/\s*\|\s*/).filter(Boolean);
   const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
-  const ogImage = abs(seo.image) || origin + '/assets/logo-512.png';
+  const ogImage = abs(seo.image) || origin + LOGO_512;
   const org = {
     '@context': 'https://schema.org', '@type': 'Organization', name: company.name, taxID: company.taxCode || undefined, brand: 'Toyoko',
-    url: origin, logo: origin + '/assets/logo.png', telephone: phone, email: site.footer?.email,
+    url: origin, logo: origin + LOGO_192, telephone: phone, email: site.footer?.email,
     address: site.footer?.address ? { '@type': 'PostalAddress', streetAddress: site.footer.address, addressCountry: 'VN' } : undefined,
   };
   return (
@@ -76,14 +77,14 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         {seo.description && <meta name="twitter:description" content={seo.description} />}
         <meta name="twitter:image" content={ogImage} />
         <meta name="theme-color" content="#c9131c" />
-        <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+        <link rel="icon" href={FAVICON} type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
-        <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" href={TOUCH_ICON} />
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/ios-install.js?v=1" defer></script>
+        <script src="/assets/ios-install.js?v=2" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=33" />
+        <link rel="stylesheet" href="/assets/app.css?v=34" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -93,7 +94,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <header class="hdr">
           <div class="wrap hdr-row">
             <a href="/" class="logo" aria-label="Trang chủ Toyoko Quang Phú">
-              <span>TOYOKO<small>Quang Phú</small></span>
+              <Logo sub="Quang Phú" />
             </a>
             <form class="search" action="/tim-kiem" method="get" role="search">
               <button type="submit" aria-label="Tìm"><Icon name="search" /></button>
@@ -124,7 +125,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <footer class="ftr">
           <div class="wrap ftr-grid">
             <div class="ftr-about">
-              <div class="logo logo-light"><span>TOYOKO<small>Quang Phú</small></span></div>
+              <div class="logo logo-light"><Logo sub="Quang Phú" /></div>
               {/* Nội dung chân trang do admin nhập, cho phép HTML cơ bản (liên kết, xuống dòng) */}
               <p>{raw(footDesc)}</p>
             </div>

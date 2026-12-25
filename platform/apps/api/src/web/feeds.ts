@@ -1,4 +1,5 @@
 /** Tệp cho máy tìm kiếm, trợ lý AI và trình duyệt: robots.txt, sitemap.xml, llms.txt, manifest. */
+import { LOGO_192, LOGO_512 } from './brand';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { listCategories } from '../data/catalog';
@@ -68,5 +69,5 @@ feeds.get('/llms.txt', async (c) => {
 feeds.get('/manifest.webmanifest', (c) => c.json({
   name: 'Toyoko Quang Phú', short_name: 'Toyoko', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#c9131c', lang: 'vi',
   id: '/', scope: '/', description: 'Dụng cụ và máy công cụ Toyoko chính hãng, giao hàng toàn quốc',
-  icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
+  icons: [{ src: LOGO_192, sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: LOGO_512, sizes: '512x512', type: 'image/png', purpose: 'any' }],
 }, 200, { 'Cache-Control': 'public, max-age=86400' }));

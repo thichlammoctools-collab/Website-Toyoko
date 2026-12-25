@@ -1,4 +1,5 @@
 /** Bản in A4 của một bảng số liệu, dùng chung cho báo cáo và các danh sách. */
+import { LOGO } from '../web/brand';
 import { raw } from 'hono/html';
 import { hasTotal, sumOf, type CellKind, type CellValue, type Sheet, type Table } from '../lib/xlsx';
 import { vnDay } from '../lib/vn-time';
@@ -42,7 +43,7 @@ export function PrintDoc({ title, filename, lines, notes, notice, sheets, back, 
         <nav class="bar" aria-label="Tuỳ chọn in"><a href={back}>← {backLabel}</a><a href={excel}>Tải Excel</a><button type="button" data-print>In hoặc lưu PDF</button></nav>
         {notice && <p class="warn" role="alert">{notice}</p>}
         <main class={wide ? 'sheet bao-cao ngang' : 'sheet bao-cao'}>
-          <header class="top"><img src="/assets/logo.png" alt="" /><strong>Công ty TNHH Quang Phú</strong></header>
+          <header class="top"><img src={LOGO} alt="" /><strong>Công ty TNHH Quang Phú</strong></header>
           <h1>{title}</h1>
           {lines.map((l) => <p>{l}</p>)}
           {notes && <p class="notes">{notes}</p>}

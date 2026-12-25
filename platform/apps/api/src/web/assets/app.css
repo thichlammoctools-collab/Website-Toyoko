@@ -36,10 +36,10 @@ button,input{font:inherit}
 /* Đầu trang */
 .hdr{position:sticky;top:0;z-index:20;background:#fff;box-shadow:0 1px 0 var(--line)}
 .hdr-row{display:grid;align-items:center}
-.logo{grid-area:logo;text-decoration:none;font-weight:800;color:var(--red);font-size:1.8125rem;line-height:35px}
-.logo span{display:block}
+.logo{grid-area:logo;text-decoration:none}
+.logo span{display:block}.logo img{display:block;width:124px;height:auto}
 .logo small{display:block;margin-top:1px;font-size:.625rem;line-height:12px;font-weight:700;letter-spacing:0;text-transform:uppercase;color:var(--muted)}
-.logo-light{color:#fff;font-size:1.875rem;letter-spacing:-.9px}.logo-light small{color:#ff9ba2;font-size:.6875rem;margin-top:9px}
+.logo-light img{width:150px}.logo-light small{color:#ff9ba2;font-size:.6875rem;margin-top:8px}
 .search{grid-area:search;display:flex;align-items:center;height:46px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .search:focus-within{border-color:var(--red)}
 .search input{flex:1;min-width:0;height:100%;border:0;background:transparent;padding:0 14px 0 0;outline:none;font-weight:500;font-size:.875rem}
@@ -152,7 +152,7 @@ body{min-height:100vh;min-height:100dvh}
 .tabbar{display:none}
 @media (max-width:959.98px){
   .hdr-row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo search cart";gap:10px;padding-top:8px;padding-bottom:8px}
-  .hdr .logo{font-size:1.25rem;line-height:22px}
+  .hdr .logo img{width:84px}
   .hdr .logo small{font-size:.5625rem;margin-top:0}
   .search{height:42px}
   .search input{font-size:1rem}
@@ -167,7 +167,7 @@ body{min-height:100vh;min-height:100dvh}
   /* Trang chủ và trang sản phẩm: hàng logo có Tài khoản và Giỏ hàng, ô tìm kiếm một hàng riêng, hotline cuộn theo trang */
   .hdr-lg .hdr{box-shadow:none}
   .hdr-lg .hdr-row{grid-template-areas:"logo account cart" "search search search";grid-template-columns:minmax(0,1fr) auto auto;gap:10px 8px;padding-top:10px;padding-bottom:4px}
-  .hdr-lg .hdr .logo{font-size:1.625rem;line-height:30px;letter-spacing:-.55px}
+  .hdr-lg .hdr .logo img{width:112px}
   .hdr-lg .hdr .logo small{margin-top:1px}
   .hdr-lg .search{height:48px;background:#f0f2f5}
   .hdr-lg .hdr-user,.hdr-lg .cart-btn{display:flex;flex-direction:column;justify-content:center;gap:3px;width:56px;height:48px;padding:0;border-radius:8px;font-size:.5625rem;line-height:12px}
@@ -613,7 +613,7 @@ body{min-height:100vh;min-height:100dvh}
   .po-back{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 6px;font-size:.875rem;font-weight:600;text-decoration:none}
   .po-back span{font-size:1.0625rem}
   .po-step{color:var(--muted);font-size:.875rem;font-weight:600}
-  .po-head .logo{font-size:1.5625rem;line-height:28px;letter-spacing:-.45px;text-align:right}
+  .po-head .logo{text-align:right}.po-head .logo img{width:104px;margin-left:auto}
   .po-head .logo small{font-size:.5625rem;line-height:11px}
   .bare{display:flex;flex-direction:column}
   .bare main,.po{display:flex;flex-direction:column;flex:1}

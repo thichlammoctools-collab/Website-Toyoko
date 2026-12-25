@@ -1,4 +1,5 @@
 import { DEFAULT_SHIPPING, type ShippingConfig } from '@toyoko/shared';
+import { LOGO_512 } from './brand';
 import type { ProductCard, ProductDetail, Variant } from '../data/catalog';
 import { RETURN_DAYS } from './policy-pages';
 import { mediaUrl, SITE_NAME, vnd } from './format';
@@ -119,7 +120,7 @@ export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()
     mpn: v?.sku,
     gtin,
     brand: { '@type': 'Brand', name: p.brand },
-    image: p.images.length ? p.images.map((i) => origin + mediaUrl(i.r2_key)) : [`${origin}/assets/logo-512.png`],
+    image: p.images.length ? p.images.map((i) => origin + mediaUrl(i.r2_key)) : [origin + LOGO_512],
     description,
     category: p.category_name || undefined,
     additionalProperty: p.specs.length ? p.specs.map((s) => ({ '@type': 'PropertyValue', name: s.name, value: s.value })) : undefined,

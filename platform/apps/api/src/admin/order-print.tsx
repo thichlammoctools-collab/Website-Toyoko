@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { LOGO } from '../web/brand';
 import { getCookie, setCookie } from 'hono/cookie';
 import { raw } from 'hono/html';
 import type { Child } from 'hono/jsx';
@@ -60,7 +61,7 @@ function OrderSheet({ d, shop, qr, company, due, showPaid }: Doc & { showPaid: b
   return (
     <>
       <header class="head">
-        <img src="/assets/logo.png" alt="" />
+        <img src={LOGO} alt="" />
         <div class="shop"><strong>{shop.name}</strong>{shop.address && <span>{shop.address}</span>}<span>Điện thoại: {shop.phone}</span></div>
         <div class="code"><Qr text={qr} /></div>
       </header>
@@ -102,7 +103,7 @@ function ShippingLabel({ d, shop, qr, company, due, shipment }: Doc & { shipment
   return (
     <>
       <header class="head">
-        <img src="/assets/logo.png" alt="" />
+        <img src={LOGO} alt="" />
         <div class="shop"><strong>{shipment ? CARRIER[shipment.carrier] ?? shipment.carrier : 'Đơn vận chuyển'}</strong>{shipment?.tracking_code && <span>Mã vận đơn: <b>{shipment.tracking_code}</b></span>}<span>Mã đơn: <b>{o.code}</b></span><span>Ngày đặt {fmtDay(o.created_at)}</span></div>
         <div class="code"><Qr text={qr} /></div>
       </header>

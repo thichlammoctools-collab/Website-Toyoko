@@ -194,6 +194,9 @@ describe('tệp tĩnh', () => {
     expect(jsText).toContain('Số lượng phải từ 1 trở lên');
     expect(jsText).toContain('data-coupon-msg');
     expect((await get('/assets/logo.png')).headers.get('content-type')).toBe('image/png');
+    expect((await get('/assets/logo.svg')).headers.get('content-type')).toBe('image/svg+xml');
+    for (const path of ['/', '/quan-tri/dang-nhap']) expect(await (await get(path)).text()).toContain('/assets/favicon.svg?v=');
+    expect(await (await get('/')).text()).toContain('<img src="/assets/logo.svg?v=1" alt="TOYOKO"');
     const font = await get('/assets/inter-vietnamese.woff2');
     expect(font.headers.get('content-type')).toBe('font/woff2');
     expect(new Uint8Array(await font.arrayBuffer()).slice(0, 4)).toEqual(new TextEncoder().encode('wOF2'));

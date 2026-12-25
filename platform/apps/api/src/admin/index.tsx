@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { LOGO_192, LOGO_512 } from '../web/brand';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { ApiError, errorResponse, isPageFault, logFault } from '../lib/errors';
@@ -51,7 +52,7 @@ admin.use('*', async (c, next) => {
 });
 admin.get('/manifest.webmanifest', (c) => c.json({
   id: '/quan-tri/', name: 'Toyoko Quản lý', short_name: 'Quản lý', start_url: '/quan-tri/tong-quan', scope: '/quan-tri/', display: 'standalone', background_color: '#ffffff', theme_color: '#d70000', lang: 'vi',
-  icons: [{ src: '/assets/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/assets/logo-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
+  icons: [{ src: LOGO_192, sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: LOGO_512, sizes: '512x512', type: 'image/png', purpose: 'any' }],
 }, 200, { 'Content-Type': 'application/manifest+json' }));
 admin.get('/', (c) => c.redirect('/quan-tri/tong-quan', 302));
 
