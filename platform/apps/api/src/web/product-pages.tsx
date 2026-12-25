@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { DEFAULT_PHONE, mediaUrl, telHref, vnd, zaloHref } from './format';
 import { isPreorder } from '../data/preorders';
 import { useSelling } from './selling';
+import { parseProductText } from './product-text';
 import { PromoNote } from './promo';
 import { raw } from 'hono/html';
 
@@ -73,9 +74,13 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
   const stock = stockText && <span class={v!.available > 0 || preorder ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key), maxQty }) : '';
   const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
-  // "Thông số sản phẩm:" là tiêu đề còn sót trong mô tả ngắn cũ, không có nội dung.
-  const short = p.short_description && !/^thông số( sản phẩm)?:?$/i.test(p.short_description.trim()) ? p.short_description : '';
-  const specs = realSpecs(p);
+  const text = parseProductText(p.short_description);
+  // Thông số nhập riêng được ưu tiên; dòng trùng tên trong mô tả và "Tên sản phẩm" (đã là tiêu đề trang) thì bỏ.
+  const own = realSpecs(p);
+  const key = (name: string) => name.trim().toLowerCase();
+  const known = new Set(['tên sản phẩm', ...own.map((x) => key(x.name))]);
+  const specs = [...own, ...text.specs.filter((x) => !known.has(key(x.name)))];
+  const hasText = text.intro.length > 0 || text.lists.length > 0 || !!p.description_html;
   const has = (re: RegExp) => specs.some((x) => re.test(x.name.trim()));
   const rows = [
     ...(v && !has(/^(mã|mã sản phẩm|model)$/i) ? [{ name: 'Mã sản phẩm', value: v.sku }] : []),
@@ -141,7 +146,6 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
               ))}
             </div>
           )}
-          {short && <p class="pd-short">{short}</p>}
           <hr />
           {preorder ? (
             <form class="pd-order" action={`/dat-truoc/${p.slug}`} method="get">
@@ -160,20 +164,35 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
           {canBuy && <p class="error" data-qty-error role="alert" hidden></p>}
           <p class="pd-help">{preorder ? 'Tư vấn đặt trước' : 'Tư vấn mua hàng'}: <a href={telHref(phone)}>{phone}</a></p>
         </div>
-        <section class="pd-box pd-specs">
-          <h2>Thông tin sản phẩm</h2>
-          <table class="specs"><tbody>{rows.map((x) => <tr><th scope="row">{x.name}</th><td>{x.value}</td></tr>)}</tbody></table>
+      </div>
+
+      {hasText && (
+        <section class="pd-box pd-sec pd-desc">
+          <h2>Mô tả sản phẩm</h2>
+          {text.intro.map((x) => <p class="pd-intro">{x}</p>)}
+          {text.lists.length > 0 && (
+            <div class="pd-lists">
+              {text.lists.map((l) => (
+                <div><h3>{l.title}</h3><ul>{l.items.map((x) => <li><Icon name="check" size={18} /><span>{x}</span></li>)}</ul></div>
+              ))}
+            </div>
+          )}
+          {p.description_html && <div class="prose">{raw(p.description_html)}</div>}
         </section>
-        <section class="pd-warranty">
+      )}
+      <section class="pd-box pd-sec pd-specs">
+        <h2>Thông số kỹ thuật</h2>
+        <dl>{rows.map((x) => <div><dt>{x.name}</dt><dd>{x.value}</dd></div>)}</dl>
+      </section>
+      <section class="pd-sec pd-warranty">
+        <div>
           <span class="pd-wtag"><Icon name="shield" size={15} />Bảo hành điện tử</span>
           <h2>Bảo hành {p.warranty_months} tháng</h2>
           <p>Kích hoạt và tra cứu bảo hành bằng số điện thoại.</p>
-          <div class="pd-wcta"><a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành</a><a href="/bao-hanh" class="btn btn-line">Tra cứu bảo hành</a></div>
           <small>Hỗ trợ kỹ thuật qua Zalo và điện thoại: <a href={telHref(phone)}>{phone}</a></small>
-        </section>
-      </div>
-
-      {p.description_html && <section class="pd-box pd-sec prose"><h2>Mô tả sản phẩm</h2>{raw(p.description_html)}</section>}
+        </div>
+        <div class="pd-wcta"><a href="/bao-hanh/kich-hoat" class="btn">Kích hoạt bảo hành</a><a href="/bao-hanh" class="btn btn-line">Tra cứu bảo hành</a></div>
+      </section>
       {p.faqs.length > 0 && (
         <section class="pd-box pd-sec">
           <h2>Câu hỏi thường gặp</h2>

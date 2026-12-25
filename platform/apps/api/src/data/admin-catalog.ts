@@ -69,7 +69,7 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
   const status = String(f.status || 'draft');
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành', true) ?? 6;
-  const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
+  const short = String(f.short_description ?? '').trim().slice(0, 5000) || null;
   const desc = sanitizeDescriptionHtml(String(f.description_html ?? '').trim().slice(0, 20000)) || null;
   const sku = parseSku(f.sku);
   const variantName = String(f.variant_name ?? '').trim().slice(0, 100) || null;
@@ -124,7 +124,7 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
   const status = String(f.status);
   if (!['draft', 'active', 'hidden', 'discontinued'].includes(status)) throw new ApiError(422, 'bad_status', 'Trạng thái không hợp lệ');
   const warranty = intIn(f.warranty_months, 0, 120, 'Thời gian bảo hành')!;
-  const short = String(f.short_description ?? '').trim().slice(0, 500) || null;
+  const short = String(f.short_description ?? '').trim().slice(0, 5000) || null;
   const desc = 'description_html' in f ? (sanitizeDescriptionHtml(String(f.description_html ?? '').trim().slice(0, 20000)) || null) : before.description_html;
   const metaTitle = f.meta_title !== undefined ? (String(f.meta_title ?? '').trim().slice(0, 160) || null) : before.meta_title;
   const metaDesc = f.meta_description !== undefined ? (String(f.meta_description ?? '').replace(/\s+/g, ' ').trim().slice(0, 320) || null) : before.meta_description;
