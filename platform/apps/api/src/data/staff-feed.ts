@@ -3,10 +3,11 @@ import { vnMonth } from '../lib/vn-time';
 import { eventText, levelText, MY_SALES_PATH, worthTelling } from './bonus-push';
 import { bonusEvents, monthStart } from './bonus';
 import { myDeliveries } from './deliveries';
+import { MAIL_TROUBLE } from './notifications';
 
 /** Việc mới hiện ở chuông thông báo. Lấy thẳng từ dữ liệu nghiệp vụ nên việc xử lý xong thì tự biến mất. */
-export interface FeedItem { kind: 'retail' | 'dealer' | 'warranty' | 'preorder' | 'refund' | 'application' | 'sale' | 'level' | 'delivery'; title: string; detail: string; note?: string; href: string; at: number; unread: boolean }
-export interface FeedPerms { /** Ghi nhận tiền của đơn. */ pay: boolean; /** Xác nhận đơn, gọi khách đặt trước. */ confirm: boolean; pack: boolean; /** Đơn được giao cho chính người này. */ deliver: boolean; warranty: boolean; refunds: boolean; applications: boolean; /** Nhân viên này được tính thưởng: báo từng lần cộng, trừ và lúc lên mức. */ bonus?: boolean }
+export interface FeedItem { kind: 'retail' | 'dealer' | 'warranty' | 'preorder' | 'refund' | 'application' | 'sale' | 'level' | 'delivery' | 'mail'; title: string; detail: string; note?: string; href: string; at: number; unread: boolean }
+export interface FeedPerms { /** Ghi nhận tiền của đơn. */ pay: boolean; /** Xác nhận đơn, gọi khách đặt trước. */ confirm: boolean; pack: boolean; /** Đơn được giao cho chính người này. */ deliver: boolean; warranty: boolean; refunds: boolean; applications: boolean; /** Nhân viên này được tính thưởng: báo từng lần cộng, trừ và lúc lên mức. */ bonus?: boolean; /** Báo khi email hoặc Telegram gửi lỗi. */ mail?: boolean }
 export interface Feed { items: FeedItem[]; unread: number; more: boolean }
 
 const LIMIT = 50;
@@ -35,6 +36,10 @@ export async function staffFeed(db: D1Database, p: FeedPerms, staffId: string, n
   if (p.applications) jobs.push(list<{ name: string; phone: string; company_name: string | null; created_at: number }>(
     "SELECT name, phone, company_name, created_at FROM dealer_applications WHERE status = 'new' AND created_at >= ? ORDER BY created_at DESC LIMIT ?",
     (r) => ({ kind: 'application', title: 'Đăng ký đại lý mới', detail: [r.name, r.phone, r.company_name].filter(Boolean).join(' · '), href: '/quan-tri/dang-ky-dai-ly?loc=moi', at: r.created_at })));
+
+  if (p.mail) jobs.push(list<{ n: number; at: number; one: string }>(
+    `SELECT COUNT(*) AS n, MAX(created_at) AS at, recipient AS one FROM notifications WHERE ${MAIL_TROUBLE} AND created_at >= ? HAVING n > 0 LIMIT ?`,
+    (r) => ({ kind: 'mail', title: `${r.n} thư thông báo gửi lỗi`, detail: r.n === 1 ? `Người nhận ${r.one} chưa nhận được` : `Gần nhất: ${r.one}`, href: '/quan-tri/thong-bao?tab=email&loc=loi', at: r.at })));
 
   if (p.bonus) jobs.push(bonusEvents(db, staffId, monthStart(vnMonth(from))).then((list) => list.filter((e) => e.at >= from).flatMap((e): Row[] => [
     ...(e.levelUp ? [{ kind: 'level' as const, ...levelText(e), href: MY_SALES_PATH, at: e.at }] : []),

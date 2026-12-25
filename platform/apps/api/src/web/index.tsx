@@ -207,7 +207,7 @@ web.get('/san-pham/:slug', async (c) => {
       availability: inStock ? 'in stock' : 'out of stock',
     },
     jsonLd: [productJsonLd(origin, p, undefined, sku, shipping), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
-  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 8)} site={site} sku={sku} />);
+  }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 4)} site={site} sku={sku} />);
 });
 
 web.route('/', preorderRoutes);

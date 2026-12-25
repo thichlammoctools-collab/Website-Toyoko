@@ -83,7 +83,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <script src="/assets/ios-install.js?v=1" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=31" />
+        <link rel="stylesheet" href="/assets/app.css?v=32" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
