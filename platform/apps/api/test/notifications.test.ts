@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { createOrder, transitionOrder } from '../src/data/orders';
-import { dispatchDue, enqueueFromEvents, getNotifyEmails, setNotifyEmails } from '../src/data/notifications';
+import { dispatchDue, enqueueFromEvents, getNotifyEmails, mailHealth, listNotifications, resendNotification, setNotifyEmails } from '../src/data/notifications';
+import { mailErrorText } from '../src/lib/mail-error';
+import { staffFeed } from '../src/data/staff-feed';
 import type { Env } from '../src/env';
 
 const now = Date.now();
@@ -73,5 +75,31 @@ describe('thông báo đơn hàng', () => {
     for (let i = 0; i < 6; i++) { await dispatchDue(env.DB, cfg, t, fakeFetch(true)); t += 3 * 3600_000; }
     const failed = await env.DB.prepare("SELECT COUNT(*) AS c FROM notifications n JOIN orders o ON o.id = n.order_id WHERE o.code = ? AND n.status = 'failed'").bind(o.code).first<{ c: number }>();
     expect(failed!.c).toBeGreaterThan(0);
+  });
+  it('địa chỉ bị chặn: báo lỗi ngay kèm mã lỗi, có cảnh báo, gửi lại một lần rồi hết cảnh báo', async () => {
+    await env.DB.prepare('DELETE FROM notifications').run();
+    const o = await mk('chan@x.vn');
+    const blocked = { ...cfg, TELEGRAM_BOT_TOKEN: undefined, EMAIL: { send: async () => { throw Object.assign(new Error('This email address has been suppressed'), { code: 'E_RECIPIENT_SUPPRESSED' }); } } } as Env;
+    await env.DB.prepare('DELETE FROM order_events WHERE order_id != (SELECT id FROM orders WHERE code = ?)').bind(o.code).run();
+    await enqueueFromEvents(env.DB, blocked);
+    expect((await dispatchDue(env.DB, blocked)).failed).toBe(2);
+    const { rows } = await listNotifications(env.DB, { loc: 'loi', page: 1 });
+    expect((await listNotifications(env.DB, { q: 'chan@x.vn', page: 9 }))).toMatchObject({ total: 1, page: 1 });
+    expect((await listNotifications(env.DB, { loc: 'gui', page: 1 })).total).toBe(0);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ status: 'failed', attempts: 1, last_error: 'E_RECIPIENT_SUPPRESSED: This email address has been suppressed' });
+    expect(mailErrorText(rows[0]!.last_error!)).toContain('bị chặn gửi');
+    expect(await mailHealth(env.DB)).toEqual({ failing: 2, blockedAdmins: ['chu@toyoko.vn'] });
+    const none = { pay: false, confirm: false, pack: false, deliver: false, warranty: false, refunds: false, applications: false };
+    expect((await staffFeed(env.DB, { ...none, mail: true }, 's')).items).toMatchObject([{ kind: 'mail', title: '2 thư thông báo gửi lỗi' }]);
+    expect((await staffFeed(env.DB, none, 's')).items).toEqual([]);
+
+    for (const r of rows) await resendNotification(env.DB, 'x', r.id);
+    await expect(resendNotification(env.DB, 'x', rows[0]!.id)).rejects.toMatchObject({ code: 'not_failed' });
+    calls.length = 0;
+    expect((await dispatchDue(env.DB, cfg)).sent).toBe(2);
+    expect(calls).toHaveLength(2);
+    expect(await mailHealth(env.DB)).toEqual({ failing: 0, blockedAdmins: [] });
+    expect((await staffFeed(env.DB, { ...none, mail: true }, 's')).items).toEqual([]);
   });
 });

@@ -47,4 +47,20 @@ describe('chuông thông báo', () => {
     await markFeedRead(env.DB, ownerId, Date.now() - 90_000);
     expect((await staffFeed(env.DB, ALL, ownerId)).unread).toBe(1);
   });
+
+  it('thư lỗi: chủ cửa hàng thấy lý do và gửi lại được, người khác không', async () => {
+    await env.DB.prepare("INSERT INTO notifications (id, dedupe_key, audience, channel, recipient, subject, body, status, attempts, last_error, next_try_at, created_at) VALUES ('nm1','nm1','customer','email','khach-loi@x.vn','Đơn QP1','b','failed',5,'E_DELIVERY_FAILED: 550 no <mailbox>',0,?)").bind(Date.now()).run();
+    const html = await (await web('/quan-tri/thong-bao?tab=email&loc=loi', { headers: { cookie: owner } })).text();
+    for (const t of ['khach-loi@x.vn', 'Hộp thư nhận từ chối thư.', '550 no &lt;mailbox&gt;', '1 thư gửi lỗi']) expect(html).toContain(t);
+    expect(await (await web('/quan-tri/thong-bao/moi', { headers: { cookie: owner } })).text()).toContain('1 thư thông báo gửi lỗi');
+    const send = async (cookie: string) => {
+      const csrf = /name="_csrf" value="([^"]+)"/.exec(await (await web('/quan-tri/tai-khoan', { headers: { cookie } })).text())![1]!;
+      return web('/quan-tri/thong-bao/gui-lai/nm1?loc=loi', { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf }).toString() });
+    };
+    expect((await send(stock)).status).toBe(403);
+    const r = await send(owner);
+    expect(r.status).toBe(303); expect(r.headers.get('location')).toContain('tab=email&loc=loi&ok=');
+    expect(await env.DB.prepare("SELECT status, attempts FROM notifications WHERE id = 'nm1'").first()).toEqual({ status: 'pending', attempts: 0 });
+    expect((await send(owner)).headers.get('location')).toContain('err=');
+  });
 });
