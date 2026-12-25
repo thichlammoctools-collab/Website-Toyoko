@@ -111,7 +111,7 @@
     });
     if (found.length > 30) results.appendChild(el('p', 'muted', 'Còn ' + (found.length - 30) + ' sản phẩm khác, gõ thêm để lọc.'));
   }
-  /** Lời báo ngay dưới một ô; kind là 'ok' hoặc 'bad'. */
+  /** Lời báo ngay dưới một ô; kind là 'fine' hoặc 'bad'. */
   function say(id, message, kind) { var n = $(id); n.textContent = message || ''; n.className = 'on-note' + (message && kind ? ' ' + kind : ''); }
   function why(v) { return v.price ? 'đã hết hàng trong kho' : 'chưa có giá bán'; }
   /** Nút Thêm sản phẩm: còn đúng một sản phẩm khớp thì thêm luôn, còn lại thì nói rõ phải làm gì. */
@@ -131,7 +131,7 @@
     var line = cart.find(function (l) { return l.v === v; });
     if (line) line.qty = Math.max(line.qty, Math.min(line.qty + 1, maxQty(v))); else cart.push(line = { v: v, qty: 1, kind: 'amount', discount: '', note: '' });
     search.value = ''; results.hidden = true;
-    renderCart(); say('on-add-note', 'Đã thêm ' + v.name + ', số lượng ' + line.qty + '.', 'ok');
+    renderCart(); say('on-add-note', 'Đã thêm ' + v.name + ', số lượng ' + line.qty + '.', 'fine');
     return line;
   }
   $('on-scan').addEventListener('click', function () {
@@ -243,14 +243,14 @@
       if (q.discount - q.groupDiscount > 0) row('Mã giảm giá', '−' + vnd(q.discount - q.groupDiscount));
       row('Phí giao hàng', needProvince ? 'Chọn tỉnh/thành' : q.shippingFee ? vnd(q.shippingFee) : 'Miễn phí');
       row(needProvince ? 'Tổng (chưa gồm phí giao)' : 'Tổng cộng', vnd(q.total - (needProvince ? q.shippingFee : 0)), 'sum');
-      if (q.coupon) say('on-coupon-note', q.coupon.applied ? 'Đã áp dụng mã ' + q.coupon.code + (q.discount - q.groupDiscount > 0 ? ', giảm ' + vnd(q.discount - q.groupDiscount) + '.' : '.') : q.coupon.message, q.coupon.applied ? 'ok' : 'bad');
+      if (q.coupon) say('on-coupon-note', q.coupon.applied ? 'Đã áp dụng mã ' + q.coupon.code + (q.discount - q.groupDiscount > 0 ? ', giảm ' + vnd(q.discount - q.groupDiscount) + '.' : '.') : q.coupon.message, q.coupon.applied ? 'fine' : 'bad');
     }).catch(function (e) { if (seq === quoteSeq) { say('on-coupon-note', ''); totals.textContent = ''; errEl.textContent = e.message; } });
   }
 
   /** Chưa có sản phẩm thì chưa tính giá được, nhưng vẫn báo ngay mã có dùng được không. */
   function checkCode(seq) {
     say('on-coupon-note', 'Đang kiểm tra mã…');
-    call(BASE + '/kiem-ma', new FormData(form)).then(function (r) { if (seq === quoteSeq) say('on-coupon-note', r.message, r.ok ? 'ok' : 'bad'); }, function (e) { if (seq === quoteSeq) say('on-coupon-note', e.message, 'bad'); });
+    call(BASE + '/kiem-ma', new FormData(form)).then(function (r) { if (seq === quoteSeq) say('on-coupon-note', r.message, r.ok ? 'fine' : 'bad'); }, function (e) { if (seq === quoteSeq) say('on-coupon-note', e.message, 'bad'); });
   }
   function applyCode() {
     if (!fld.couponCode.value.trim()) { say('on-coupon-note', 'Nhập mã giảm giá trước.', 'bad'); fld.couponCode.focus(); return; }
