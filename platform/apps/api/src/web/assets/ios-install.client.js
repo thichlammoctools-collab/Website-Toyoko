@@ -40,12 +40,12 @@
   function start() {
     var bar = document.createElement('section');
     bar.className = 'ios-bar'; bar.setAttribute('aria-label', 'Cài ứng dụng');
-    bar.innerHTML = '<button type="button" class="ios-x" aria-label="Đóng thông báo cài app">×</button><img src="/assets/apple-touch-icon.png" alt="" width="44" height="44">'
+    bar.innerHTML = '<button type="button" class="ios-x" aria-label="Đóng thông báo cài app">×</button><img src="/assets/apple-touch-icon.png?v=2" alt="" width="44" height="44">'
       + '<div class="ios-txt"><b>Cài app ' + name + '</b><span>' + (staff ? 'Mở nhanh từ màn hình chính' : 'Miễn phí, mua nhanh hơn') + '</span></div><button type="button" class="ios-go">Cài app</button>';
 
     var dlg = document.createElement('dialog');
     dlg.className = 'ios-dlg'; dlg.setAttribute('aria-labelledby', 'ios-title');
-    dlg.innerHTML = '<div class="ios-head"><img src="/assets/apple-touch-icon.png" alt="" width="48" height="48"><div><h2 id="ios-title">' + (inApp ? 'Mở bằng Safari để cài app' : 'Cài app ' + name) + '</h2><p>'
+    dlg.innerHTML = '<div class="ios-head"><img src="/assets/apple-touch-icon.png?v=2" alt="" width="48" height="48"><div><h2 id="ios-title">' + (inApp ? 'Mở bằng Safari để cài app' : 'Cài app ' + name) + '</h2><p>'
       + (inApp ? 'Trình duyệt trong ứng dụng này không cài được app.' : '3 bước, không cần App Store.') + '</p></div></div><ol>' + steps + '</ol>'
       + '<p class="ios-note">' + (staff ? 'Lần đầu mở app, anh chị đăng nhập lại một lần.' : 'Nếu đã có tài khoản, anh chị đăng nhập lại một lần khi mở app.') + '</p>'
       + (inApp ? '<button type="button" class="ios-copy">Sao chép liên kết</button>' : '') + '<button type="button" class="ios-close">Đã hiểu</button>';

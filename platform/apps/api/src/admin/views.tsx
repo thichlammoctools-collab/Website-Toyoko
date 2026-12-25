@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx';
+import { FAVICON, Logo, TOUCH_ICON } from '../web/brand';
 import type { Staff } from './auth';
 import { can } from './auth';
 import { Ic, type AdminIcon } from './icons';
@@ -28,14 +29,15 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <title>{title} | Quản trị Toyoko</title>
         <meta name="theme-color" content="#d70000" />
         <link rel="manifest" href="/quan-tri/manifest.webmanifest" />
-        <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" href={TOUCH_ICON} />
+        <link rel="icon" href={FAVICON} type="image/svg+xml" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=52" />
+        <link rel="stylesheet" href="/assets/admin.css?v=53" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=8" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>
-        <script src="/assets/ios-install.js?v=1" defer></script>
+        <script src="/assets/ios-install.js?v=2" defer></script>
         <script src="/assets/webp.js?v=1" defer></script>
         <script src="/assets/admin.js?v=29" defer></script>
         {(staff?.bonus || nav === 'my-sales') && <script src="/assets/admin-push.js?v=2" defer></script>}
@@ -51,7 +53,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
             </header>
             <label for="ad-menu" class="ad-scrim"></label>
             <aside class="ad-side">
-              <a href="/quan-tri/tong-quan" class="ad-brand"><i aria-hidden="true">T</i><span>TOYOKO<small>Quản trị</small></span></a>
+              <a href="/quan-tri/tong-quan" class="ad-brand"><img class="ad-mark" src={FAVICON} alt="" width="35" height="35" /><Logo sub="Quản trị" /></a>
               <button type="button" class="ad-mini" data-mini aria-pressed="false" title="Thu gọn menu"><Ic name="chev" size={14} /><span>Thu gọn</span></button>
               <nav aria-label="Menu quản trị">
                 {navGroups(staff).filter((g) => !g.settings).map((g) => (

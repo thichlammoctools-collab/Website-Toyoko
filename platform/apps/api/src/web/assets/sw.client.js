@@ -36,7 +36,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch { /* nội dung hỏng: vẫn phải hiện một thông báo */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'Toyoko Quản lý', { body: d.body || '', tag: d.tag, icon: '/assets/logo.png', badge: '/assets/logo.png', data: { url: d.url || '/quan-tri/thong-bao' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Toyoko Quản lý', { body: d.body || '', tag: d.tag, icon: '/assets/logo.png?v=2', badge: '/assets/logo.png?v=2', data: { url: d.url || '/quan-tri/thong-bao' } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Toyoko favicon">
-  <rect x="2" y="2" width="60" height="60" rx="12" fill="#e63329"/>
-  <path d="M16 18h32v8H36v20h-8V26H16z" fill="#ffffff"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Toyoko"><rect x="2" y="2" width="60" height="60" rx="12" fill="#fa0000"/><path fill="#fff" transform="translate(32 32) scale(.36) translate(-61.3 -148.2)" d="M17.67 87.67L105.33 87.67L107.00 143.67L88.33 109.50L74.33 109.50L74.33 181.00L93.67 208.83L29.33 208.83L49.00 181.00L49.00 109.50L35.17 109.50L15.67 143.67Z"/></svg>

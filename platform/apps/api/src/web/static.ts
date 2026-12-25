@@ -37,6 +37,7 @@ import iosJs from './assets/ios-install.client.js';
 import swJs from './assets/sw.client.js';
 import favicon from './assets/favicon.svg';
 import placeholder from './assets/placeholder.svg';
+import logoSvg from './assets/logo.svg';
 import logo from './assets/logo.png';
 import touchIcon from './assets/apple-touch-icon.png';
 import logo512 from './assets/logo-512.png';
@@ -85,6 +86,7 @@ const FILES: Record<string, { body: string | ArrayBuffer; type: string }> = {
   // Phông Inter (giấy phép SIL OFL, xem assets/inter-LICENSE.txt), chỉ gồm chữ Latin và tiếng Việt
   'inter-latin.woff2': { body: interLatin, type: 'font/woff2' },
   'inter-vietnamese.woff2': { body: interVietnamese, type: 'font/woff2' },
+  'logo.svg': { body: logoSvg, type: 'image/svg+xml' },
   'logo.png': { body: logo, type: 'image/png' },
   // iPhone tô đen phần trong suốt của biểu tượng, nên dùng bản nền trắng
   'apple-touch-icon.png': { body: touchIcon, type: 'image/png' },

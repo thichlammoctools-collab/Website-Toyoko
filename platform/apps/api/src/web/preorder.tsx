@@ -1,4 +1,5 @@
 import type { ProductDetail } from '../data/catalog';
+import { Logo } from './brand';
 import type { getPreorderSummary, PreorderErrors } from '../data/preorders';
 import { splitName } from './components';
 import { mediaUrl, vnd } from './format';
@@ -9,7 +10,7 @@ type Variant = ProductDetail['variants'][number];
 const Top = ({ back }: { back?: string }) => (
   <div class="po-head m-only">
     {back ? <a href={back} class="po-back"><span aria-hidden="true">←</span>Quay lại</a> : <span class="po-step">Đặt trước</span>}
-    <a href="/" class="logo" aria-label="Trang chủ Toyoko Quang Phú"><span>TOYOKO<small>Quang Phú</small></span></a>
+    <a href="/" class="logo" aria-label="Trang chủ Toyoko Quang Phú"><Logo sub="Quang Phú" /></a>
   </div>
 );
 
