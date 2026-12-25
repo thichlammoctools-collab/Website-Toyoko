@@ -4,8 +4,9 @@ import type { AppEnv } from '../env';
 import { ApiError, errorResponse, isPageFault, logFault } from '../lib/errors';
 import { APPLICATION_HANDLE, isCourier, PAY_RECORD } from './permissions';
 import { can, requireStaff, loadStaff } from './auth';
-import { AuditPage } from './audit-views';
-import { listAudit } from '../data/audit-log';
+import { filterText, sendList, urlOf } from './list-tools';
+import { AuditPage, auditSheet } from './audit-views';
+import { AUDIT_TYPES, listAudit } from '../data/audit-log';
 import { shopConfig } from './shop-config';
 import { storefrontConfig } from './storefront-config';
 import { salesAssign } from './sales-assign';
@@ -78,9 +79,17 @@ admin.route('/', reports);
 admin.route('/', preorders);
 
 // ── Nhật ký và thông báo ──
-admin.get('/nhat-ky', requireStaff('audit.read'), async (c) => {
+const auditFilter = (c: Context<AppEnv>) => {
   const one = (k: string) => c.req.query(k)?.trim() || undefined;
-  const f = { q: qOf(c), staff: one('staff'), type: one('type'), from: one('from'), to: one('to'), page: pageNo(c) };
+  return { q: qOf(c), staff: one('staff'), type: one('type'), from: one('from'), to: one('to') };
+};
+admin.get('/nhat-ky/xuat', requireStaff('audit.read'), requireStaff('exports.write'), (c) => sendList(c, async () => {
+  const f = auditFilter(c); const { rows, names, people } = await listAudit(c.env.DB, { ...f, page: 1 }, true);
+  const who = people.find((p) => p.id === f.staff)?.name; const type = AUDIT_TYPES.find((t) => t.key === f.type)?.label;
+  return { key: 'nhat-ky', title: 'Nhật ký thao tác', filter: [filterText(f), who && `người làm ${who}`, type && `loại ${type}`].filter(Boolean).join(', '), back: urlOf('/quan-tri/nhat-ky', f), excel: urlOf('/quan-tri/nhat-ky/xuat', { ...f, dang: 'excel' }), sheet: auditSheet(rows, names) };
+}));
+admin.get('/nhat-ky', requireStaff('audit.read'), async (c) => {
+  const f = { ...auditFilter(c), page: pageNo(c) };
   return c.html(<AuditPage staff={c.get('staff')} {...(await listAudit(c.env.DB, f))} f={f} />);
 });
 

@@ -29,7 +29,7 @@ const ACTIONS: Record<string, string> = {
 export const actionLabel = (a: string) => ACTIONS[a] ?? a;
 
 const FIELDS: Record<string, string> = {
-  cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện',
+  items: 'Hàng nhập lại', cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện',
   name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
   status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
   category_id: 'Danh mục', warranty_months: 'Bảo hành (tháng)', short_description: 'Mô tả ngắn', description_html: 'Mô tả chi tiết', description: 'Mô tả',
@@ -124,7 +124,7 @@ export function changesOf(r: AuditRow, names: Record<string, string>): Change[] 
 }
 
 export function objectName(r: AuditRow, names: Record<string, string>): string {
-  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá', 'don-le': 'Đơn lẻ', 'don-dai-ly': 'Đơn đại lý', 'don-hang': 'Đơn hàng', 'hoan-tien': 'Hoàn tiền', 'dat-truoc': 'Đặt trước', 'ma-giam-gia': 'Mã giảm giá', 'khuyen-mai': 'Chương trình khuyến mãi' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
+  if (r.entity_type === 'export') return (r.action === 'export.report' ? reportTypeOf(r.entity_id ?? '')?.label : ({ 'ban-hang': 'Bán hàng', 'khach-hang': 'Khách hàng', 'hang-hoa': 'Hàng hoá', 'don-le': 'Đơn lẻ', 'don-dai-ly': 'Đơn đại lý', 'don-hang': 'Đơn hàng', 'hoan-tien': 'Hoàn tiền', 'dat-truoc': 'Đặt trước', 'ma-giam-gia': 'Mã giảm giá', 'khuyen-mai': 'Chương trình khuyến mãi', 'dai-ly': 'Đại lý', 'bao-hanh': 'Phiếu bảo hành', 'nhat-ky': 'Nhật ký thao tác' } as Record<string, string>)[r.entity_id ?? '']) ?? r.entity_id ?? '';
   if (r.entity_type === 'settings') return '';
   if (r.entity_id && names[r.entity_id]) return names[r.entity_id]!;
   // Đối tượng đã xoá: lấy tên còn ghi trong nhật ký.

@@ -4,9 +4,10 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import type { Flash } from './views';
 import { flashOf, pageNo, qOf } from './request';
+import { filterText, sendList, urlOf } from './list-tools';
 import { can, requireStaff } from './auth';
 import { activateWarranty, countOpenClaims, getWarrantyImage, listClaims, listDealerOptions, listWarranties, listWarrantySkus, updateClaim } from '../data/admin-extra';
-import { ClaimsPage, WarrantyPage, WarrantyRequestsPage } from './warranty-views';
+import { ClaimsPage, WARRANTY_SOURCE, WarrantyPage, WarrantyRequestsPage } from './warranty-views';
 import { approveWarrantyRequest, countWarrantyRequests, getRequestImage, listWarrantyRequests, rejectWarrantyRequest, resolveScan } from '../data/warranty-requests';
 import { ApiError } from '../lib/errors';
 
@@ -22,6 +23,16 @@ const warrantyPage = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409
   return c.html(<WarrantyPage staff={c.get('staff')} {...list} page={page} q={q} waiting={waiting} claims={claims} dealers={dealers} skus={skus} form={form} flash={flash} />, status);
 };
 warranty.get('/bao-hanh', requireStaff('warranty.read'), (c) => warrantyPage(c, flashOf(c)));
+warranty.get('/bao-hanh/xuat', requireStaff('warranty.read'), requireStaff('exports.write'), (c) => sendList(c, async () => {
+  const q = qOf(c); const { rows } = await listWarranties(c.env.DB, { q, page: 1, all: true });
+  return {
+    key: 'bao-hanh', title: 'Danh sách phiếu bảo hành', filter: filterText({ q }), back: urlOf('/quan-tri/bao-hanh', { q }), excel: urlOf('/quan-tri/bao-hanh/xuat', { q, dang: 'excel' }),
+    sheet: { name: 'Bảo hành', tables: [{
+      cols: [{ label: 'Mã bảo hành', kind: 'text', width: 16 }, { label: 'Serial', kind: 'text', width: 18 }, { label: 'Mã SKU', kind: 'text', width: 16 }, { label: 'Sản phẩm', kind: 'text', width: 36 }, { label: 'Điện thoại khách', kind: 'text', width: 16 }, { label: 'Nơi bán', kind: 'text', width: 24 }, { label: 'Kích hoạt', kind: 'date' }, { label: 'Hết hạn', kind: 'date' }],
+      rows: rows.map((w) => [w.code, w.serial, w.sku, w.product_name, w.phone, w.dealer_name ?? WARRANTY_SOURCE[w.source] ?? w.source, w.activated_at, w.expires_at]),
+    }] },
+  };
+}));
 warranty.post('/bao-hanh', requireStaff('warranty.write'), async (c) => {
   const f = await c.req.parseBody();
   try {

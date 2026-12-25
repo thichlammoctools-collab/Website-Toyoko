@@ -1,3 +1,4 @@
+import { ExportLinks } from './list-tools';
 import { finder } from '../lib/find-text';
 import { type ClaimRow, type DealerOption, imageKeys, type SkuOption, type WarrantyRow } from '../data/admin-extra';
 import { can, type Staff } from './auth';
@@ -22,14 +23,14 @@ const WarrantyTabs = ({ on, waiting, claims }: { on: 'all' | 'pending' | 'claims
     <a href="/quan-tri/bao-hanh/yeu-cau" class={on === 'claims' ? 'on' : ''}><Label full="Yêu cầu bảo hành" short="Yêu cầu" />{claims ? <b>{claims}</b> : null}</a>
   </nav>
 );
-const WARRANTY_SOURCE: Record<string, string> = { store: 'Mua tại cửa hàng', dealer: 'Đại lý', online: 'Online' };
+export const WARRANTY_SOURCE: Record<string, string> = { store: 'Mua tại cửa hàng', dealer: 'Đại lý', online: 'Online' };
 export function WarrantyPage({ staff, rows, total, page, pages, q, waiting, claims, dealers, skus, form, flash }: { staff: Staff; rows: WarrantyRow[]; total: number; page: number; pages: number; q?: string; waiting: number; claims: number; dealers: DealerOption[]; skus: SkuOption[]; form?: Record<string, unknown>; flash?: Flash }) {
   const v = (k: string) => (typeof form?.[k] === 'string' ? form[k] : '');
   const csrf = <input type="hidden" name="_csrf" value={staff.csrf} />;
   const now = Date.now();
   return (
     <AdminLayout title="Bảo hành" staff={staff} nav="warranty">
-      <PageHead title="Bảo hành" count={`${total} phiếu`}>{can(staff, 'warranty.write') && <button type="button" class="btn primary" data-dialog="warranty-new"><Label full="+ Kích hoạt bảo hành" short="+ Kích hoạt" /></button>}</PageHead>
+      <PageHead title="Bảo hành" count={`${total} phiếu`}>{total > 0 && can(staff, 'exports.write') && <ExportLinks base="/quan-tri/bao-hanh" params={{ q }} />}{can(staff, 'warranty.write') && <button type="button" class="btn primary" data-dialog="warranty-new"><Label full="+ Kích hoạt bảo hành" short="+ Kích hoạt" /></button>}</PageHead>
       {!form && <FlashMsg f={flash} />}
       <WarrantyTabs on="all" waiting={waiting} claims={claims} />
       <link rel="stylesheet" href="/assets/scan.css?v=2" />

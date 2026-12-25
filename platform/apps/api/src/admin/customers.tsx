@@ -6,6 +6,7 @@ import type { Flash } from './views';
 import { flashOf, pageNo, qOf } from './request';
 import { createAccount, deleteAccount, listAccounts, parseAccountFilter, setAccountType } from '../data/dealers';
 import { CustomersPage } from './customer-views';
+import { filterText, sendList, urlOf } from './list-tools';
 import { requireStaff } from './auth';
 import { ApiError } from '../lib/errors';
 
@@ -20,6 +21,18 @@ customers.get('/khach-hang', requireStaff('customers.read'), (c) => {
   if (c.req.query('type') === 'dealer') return c.redirect(`/quan-tri/dai-ly${c.req.query('q') ? `?q=${encodeURIComponent(c.req.query('q')!)}` : ''}`, 302);
   return customersPage(c, flashOf(c));
 });
+customers.get('/khach-hang/xuat', requireStaff('customers.read'), requireStaff('exports.write'), (c) => sendList(c, async () => {
+  const q = qOf(c); const filter = parseAccountFilter((k) => c.req.query(k)); const params = { q, don: filter.orders, 'tham-gia': filter.joined };
+  const { rows } = await listAccounts(c.env.DB, { q, type: 'retail', page: 1, all: true, ...filter });
+  return {
+    key: 'khach-hang', title: 'Danh sách khách hàng', filter: [filterText({ q }), filter.orders && (filter.orders === 'co' ? 'đã có đơn' : 'chưa có đơn'), filter.joined && `tham gia trong ${filter.joined} ngày`].filter(Boolean).join(', '),
+    back: urlOf('/quan-tri/khach-hang', params), excel: urlOf('/quan-tri/khach-hang/xuat', { ...params, dang: 'excel' }),
+    sheet: { name: 'Khách hàng', tables: [{
+      cols: [{ label: 'Họ tên', kind: 'text', width: 26 }, { label: 'Điện thoại', kind: 'text', width: 14 }, { label: 'Email', kind: 'text', width: 30 }, { label: 'Số đơn', kind: 'num', sum: true, width: 10 }, { label: 'Ngày tham gia', kind: 'date' }, { label: 'Đăng nhập gần nhất', kind: 'date', width: 18 }],
+      rows: rows.map((r) => [r.name, r.contact_phone || r.zalo_phone || null, r.email, r.orders, r.created_at, r.last_login_at]),
+    }] },
+  };
+}));
 customers.post('/khach-hang', requireStaff('customers.write'), async (c) => {
   const f = await c.req.parseBody();
   try {

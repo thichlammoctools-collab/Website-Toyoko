@@ -10,6 +10,7 @@ import { METHOD_LABEL } from './payment-views';
 import { can, requireStaff } from './auth';
 import { REFUND_VIEW } from './permissions';
 import { completeRefund } from '../data/payments';
+import { returnGoods } from '../data/goods-return';
 import { ApiError } from '../lib/errors';
 import { cancelRefundRequest, canRequestRefund, createRefundRequest, getRefundable, searchRefundable } from '../data/refunds';
 import { RefundFormPage, RefundPickPage } from './refund-views';
@@ -39,7 +40,14 @@ refundRoutes.post('/hoan-tien/:id/hoan-xong', requireStaff('refunds.write'), asy
   const method = ['bank_transfer', 'cash', 'payos'].includes(String(f.method)) ? String(f.method) : 'bank_transfer';
   try {
     await completeRefund(c.env.DB, c.req.param('id')!, { staffId: c.get('staff').id, method, note: String(f.note ?? '').slice(0, 300) || undefined });
-    return c.redirect('/quan-tri/hoan-tien?ok=' + encodeURIComponent('Đã ghi nhận hoàn tiền'), 303);
+    let msg = 'Đã ghi nhận hoàn tiền';
+    if (f.restock && can(c.get('staff'), 'inventory.write')) {
+      // Tiền đã ghi nhận xong; không nhập được kho thì vẫn giữ và chỉ chỗ làm tiếp.
+      const req = await c.env.DB.prepare('SELECT order_id FROM refund_requests WHERE id = ?').bind(c.req.param('id')!).first<{ order_id: string }>();
+      try { msg += `, đã nhập lại ${await returnGoods(c.env.DB, c.get('staff').id, req!.order_id)} sản phẩm vào kho`; }
+      catch (e) { if (!(e instanceof ApiError)) throw e; msg += `. Chưa nhập kho: ${e.message}`; }
+    }
+    return c.redirect('/quan-tri/hoan-tien?ok=' + encodeURIComponent(msg), 303);
   } catch (e) {
     if (e instanceof ApiError) return refunds(c, { err: e.message }, 409);
     throw e;

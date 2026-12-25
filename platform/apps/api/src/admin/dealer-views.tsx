@@ -2,6 +2,7 @@ import { type GroupRow } from '../data/groups';
 import { DEALER_TABS, type DealerFilter, type DealerRow, type DealerSale, type DealerTab, inTab, type RankResult, termOver, termSoon } from '../data/dealer-stats';
 import { can, type Staff } from './auth';
 import type { DebtRow } from './debt-views';
+import { ExportLinks } from './list-tools';
 import { AdminLayout, EmptyList, FindBox, type Flash, FlashMsg, fmtDay, fmtTime, Initial, InvoiceNo, PageHead } from './views';
 import { activeParams, AddressField, DealerContactFields, DeleteAccount, FilterSelect, JOINED_FILTER } from './customer-views';
 import { Pager, paginate, PER_PAGE } from './pager';
@@ -56,7 +57,7 @@ export function DealersPage({ staff, rows, matched, debts, waiting, groups, q, f
   const pg = paginate(shown, at >= 0 ? Math.floor(at / PER_PAGE) + 1 : page);
   return (
     <AdminLayout title="Đại lý" staff={staff} nav="dealers">
-      <PageHead title="Đại lý" count={`${rows.length} đại lý`} sub={debts ? 'Nhóm giá, doanh số 12 tháng và công nợ của từng đại lý.' : 'Nhóm giá và doanh số 12 tháng của từng đại lý.'}>{canEdit && <button type="button" class="btn primary" data-dialog="dealer-new">+ Thêm đại lý</button>}</PageHead>
+      <PageHead title="Đại lý" count={`${rows.length} đại lý`} sub={debts ? 'Nhóm giá, doanh số 12 tháng và công nợ của từng đại lý.' : 'Nhóm giá và doanh số 12 tháng của từng đại lý.'}>{rows.length > 0 && can(staff, 'exports.write') && <ExportLinks base="/quan-tri/dai-ly" params={{ q, loc: filter.tab, ...active }} />}{canEdit && <button type="button" class="btn primary" data-dialog="dealer-new">+ Thêm đại lý</button>}</PageHead>
       {!inDialog && <FlashMsg f={flash} />}
       {canEdit && (
         <dialog id="dealer-new" class="ad-dialog" aria-labelledby="dealer-new-title" open={newOpen}>

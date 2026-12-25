@@ -1,5 +1,6 @@
 import { can, type Staff } from './auth';
 import type { AccountFilter, AccountRow } from '../data/dealers';
+import { ExportLinks } from './list-tools';
 import { AdminLayout, EmptyList, FindBox, type Flash, FlashMsg, fmtDay, Initial, PageHead } from './views';
 import { ZaloButton } from './zalo';
 import { Pager } from './pager';
@@ -54,7 +55,7 @@ export function CustomersPage({ staff, rows, total, page, pages, q, filter, flas
   const active = activeParams({ don: filter.orders, 'tham-gia': filter.joined });
   return (
     <AdminLayout title="Khách hàng" staff={staff} nav="customers">
-      <PageHead title="Khách hàng" count={`${total} khách`} sub="Hồ sơ khách lẻ, số đơn và ngày tham gia.">{canEdit && <button type="button" class="btn primary" data-dialog="customer-new">+ Tạo khách hàng</button>}</PageHead>
+      <PageHead title="Khách hàng" count={`${total} khách`} sub="Hồ sơ khách lẻ, số đơn và ngày tham gia.">{total > 0 && can(staff, 'exports.write') && <ExportLinks base="/quan-tri/khach-hang" params={{ q, don: filter.orders, 'tham-gia': filter.joined }} />}{canEdit && <button type="button" class="btn primary" data-dialog="customer-new">+ Tạo khách hàng</button>}</PageHead>
       {!inDialog && <FlashMsg f={flash} />}
       {canEdit && (
         <dialog id="customer-new" class="ad-dialog" aria-labelledby="customer-new-title" open={newOpen}>

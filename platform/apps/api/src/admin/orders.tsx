@@ -24,6 +24,7 @@ import { flashOf, media, OWNER, pageNo, qOf, str } from './request';
 import { payState, type Flash } from './views';
 import { ApiError } from '../lib/errors';
 import { recordOrderPayment, voidOrderPayment } from '../data/order-payments';
+import { returnableLines, returnGoods } from '../data/goods-return';
 import { setOrderTest } from '../data/order-test';
 import { findReceipt, ORDER_METHODS, parsePayForm } from '../data/receipts';
 import { vnDayStart } from '../lib/vn-time';
@@ -73,13 +74,14 @@ orders.route('/don-hang', orderPrint);
 const detail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) => {
   const db = c.env.DB; const staff = c.get('staff');
   const d = await getOrderDetail(db, c.req.param('code')!);
-  const [credit, shipments, ghn, settings, couriers, deliverTo] = await Promise.all([
+  const [credit, shipments, ghn, settings, couriers, deliverTo, returnable] = await Promise.all([
     d.order.on_credit && can(staff, 'debts.read') ? creditOrderState(db, d.order as { code: string; customer_email: string | null }) : null,
     getShipments(db, d.order.id), activeGhn(c.env), getShopSettings(db),
     can(staff, 'shipments.write') ? listCouriers(db) : [],
     can(staff, 'shipments.write') && d.order.status === 'packing' && d.address.ward === '' ? suggestDeliverTo(db, d.order as Parameters<typeof suggestDeliverTo>[1]) : undefined,
+    can(staff, 'inventory.write') ? returnableLines(db, d.order.id) : [],
   ]);
-  return c.html(<OrderDetailPage staff={staff} d={d} shipments={shipments} ghnEnabled={!!ghn} storeEnabled={settings.shipping.store} couriers={couriers} deliverTo={deliverTo} flash={flash} credit={credit} payForm={payForm} />, status);
+  return c.html(<OrderDetailPage staff={staff} d={d} shipments={shipments} ghnEnabled={!!ghn} storeEnabled={settings.shipping.store} couriers={couriers} deliverTo={deliverTo} flash={flash} credit={credit} payForm={payForm} returnable={returnable} />, status);
 };
 
 // Người giao quét mã QR trên phiếu thì tới đúng thẻ đơn đó ở trang Đơn tôi giao.
@@ -105,6 +107,7 @@ const act = (name: string, ok: string, fn: (c: Context<AppEnv>, code: string, st
 act('xac-nhan', 'Đã xác nhận đơn', (c, code, id) => staffConfirm(c.env.DB, code, id));
 act('dong-goi', 'Đã chuyển sang đóng gói', (c, code, id) => staffStartPacking(c.env.DB, code, id), 'shipments.write', '/dong-goi');
 act('da-dong-goi', 'Đã xác nhận đóng gói', async (c, code, id) => { const f = await c.req.parseBody(); await staffPacked(c.env.DB, code, id, [f.check1, f.check2, f.check3]); }, 'shipments.write', '/dong-goi');
+act('nhap-lai-kho', 'Đã nhập lại hàng vào kho', async (c, code, id) => returnGoods(c.env.DB, id, (await getOrderDetail(c.env.DB, code)).order.id, Object.fromEntries(Object.entries(await c.req.parseBody()).filter(([k]) => k.startsWith('qty_')).map(([k, v]) => [k.slice(4), v]))), 'inventory.write');
 act('da-nhan-tien', 'Đã ghi nhận nhận tiền', (c, code, id) => staffMarkPaid(c.env.DB, code, id), PAY_RECORD);
 // Đơn thường: người xử lý đơn ghi nhận. Đơn công nợ: người thu công nợ ghi nhận, tiền vào sổ công nợ của đại lý.
 orders.post('/don-hang/:code/thanh-toan', requireStaff([...PAY_RECORD, 'debts.write']), async (c) => {

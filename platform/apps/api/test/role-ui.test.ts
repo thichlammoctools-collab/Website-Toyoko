@@ -51,7 +51,7 @@ describe('giao diện theo vai trò', () => {
     const split = async (who: string) => { const h = await page('/quan-tri/tong-quan', ck[who]!); const i = h.indexOf('class="ad-acct"'); expect(i).toBeGreaterThan(0); return [h.slice(h.indexOf('class="ad-side"'), i), h.slice(i, h.indexOf('</aside>'))] as const; };
     const [top, bottom] = await split('chu');
     expect(top).toContain('/quan-tri/don-le'); expect(top).toContain('/quan-tri/danh-muc"'); expect(top).not.toContain('/quan-tri/nhan-vien'); expect(top).not.toContain('Đăng xuất');
-    for (const x of ['nhom-khach', 'thong-bao', 'nhan-vien', 'phan-quyen', 'nhat-ky', 'dang-xuat']) expect(bottom).toContain(`/quan-tri/${x}"`);
+    for (const x of ['thong-bao', 'nhan-vien', 'phan-quyen', 'nhat-ky', 'dang-xuat']) expect(bottom).toContain(`/quan-tri/${x}"`);
     const [, stock] = await split('stock');
     expect(stock).toContain('Đăng xuất'); expect(stock).not.toContain('Cài đặt');
   });

@@ -1,3 +1,4 @@
+import { limitSql, whole } from './list-filter';
 import { ACCOUNT_PHONE } from './contact-phone';
 import { ApiError } from '../lib/errors';
 import { normEmail } from './accounts';
@@ -16,7 +17,7 @@ export const parseAccountFilter = (get: (k: string) => string | undefined): Acco
 });
 
 /** Danh sách tài khoản khách (đăng ký bằng email/Google) để quản trị viên đánh dấu đại lý. */
-export async function listAccounts(db: D1Database, f: { q?: string; type?: string; page: number } & AccountFilter, now = Date.now()) {
+export async function listAccounts(db: D1Database, f: { q?: string; type?: string; page: number; all?: boolean } & AccountFilter, now = Date.now()) {
   const where: string[] = []; const args: unknown[] = [];
   if (f.type === 'retail' || f.type === 'dealer') { where.push('a.type = ?'); args.push(f.type); }
   if (f.orders) where.push(`${f.orders === 'chua' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM orders o WHERE lower(o.customer_email) = a.email)`);
@@ -26,10 +27,10 @@ export async function listAccounts(db: D1Database, f: { q?: string; type?: strin
   const [rows, total] = await Promise.all([
     db.prepare(`SELECT a.id, a.email, a.name, a.type, a.company_name, a.tax_code, a.contact_name, a.contact_phone, a.address, a.created_at, a.last_login_at, a.group_id, a.group_starts_at, a.group_ends_at, (SELECT name FROM customer_groups g WHERE g.id = a.group_id) AS group_name,
         (SELECT COUNT(*) FROM orders o WHERE lower(o.customer_email) = a.email) AS orders, ${ACCOUNT_PHONE} AS zalo_phone
-      FROM customer_accounts a ${w} ORDER BY a.type DESC, a.created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, (f.page - 1) * PAGE).all<AccountRow>(),
+      FROM customer_accounts a ${w} ORDER BY a.type DESC, a.created_at DESC ${limitSql(f, PAGE)}`).bind(...args).all<AccountRow>(),
     db.prepare(`SELECT COUNT(*) AS n FROM customer_accounts a ${w}`).bind(...args).first<{ n: number }>(),
   ]);
-  return { rows: rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
+  return { rows: f.all ? whole(rows.results) : rows.results, total: total?.n ?? 0, pages: Math.max(1, Math.ceil((total?.n ?? 0) / PAGE)) };
 }
 
 /** Tạo tài khoản khách lẻ hoặc đại lý từ trang quản trị. Khi khách đăng nhập bằng email/Google trùng email này sẽ giữ nguyên loại và nhóm. */

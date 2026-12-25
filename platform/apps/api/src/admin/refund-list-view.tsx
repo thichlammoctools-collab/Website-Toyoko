@@ -51,6 +51,7 @@ export function RefundsPage({ staff, tab, f, page, rows, counts, total, pages, f
               <input type="hidden" name="_csrf" value={staff.csrf} />
               <select name="method"><option value="bank_transfer">Chuyển khoản</option><option value="cash">Tiền mặt</option><option value="payos">Qua PayOS</option></select>
               <input name="note" placeholder="Ghi chú (mã giao dịch hoàn…)" maxlength={300} />
+              {r.returnable > 0 && can(staff, 'inventory.write') && <label class="radio refund-goods"><input type="checkbox" name="restock" value="1" /> Khách đã trả đủ hàng, nhập lại {r.returnable} sản phẩm vào kho</label>}
               <button class="btn primary">Đã hoàn</button>
             </form>
           ) : <p class="muted">Bạn không có quyền duyệt hoàn tiền.</p>}
@@ -66,7 +67,7 @@ export function RefundsPage({ staff, tab, f, page, rows, counts, total, pages, f
             <thead><tr><th>Đơn</th><th>Khách</th><th>Lý do</th><th class="num">Số tiền</th><th>{tab === 'done' ? 'Lúc hoàn' : 'Lúc huỷ'}</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr>
-                <td><OrderCode staff={staff} code={r.code} /></td>
+                <td><OrderCode staff={staff} code={r.code} />{r.returnable > 0 && can(staff, 'inventory.write') && can(staff, 'orders.read') && <small><a href={`/quan-tri/don-hang/${r.code}#nhap-lai`}>Chưa nhập lại kho</a></small>}</td>
                 <td>{r.customer_name}<small>{r.customer_phone}</small></td>
                 <td data-l="Lý do">{r.reason}</td>
                 <td class="num" data-l="Số tiền"><strong>{formatVnd(r.amount)}</strong></td>
