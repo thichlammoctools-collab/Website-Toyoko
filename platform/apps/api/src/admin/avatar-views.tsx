@@ -1,12 +1,13 @@
 import type { AvatarStaff } from '../data/staff-avatar';
 import { levelLabel } from '../data/staff-level';
 import type { Staff } from './auth';
+import { TwoFactorCard } from './two-factor-views';
 import { AdminLayout, Avatar, FlashMsg, PageHead, type Flash } from './views';
 
 const PEOPLE = { path: '/quan-tri/nhan-vien', title: 'Nhân viên' };
 
 /** Tài khoản của tôi (ảnh và mật khẩu); chủ cửa hàng cũng dùng trang này để đổi ảnh giúp nhân viên. */
-export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarStaff; flash?: Flash }) {
+export function AvatarPage({ staff, who, flash, twoFactor }: { staff: Staff; who: AvatarStaff; flash?: Flash; twoFactor?: number | null }) {
   const self = who.id === staff.id;
   const action = self ? '/quan-tri/tai-khoan/anh' : `/quan-tri/nhan-vien/${who.id}/anh`;
   const title = self ? 'Tài khoản của tôi' : 'Ảnh đại diện nhân viên';
@@ -38,6 +39,7 @@ export function AvatarPage({ staff, who, flash }: { staff: Staff; who: AvatarSta
           </form>
         </section>
       )}
+      {self && <TwoFactorCard csrf={staff.csrf} on={twoFactor ?? null} />}
       </div>
     </AdminLayout>
   );

@@ -6,6 +6,7 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from '../lib/password';
 import { safeReturnPath } from '../data/order-link';
 import { MessagePage } from './views';
 import { rateLimit, rateLimitCheck } from '../lib/ratelimit';
+import { checkSecondFactor } from '../data/two-factor';
 import { guessBasis, type Basis } from '../data/bonus';
 import { vnMonth } from '../lib/vn-time';
 
@@ -22,22 +23,34 @@ const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Ui
 /** Có quyền `perm`; truyền mảng thì chỉ cần một trong các quyền đó. */
 export const can = (s: Staff, perm: string | string[]) => s.permissions.includes('*') || [perm].flat().some((p) => s.permissions.includes(p));
 
-export async function login(db: D1Database, email: string, password: string, ip: string, ua: string, now = Date.now()): Promise<string | null> {
+/** Ném ra khi mật khẩu đúng nhưng tài khoản bật xác thực hai lớp mà chưa có mã. */
+export class NeedCode extends ApiError { constructor(readonly staffId: string) { super(401, 'code_required', 'Nhập mã xác thực hai lớp'); } }
+
+/** Sai email, mật khẩu hoặc mã thì null. `second` là mã xác thực hai lớp, dành cho nơi gửi cả hai cùng lúc. */
+export async function login(db: D1Database, email: string, password: string, ip: string, ua: string, now = Date.now(), second?: { code?: string; key?: string }): Promise<string | null> {
   const mail = email.trim().toLowerCase();
   // Khoá theo cặp (email, IP) và chỉ đếm lần sai: kẻ gian không khoá được chủ tài khoản từ địa chỉ khác.
   const failKey = `${mail.slice(0, 100)}|${ip}`;
   await rateLimitCheck(db, 'admin-login-fail', failKey, 8, 900, now);
   await rateLimit(db, 'admin-login-ip', ip, 60, 900, now);
-  const s = await db.prepare('SELECT id, password_hash, is_active FROM staff WHERE email = ?').bind(mail).first<{ id: string; password_hash: string; is_active: number }>();
+  const s = await db.prepare('SELECT id, password_hash, is_active, totp_on_at FROM staff WHERE email = ?').bind(mail).first<{ id: string; password_hash: string; is_active: number; totp_on_at: number | null }>();
   const ok = await verifyPassword(password, s?.password_hash ?? DUMMY_HASH);
   if (!s || !s.is_active || !ok) {
     await rateLimit(db, 'admin-login-fail', failKey, 1000, 900, now);
     return null;
   }
+  if (s.totp_on_at) {
+    if (!second?.code) throw new NeedCode(s.id);
+    if (!(await checkSecondFactor(db, second.key, s.id, second.code, now))) return null;
+  }
+  return openSession(db, s.id, ip, ua, now);
+}
+
+export async function openSession(db: D1Database, staffId: string, ip: string, ua: string, now = Date.now()): Promise<string> {
   const token = newToken();
   await db.batch([
-    db.prepare("INSERT INTO sessions (id, subject_type, subject_id, device, ip, expires_at, created_at) VALUES (?, 'staff', ?, ?, ?, ?, ?)").bind(await sha256Hex(token), s.id, ua.slice(0, 200), ip, now + SESSION_MS, now),
-    db.prepare('UPDATE staff SET last_login_at = ? WHERE id = ?').bind(now, s.id),
+    db.prepare("INSERT INTO sessions (id, subject_type, subject_id, device, ip, expires_at, created_at) VALUES (?, 'staff', ?, ?, ?, ?, ?)").bind(await sha256Hex(token), staffId, ua.slice(0, 200), ip, now + SESSION_MS, now),
+    db.prepare('UPDATE staff SET last_login_at = ? WHERE id = ?').bind(now, staffId),
   ]);
   return token;
 }

@@ -273,7 +273,7 @@ describe('quản trị: nhân viên và phân quyền', () => {
   it('không khoá hoặc hạ quyền chủ cửa hàng cuối cùng, không tự khoá mình', async () => {
     const id = await ownerId();
     expect((await call(`/quan-tri/nhan-vien/${id}/khoa`, form([['_csrf', csrf]]))).status).toBe(409);
-    expect((await call(`/quan-tri/nhan-vien/${id}/vai-tro`, form([['_csrf', csrf], ['roleId', 'role_sales']]))).status).toBe(409);
+    expect((await call(`/quan-tri/nhan-vien/${id}/vai-tro`, form([['_csrf', csrf], ['roleId', 'role_sales'], ['confirm', 'mat-khau-dai-123']]))).status).toBe(409);
     expect(await env.DB.prepare("SELECT role_id, is_active FROM staff WHERE id = ?").bind(id).first()).toEqual({ role_id: 'role_owner', is_active: 1 });
   });
   it('mọi thay đổi được ghi vào nhật ký', async () => {
