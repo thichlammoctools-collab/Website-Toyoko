@@ -3,6 +3,7 @@ import { Breadcrumbs, Grid, Pagination, splitName } from './components';
 import { Icon } from './icons';
 import { DEFAULT_PHONE, mediaUrl, telHref, vnd, zaloHref } from './format';
 import { isPreorder } from '../data/preorders';
+import { useSelling } from './selling';
 import { PromoNote } from './promo';
 import { raw } from 'hono/html';
 
@@ -57,15 +58,19 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
     p.category_slug ? { name: p.category_name ?? '', href: `/danh-muc/${p.category_slug}` } : { name: 'Sản phẩm', href: '/san-pham' },
     { name: v?.sku ?? title },
   ];
-  const canBuy = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
-  const preorder = isPreorder(v);
+  const selling = useSelling();
+  const inStockOrBackorder = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
+  const waiting = isPreorder(v);
+  const preorder = waiting && selling.preorder;
+  // Tắt nút mua mà còn nhận đặt trước thì trang vẫn có form đặt trước, chỉ bỏ nút giỏ hàng.
+  const canBuy = preorder || (inStockOrBackorder && !waiting && selling.cart);
   // Giới hạn số lượng đặt được: còn tồn thì không quá tồn, nhận đặt trước thì tối đa 99 như giỏ hàng.
   const maxQty = v && v.allow_backorder !== 1 ? Math.max(1, Math.min(99, v.available)) : 99;
   const stockText = !v || v.price_retail <= 0 ? null
     : v.available > 0 ? 'Còn hàng'
-    : v.allow_backorder === 1 ? 'Nhận đặt trước'
+    : waiting ? (preorder ? 'Nhận đặt trước' : 'Hàng đặt, vui lòng liên hệ')
     : 'Tạm hết hàng';
-  const stock = stockText && <span class={canBuy ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
+  const stock = stockText && <span class={v!.available > 0 || preorder ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key), maxQty }) : '';
   const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
   // "Thông số sản phẩm:" là tiêu đề còn sót trong mô tả ngắn cũ, không có nội dung.
@@ -78,7 +83,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
     ...(specs.length ? [] : [...(p.category_name ? [{ name: 'Danh mục', value: p.category_name }] : []), ...(spec ? [{ name: 'Thông số', value: spec }] : [])]),
     ...(has(/^thương hiệu$/i) ? [] : [{ name: 'Thương hiệu', value: p.brand }]),
   ];
-  const addButton = <button type="button" class="btn btn-ghost pd-add" data-add-to-cart={cartItem}><Icon name="cartAdd" />Thêm vào giỏ</button>;
+  const addButton = selling.cart && <button type="button" class="btn btn-ghost pd-add" data-add-to-cart={cartItem}><Icon name="cartAdd" />Thêm vào giỏ</button>;
   const qty = (
     <div class="pd-qty">
       <label for="pd-qty">Số lượng</label>
@@ -125,6 +130,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
             </div>
             {stock && <span class="m-only">{stock}</span>}
           </div>
+          {!!v && v.price_retail > 0 && <p class="pd-note">Giá bán lẻ đề xuất, đã gồm VAT, chưa gồm phí vận chuyển. <a href="/chinh-sach/van-chuyen">Xem phí vận chuyển</a></p>}
           {v?.promotion && <PromoNote p={v.promotion} />}
           {p.variants.length > 1 && (
             <div class="pd-variants">
@@ -149,7 +155,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
               <div class="pd-buy">{addButton}<button type="button" class="btn btn-primary" data-buy-now={cartItem}>Mua ngay<Icon name="arrow" /></button></div>
             </div>
           ) : (
-            <div class="pd-buy"><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Liên hệ đặt hàng qua Zalo</a></div>
+            <div class="pd-buy"><a href={telHref(phone)} class="btn btn-ghost pd-add"><Icon name="phone" />Gọi {phone}</a><a href={zaloHref(phone)} class="btn btn-primary" target="_blank" rel="noopener">Liên hệ đặt hàng qua Zalo</a></div>
           )}
           {canBuy && <p class="error" data-qty-error role="alert" hidden></p>}
           <p class="pd-help">{preorder ? 'Tư vấn đặt trước' : 'Tư vấn mua hàng'}: <a href={telHref(phone)}>{phone}</a></p>

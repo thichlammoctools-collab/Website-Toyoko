@@ -1,8 +1,9 @@
 import { PageTop } from './pages';
 import { Icon } from './icons';
+import type { Child } from 'hono/jsx';
 import type { SkuOption } from '../data/admin-extra';
 
-export function WarrantyPage() {
+export function WarrantyPage({ policy }: { policy?: Child }) {
   return (
     <div class="wrap sec page narrow" data-warranty>
       <PageTop title="Bảo hành điện tử" lead="Kích hoạt sản phẩm mới mua, tra cứu thời hạn và gửi yêu cầu bảo hành." />
@@ -18,6 +19,7 @@ export function WarrantyPage() {
       </form>
       <p class="error" data-warranty-error role="alert" hidden></p>
       <div data-warranty-result></div>
+      {policy}
     </div>
   );
 }

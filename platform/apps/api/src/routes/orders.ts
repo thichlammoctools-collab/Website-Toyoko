@@ -5,7 +5,8 @@ import type { AppEnv } from '../env';
 import { cancelOrderByCustomer, createOrder } from '../data/orders';
 import { checkCartItems, quoteCart, type Buyer } from '../data/cart-quote';
 import { getOrderView } from '../data/order-lookup';
-import { notFound } from '../lib/errors';
+import { BUYING_PAUSED, getStorefront } from '../data/storefront-config';
+import { ApiError, notFound } from '../lib/errors';
 import { clientIp, rateLimit } from '../lib/ratelimit';
 import { activePayos, loadPayos } from '../data/integrations';
 import { PICKUP_ADDRESS } from '../data/admin-order-new';
@@ -68,9 +69,11 @@ export const orders = new Hono<AppEnv>()
     const input = checkoutSchema.parse(raw);
     if (input.pickup) input.shippingAddress.ward = '';
     const account = await accountOf(c);
+    const dealer = await dealerOf(c, account);
+    if (!dealer && !(await getStorefront(c.env.DB)).selling.cart) throw new ApiError(403, 'buying_paused', BUYING_PAUSED);
     // Khách đăng nhập mà bỏ trống email thì gửi thông báo đơn về email tài khoản.
     if (account) input.customer.email ??= account.email;
-    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: input.paymentMethod === 'payos' ? await activePayos(c.env) : null, origin: new URL(c.req.url).origin }, await dealerOf(c, account));
+    const order = await createOrder(c.env.DB, input, 'web', Date.now(), { payos: input.paymentMethod === 'payos' ? await activePayos(c.env) : null, origin: new URL(c.req.url).origin }, dealer);
     if (account) await attachOrder(c.env.DB, account.id, order.code).catch((e) => console.error('attach order failed', order.code, e)); // đơn đã đặt xong, không báo lỗi cho khách
     c.header('Cache-Control', NO_STORE);
     return c.json({ data: order }, 201);

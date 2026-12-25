@@ -1,11 +1,14 @@
 import { PageTop, Skeleton } from './pages';
+import { BuyingPaused, useSelling } from './selling';
 import { Icon } from './icons';
 import type { ShopSettings } from '../data/shop-config';
 
-export function CartPage() {
+export function CartPage({ phone }: { phone?: string }) {
+  const paused = !useSelling().cart;
   return (
     <div class="wrap sec page cart-page">
       <PageTop title="Giỏ hàng" />
+      <BuyingPaused phone={phone} />
       <p class="cart-warn" data-cart-warn role="status" hidden></p>
       <div class="cart-cols">
         <div data-cart-list><Skeleton kind="cart" label="Đang tải giỏ hàng…" /></div>
@@ -15,7 +18,7 @@ export function CartPage() {
           <div class="row"><span>Số lượng</span><b data-cart-qty-sum>0 sản phẩm</b></div>
           <div class="row total"><span>Tạm tính</span><strong data-cart-subtotal>0đ</strong></div>
           <p class="muted">Phí vận chuyển và mã giảm giá tính ở bước thanh toán.</p>
-          <a href="/thanh-toan" class="btn btn-primary btn-block" data-cart-checkout>Tiến hành đặt hàng<Icon name="arrow" /></a>
+          <a href="/thanh-toan" class="btn btn-primary btn-block" data-cart-checkout hidden={paused} data-dealer-only={paused}>Tiến hành đặt hàng<Icon name="arrow" /></a>
           <a href="/san-pham" class="btn btn-ghost btn-block">Chọn thêm sản phẩm</a>
           <p class="muted" data-cart-note hidden>Bỏ hàng ngừng bán khỏi giỏ để đặt tiếp. Hàng ngừng bán không tính vào tạm tính.</p>
         </aside>
@@ -24,11 +27,13 @@ export function CartPage() {
   );
 }
 
-export function CheckoutPage({ provinces, settings }: { provinces: { code: string; name: string }[]; settings: ShopSettings }) {
+export function CheckoutPage({ provinces, settings, phone }: { phone?: string; provinces: { code: string; name: string }[]; settings: ShopSettings }) {
   const { shipping, payment } = settings;
+  const paused = !useSelling().cart;
   return (
     <div class="wrap sec page checkout-page">
       <PageTop title="Thanh toán" parent={{ name: 'Giỏ hàng', href: '/gio-hang' }} />
+      <BuyingPaused phone={phone} />
       <div data-checkout-empty hidden class="empty">Giỏ hàng đang trống. <a href="/san-pham">Xem sản phẩm</a></div>
       <form class="checkout" data-checkout novalidate>
         <div class="checkout-main">
@@ -73,7 +78,7 @@ export function CheckoutPage({ provinces, settings }: { provinces: { code: strin
           <div class="row"><span>Vận chuyển</span><span data-q-shipping>Chọn tỉnh/thành</span></div>
           <div class="row total"><span>Tổng cộng</span><strong data-q-total>0đ</strong></div>
           <p class="error" data-checkout-error role="alert" hidden></p>
-          <button type="submit" class="btn btn-primary btn-block" data-checkout-submit>Đặt hàng</button>
+          <button type="submit" class="btn btn-primary btn-block" data-checkout-submit hidden={paused} data-dealer-only={paused}>Đặt hàng</button>
         </aside>
       </form>
     </div>

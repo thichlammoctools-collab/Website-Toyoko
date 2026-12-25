@@ -1,5 +1,6 @@
 import { DEFAULT_SHIPPING, type ShippingConfig } from '@toyoko/shared';
 import type { ProductCard, ProductDetail, Variant } from '../data/catalog';
+import { RETURN_DAYS } from './policy-pages';
 import { mediaUrl, SITE_NAME, vnd } from './format';
 
 /** Loại bỏ thẻ HTML và thu gọn khoảng trắng để dùng cho meta tag / JSON-LD. */
@@ -63,7 +64,7 @@ export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()
     priceValidUntil,
     availability: vr.available > 0 || vr.allow_backorder ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
     itemCondition: 'https://schema.org/NewCondition',
-    seller: { '@type': 'Organization', name: 'Công ty TNHH Quang Phú', url: origin },
+    seller: { '@type': 'Organization', name: 'Công ty TNHH Phát triển Quang Phú', url: origin },
     shippingDetails: {
       '@type': 'OfferShippingDetails',
       shippingRate: {
@@ -82,9 +83,11 @@ export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()
       '@type': 'MerchantReturnPolicy',
       applicableCountry: 'VN',
       returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
-      merchantReturnDays: 7,
+      merchantReturnDays: RETURN_DAYS,
+      merchantReturnLink: `${origin}/chinh-sach/doi-tra`,
       returnMethod: 'https://schema.org/ReturnByMail',
-      returnFees: 'https://schema.org/ReturnShippingFees',
+      returnFees: 'https://schema.org/ReturnFeesCustomerResponsibility',
+      itemDefectReturnFees: 'https://schema.org/FreeReturn',
     },
   });
 

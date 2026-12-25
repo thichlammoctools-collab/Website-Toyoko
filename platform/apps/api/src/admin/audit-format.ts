@@ -19,7 +19,7 @@ const ACTIONS: Record<string, string> = {
   'product.variant_add': 'Thêm phiên bản', 'product.variant_delete': 'Xoá phiên bản',
   'refund.request': 'Tạo yêu cầu hoàn tiền', 'refund.cancel': 'Huỷ yêu cầu hoàn tiền', 'refund.done': 'Đã hoàn tiền', 'refund.reject': 'Từ chối hoàn tiền',
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
-  'settings.retail_sale': 'Đổi sale kênh bán lẻ', 'settings.notify': 'Đổi email nhận thông báo', 'settings.shipping': 'Đổi cấu hình vận chuyển', 'settings.payment': 'Đổi cấu hình thanh toán', 'settings.keys': 'Đổi khoá kết nối', 'settings.keys_delete': 'Xoá khoá kết nối',
+  'settings.retail_sale': 'Đổi sale kênh bán lẻ', 'settings.notify': 'Đổi email nhận thông báo', 'settings.shipping': 'Đổi cấu hình vận chuyển', 'settings.storefront': 'Đổi cấu hình bán hàng trên web', 'settings.payment': 'Đổi cấu hình thanh toán', 'settings.keys': 'Đổi khoá kết nối', 'settings.keys_delete': 'Xoá khoá kết nối',
   'shipment.courier': 'Đổi người giao',
   'staff.create': 'Tạo tài khoản nhân viên', 'staff.bonus_plan': 'Thiết lập lương thưởng', 'staff.role': 'Đổi vai trò', 'staff.level': 'Đổi cấp bậc', 'staff.password': 'Đặt lại mật khẩu',
   'staff.enable': 'Mở khoá nhân viên', 'staff.disable': 'Khoá nhân viên', 'staff.email': 'Đổi email nhân viên', 'staff.avatar': 'Đổi ảnh đại diện', 'staff.avatar_delete': 'Xoá ảnh đại diện',
@@ -29,6 +29,7 @@ const ACTIONS: Record<string, string> = {
 export const actionLabel = (a: string) => ACTIONS[a] ?? a;
 
 const FIELDS: Record<string, string> = {
+  cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện',
   name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
   status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
   category_id: 'Danh mục', warranty_months: 'Bảo hành (tháng)', short_description: 'Mô tả ngắn', description_html: 'Mô tả chi tiết', description: 'Mô tả',
@@ -55,7 +56,7 @@ const ALIASES: Record<string, Record<string, string>> = {
 const SKIP = new Set(['id', 'created_at', 'updated_at', 'used_count', 'imageId', 'payment']);
 const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount', 'credit_limit', 'free_ship_threshold', 'rank_min_sales', 'max_discount', 'min_subtotal', 'hcmFee', 'otherFee', 'freeThreshold', 'base_salary', 'min_from', 'hit_from', 'over_from']);
 const DATES = new Set(['starts', 'ends', 'start', 'end', 'expires', 'invoice_date']);
-const FLAGS = new Set(['is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon', 'store', 'ghn', 'pickup', 'cod', 'bankTransfer', 'payos']);
+const FLAGS = new Set(['cart', 'preorder', 'is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon', 'store', 'ghn', 'pickup', 'cod', 'bankTransfer', 'payos']);
 const WORDS: Record<string, Record<string, string>> = {
   status: { draft: 'Bản nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh', new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã đặt hàng', closed: 'Đã đóng', approved: 'Đã duyệt', rejected: 'Từ chối', received: 'Đã tiếp nhận', repairing: 'Đang sửa', done: 'Xong', pending: 'Chờ duyệt' },
   type: { retail: 'Khách lẻ', dealer: 'Đại lý' },

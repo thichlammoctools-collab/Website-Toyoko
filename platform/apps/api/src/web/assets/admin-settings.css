@@ -38,3 +38,4 @@
 .sc-bank{display:grid;gap:12px;align-items:start}.sc-bank>*{min-width:0}.sc-qr{display:grid;justify-items:center;gap:8px;min-height:150px;align-content:center;padding:14px;border-radius:12px;background:#f4f6fa;text-align:center;font-size:12px;color:#566276}.sc-qr img{width:148px;height:148px;padding:8px;border:1px solid #dfe4ec;border-radius:8px;background:#fff}.sc-qr p{margin:0}.sc-qr strong{display:block;color:#151b28}.sc-qr small{display:block;margin-top:4px;line-height:16px}
 @media(min-width:900px){.sc-three{grid-template-columns:repeat(3,minmax(0,1fr))}.sc-two{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-bank{grid-template-columns:minmax(0,1fr) 210px}.sc-bank .sc-qr{margin-top:10px}}
 @media(min-width:1100px){.sc-cols{grid-template-columns:minmax(0,1fr) 360px}}
+@media(min-width:1100px){.sc-cols.sc-even{grid-template-columns:repeat(2,minmax(0,1fr))}}

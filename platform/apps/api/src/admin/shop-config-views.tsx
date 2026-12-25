@@ -7,7 +7,7 @@ import { AdminLayout, FlashMsg, PageHead, fmtTime, type Flash } from './views';
 
 const FULL = new Map(BANKS.map(([name, full]) => [name, full]));
 const Assets = () => <script src="/assets/shop-config.js?v=1" defer></script>;
-const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" value={staff.csrf} />;
+export const Csrf = ({ staff }: { staff: Staff }) => <input type="hidden" name="_csrf" value={staff.csrf} />;
 
 const STATE: Record<ProviderStatus['state'], [cls: string, label: string]> = {
   none: ['st sc-warn', 'Chưa kết nối'], unreadable: ['st st-cancelled', 'Cần nhập lại khoá'], unchecked: ['st sc-warn', 'Chưa kiểm tra'], failed: ['st st-cancelled', 'Khoá không đúng'], ok: ['st st-completed', 'Đã kết nối'],
@@ -15,7 +15,7 @@ const STATE: Record<ProviderStatus['state'], [cls: string, label: string]> = {
 const StateBadge = ({ s }: { s: ProviderStatus }) => <span class={STATE[s.state][0]}>{STATE[s.state][1]}</span>;
 
 /** Một dòng bật/tắt. `locked`: chưa đủ điều kiện để bật; đang bật thì vẫn cho tắt. */
-const Toggle = ({ name, title, text, on, locked, badge, children }: { name: string; title: string; text: string; on: boolean; locked?: boolean; badge?: Child; children?: Child }) => (
+export const Toggle = ({ name, title, text, on, locked, badge, children }: { name: string; title: string; text: string; on: boolean; locked?: boolean; badge?: Child; children?: Child }) => (
   <div class="sc-row">
     <label class="sc-sw"><span><strong>{title}{badge}</strong><small>{text}</small></span><input type="checkbox" role="switch" name={name} value="1" checked={on} disabled={locked && !on} data-toggle={children ? name : undefined} /></label>
     {children && <div class="sc-more" data-when={name}>{children}</div>}

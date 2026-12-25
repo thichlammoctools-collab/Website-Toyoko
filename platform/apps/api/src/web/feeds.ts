@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { listCategories } from '../data/catalog';
 import { mediaUrl } from './format';
+import { POLICIES, policyPath } from './policy-pages';
 import { xmlEsc } from './seo';
 
 export const feeds = new Hono<AppEnv>();
@@ -38,6 +39,7 @@ feeds.get('/sitemap.xml', async (c) => {
     { loc: '/bao-hanh/kich-hoat' },
     { loc: '/lien-he' },
     { loc: '/dai-ly' },
+    ...POLICIES.map((p) => ({ loc: policyPath(p.slug) })),
     ...cats.filter((x) => (x.product_count ?? 0) > 0).map((x) => ({ loc: `/danh-muc/${x.slug}`, lastmod: catMod.get(x.id) })),
     ...prods.map((p) => ({
       loc: `/san-pham/${p.slug}`,
@@ -59,7 +61,7 @@ feeds.get('/sitemap.xml', async (c) => {
 feeds.get('/llms.txt', async (c) => {
   const origin = new URL(c.req.url).origin;
   const { results } = await c.env.DB.prepare("SELECT slug, name FROM products WHERE status = 'active' ORDER BY is_featured DESC, updated_at DESC LIMIT 50").all<{ slug: string; name: string }>();
-  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n`;
+  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n- [Bảo hành](${origin}/bao-hanh)\n- [Liên hệ](${origin}/lien-he)\n${POLICIES.map((p) => `- [${p.title}](${origin}${policyPath(p.slug)})`).join('\n')}\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n`;
   return c.body(c.env.APP_ENV === 'production' ? body : '', 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
 });
 
