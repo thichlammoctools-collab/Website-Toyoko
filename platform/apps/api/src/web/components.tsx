@@ -38,7 +38,7 @@ function ProductCard({ p, eager, priority, heading = 'h3' }: { p: Card; eager?: 
           {p.in_stock
             ? <span class="stock in">Còn hàng</span>
             : p.allow_backorder === 1
-              ? <span class={selling.preorder ? 'stock in' : 'stock oos'}>{selling.preorder ? 'Nhận đặt trước' : 'Liên hệ đặt hàng'}</span>
+              ? <span class={selling.preorder ? 'stock in' : 'stock oos'}>{selling.preorder ? 'Nhận đặt trước' : 'Liên hệ'}</span>
               : <span class="stock oos">Tạm hết hàng</span>}
         </div>
         {canQuickAdd && (
