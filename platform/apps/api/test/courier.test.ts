@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { changesOf } from '../src/admin/audit-format';
 import { createFirstOwner } from '../src/admin/auth';
 import { listAudit } from '../src/data/audit-log';
+import { myDeliveries } from '../src/data/deliveries';
 import { parseCourier, setCourier } from '../src/data/courier';
-import { createShipment, getShipments, markDelivered } from '../src/data/shipments';
+import { createShipment, getShipments, markDelivered, suggestDeliverTo } from '../src/data/shipments';
 
 let ownerId = '';
 const order = (id: string, ward: string) => env.DB.prepare(`INSERT INTO orders (id, code, channel, status, payment_method, subtotal, total, customer_name, customer_phone, customer_type, shipping_address, created_at, updated_at)
@@ -13,7 +14,7 @@ const order = (id: string, ward: string) => env.DB.prepare(`INSERT INTO orders (
 beforeAll(async () => {
   await createFirstOwner(env.DB, { email: 'chu-giao@toyoko.vn', name: 'Chủ Giao', password: 'mat-khau-dai-123' });
   ownerId = (await env.DB.prepare("SELECT id FROM staff WHERE email = 'chu-giao@toyoko.vn'").first<{ id: string }>())!.id;
-  await order('cr1', 'Bình Thới'); await order('cr2', '');
+  await order('cr1', 'Bình Thới'); await order('cr2', ''); await order('cr3', '');
 });
 
 describe('người giao hàng', () => {
@@ -24,6 +25,25 @@ describe('người giao hàng', () => {
     await createShipment(env.DB, null, 'CR2', { carrier: 'store', requireCourier: true }, actor());
     await createShipment(env.DB, null, 'CR1', { carrier: 'store', requireCourier: true, courier: await parseCourier(env.DB, { courier: ownerId }) }, actor());
     expect((await getShipments(env.DB, 'cr1'))[0]).toMatchObject({ courier_staff_id: ownerId, courier_name: 'Chủ Giao' });
+  });
+
+  it('đơn nhận tại cửa hàng đổi sang tự giao: cần địa chỉ và người giao', async () => {
+    const courier = await parseCourier(env.DB, { courier: ownerId });
+    const to = { provinceCode: 'hcm', ward: 'Phường 10', street: '234 Bình Thới' };
+    const send = (x: object) => createShipment(env.DB, null, 'CR3', { carrier: 'store', requireCourier: true, courier, deliverTo: to, ...x }, actor());
+    await expect(send({ deliverTo: { ...to, ward: '' } })).rejects.toMatchObject({ code: 'bad_address' });
+    await expect(send({ courier: null })).rejects.toMatchObject({ code: 'need_courier' });
+    await send({});
+    const o = await env.DB.prepare("SELECT status, shipping_address FROM orders WHERE id = 'cr3'").first<{ status: string; shipping_address: string }>();
+    expect(o!.status).toBe('handed_over');
+    expect(JSON.parse(o!.shipping_address)).toMatchObject({ ...to, provinceName: 'TP. Hồ Chí Minh' });
+    expect((await getShipments(env.DB, 'cr3'))[0]).toMatchObject({ courier_staff_id: ownerId });
+    expect((await myDeliveries(env.DB, ownerId)).find((d) => d.code === 'CR3')?.address).toBe('234 Bình Thới, Phường 10, TP. Hồ Chí Minh');
+  });
+
+  it('điền sẵn địa chỉ đã đăng ký của đại lý', async () => {
+    await env.DB.prepare("INSERT INTO customer_accounts (id, email, name, type, address, created_at) VALUES ('crd', 'dl-cr@test.vn', 'ĐL', 'dealer', '234 Bình Thới, Phường 10, TP.HCM', 1)").run();
+    expect(await suggestDeliverTo(env.DB, { customer_type: 'dealer', customer_email: 'dl-cr@test.vn', customer_phone: '0' })).toEqual({ provinceCode: 'hcm', ward: 'Phường 10', street: '234 Bình Thới' });
   });
 
   it('đổi người giao có ghi nhật ký; giao xong thì khoá', async () => {

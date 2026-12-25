@@ -1,9 +1,10 @@
-import type { OrderStatus } from '@toyoko/shared';
+import { addressSchema, provinceName, type OrderStatus } from '@toyoko/shared';
 import { ApiError, notFound } from '../lib/errors';
 import { cancelGhnOrder, createGhnOrder, mapGhnStatus, resolveAddress, type GhnConfig } from '../lib/ghn';
 import { transitionOrder, type Actor } from './orders';
 import { PAID_SUM } from './payments';
 import type { Courier } from './courier';
+import { splitAddress } from '../lib/address';
 import { getShopSettings } from './shop-config';
 
 type Carrier = 'store' | 'ghn';
@@ -25,18 +26,42 @@ export async function getShipments(db: D1Database, orderId: string) {
 /** Số tiền còn phải thu khi giao hàng: đúng phần còn thiếu; đơn ghi công nợ thu sau nên không thu khi giao. */
 export const codDue = (o: { on_credit: number; payment_status: string; total: number; paid: number }) => (o.on_credit || o.payment_status !== 'unpaid' ? 0 : Math.max(0, o.total - o.paid));
 
-interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string; courier?: Courier | null; requireCourier?: boolean }
+interface CreateShipmentInput { carrier: Carrier; trackingCode?: string; weightG?: number; ghnDistrictId?: number; ghnWardCode?: string; courier?: Courier | null; requireCourier?: boolean; deliverTo?: DeliverTo }
+
+/** Địa chỉ giao tận nơi cho đơn vốn chọn nhận tại cửa hàng. */
+export interface DeliverTo { provinceCode: string; ward: string; street: string }
+const deliverToSchema = addressSchema.pick({ provinceCode: true, ward: true, street: true });
+
+/** Địa chỉ điền sẵn khi đổi đơn nhận tại cửa hàng sang tự giao: hồ sơ đại lý trước, sau đó tới đơn giao tận nơi gần nhất của khách. */
+export async function suggestDeliverTo(db: D1Database, o: { customer_type: string; customer_email: string | null; customer_phone: string }): Promise<DeliverTo> {
+  if (o.customer_type === 'dealer' && o.customer_email) {
+    const a = await db.prepare("SELECT address FROM customer_accounts WHERE lower(email) = lower(?) AND type = 'dealer'").bind(o.customer_email).first<{ address: string | null }>();
+    if (a?.address) return splitAddress(a.address);
+  }
+  const last = await db.prepare("SELECT shipping_address FROM orders WHERE customer_phone = ? AND customer_type = ? AND json_extract(shipping_address, '$.ward') != '' ORDER BY created_at DESC LIMIT 1")
+    .bind(o.customer_phone, o.customer_type).first<{ shipping_address: string }>();
+  const a = last ? JSON.parse(last.shipping_address) as Partial<DeliverTo> : {};
+  return { provinceCode: a.provinceCode ?? '', ward: a.ward ?? '', street: a.street ?? '' };
+}
 
 /** Giao cho hãng vận chuyển: tạo vận đơn rồi chuyển đơn sang "đã giao cho hãng" (trừ kho). */
 export async function createShipment(db: D1Database, ghn: GhnConfig | null, code: string, input: CreateShipmentInput, actor: Actor, now = Date.now()) {
   const o = await load(db, code);
   if (o.status !== 'packing') throw new ApiError(409, 'bad_state', 'Chỉ giao cho hãng vận chuyển được khi đơn đang đóng gói');
   if (await db.prepare("SELECT 1 AS x FROM shipments WHERE order_id = ? AND status NOT IN ('cancelled')").bind(o.id).first()) throw new ApiError(409, 'shipment_exists', 'Đơn đã có vận đơn');
+  let address = JSON.parse(o.shipping_address) as Record<string, string>;
+  // Đơn nhận tại cửa hàng nhưng cửa hàng mang đến tận nơi: từ đây là đơn giao tận nơi, có địa chỉ và người giao
+  const moved = input.carrier === 'store' && address.ward === '' && !!input.deliverTo;
+  if (moved) {
+    const r = deliverToSchema.safeParse(input.deliverTo);
+    if (!r.success) throw new ApiError(422, 'bad_address', `Địa chỉ giao hàng: ${r.error.issues[0]!.message}`);
+    address = { ...address, ...r.data, provinceName: provinceName(r.data.provinceCode) };
+  }
   // Đơn tự giao mang đến cho khách thì phải biết ai đi giao; khách nhận tại cửa hàng thì không.
   const courier = input.carrier === 'store' ? input.courier ?? null : null;
-  if (input.requireCourier && input.carrier === 'store' && !courier && (JSON.parse(o.shipping_address) as { ward?: string }).ward !== '') throw new ApiError(422, 'need_courier', 'Hãy chọn người giao hàng');
+  if (input.requireCourier && input.carrier === 'store' && !courier && address.ward !== '') throw new ApiError(422, 'need_courier', 'Hãy chọn người giao hàng');
   // Tắt "Tự giao" thì đơn giao tận nơi phải đi hãng; khách tới nhận thì vẫn bàn giao tại quầy
-  if (input.carrier === 'store' && (JSON.parse(o.shipping_address) as { ward?: string }).ward !== '' && !(await getShopSettings(db)).shipping.store) throw new ApiError(422, 'carrier_unavailable', 'Cách tự giao đang tắt trong Cấu hình vận chuyển');
+  if (input.carrier === 'store' && address.ward !== '' && !(await getShopSettings(db)).shipping.store) throw new ApiError(422, 'carrier_unavailable', 'Cách tự giao đang tắt trong Cấu hình vận chuyển');
   const cod = codDue(o);
   const weightG = Math.max(100, Math.min(input.weightG ?? 1000, 50000));
   let tracking = (input.trackingCode ?? '').trim() || null; let fee: number | null = null; let raw: unknown = null;
@@ -58,16 +83,17 @@ export async function createShipment(db: D1Database, ghn: GhnConfig | null, code
   try {
     await db.batch([
       db.prepare("INSERT INTO shipments (id, order_id, carrier, tracking_code, fee, cod_amount, weight_g, status, raw, courier_staff_id, courier_name, courier_phone, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?, ?, ?, ?)").bind(id, o.id, input.carrier, tracking, fee, cod, weightG, raw ? JSON.stringify(raw) : null, courier?.staffId ?? null, courier?.name ?? null, courier?.phone ?? null, now, now),
-      db.prepare('UPDATE orders SET shipping_carrier = ?, updated_at = ? WHERE id = ?').bind(input.carrier, now, o.id),
+      db.prepare('UPDATE orders SET shipping_carrier = ?, shipping_address = ?, updated_at = ? WHERE id = ?').bind(input.carrier, moved ? JSON.stringify(address) : o.shipping_address, now, o.id),
     ]);
   } catch (e) {
     if (input.carrier === 'ghn' && tracking) await cancelGhnOrder(ghn!, tracking).catch(() => {});
     if (String(e).includes('tracking_code')) throw new ApiError(409, 'tracking_taken', 'Mã vận đơn này đã được dùng');
     throw e;
   }
-  try { await transitionOrder(db, o, 'handed_over', actor, `Giao cho ${input.carrier === 'ghn' ? 'GHN' : 'bên giao hàng'}${tracking ? ` (mã ${tracking})` : ''}`, now); }
+  try { await transitionOrder(db, o, 'handed_over', actor, `Giao cho ${input.carrier === 'ghn' ? 'GHN' : 'bên giao hàng'}${tracking ? ` (mã ${tracking})` : ''}${moved ? `, đổi từ nhận tại cửa hàng sang giao tới ${address.street}, ${address.ward}, ${address.provinceName}` : ''}`, now); }
   catch (e) {
     await db.prepare("UPDATE shipments SET status = 'cancelled', updated_at = ? WHERE id = ?").bind(now, id).run();
+    if (moved) await db.prepare('UPDATE orders SET shipping_address = ? WHERE id = ?').bind(o.shipping_address, o.id).run();
     if (input.carrier === 'ghn' && tracking) await cancelGhnOrder(ghn!, tracking).catch(() => {});
     throw e;
   }

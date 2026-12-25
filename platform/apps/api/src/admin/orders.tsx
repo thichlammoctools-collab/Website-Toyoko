@@ -14,7 +14,7 @@ import { PackPage } from './order-pack-view';
 import { orderNew } from './order-new';
 import { orderPrint } from './order-print';
 import { DELIVERIES_PATH } from './delivery-views';
-import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping } from '../data/shipments';
+import { createShipment, getShipments, markCompleted, markDelivered, markReturned, markReturning, markShipping, suggestDeliverTo } from '../data/shipments';
 import { activeGhn } from '../data/integrations';
 import { getShopSettings } from '../data/shop-config';
 import { listCouriers, parseCourier, setCourier } from '../data/courier';
@@ -51,12 +51,13 @@ orders.route('/don-hang', orderPrint);
 const detail = async (c: Context<AppEnv>, flash?: Flash, status: 200 | 409 | 422 = 200, payForm?: Record<string, unknown>) => {
   const db = c.env.DB; const staff = c.get('staff');
   const d = await getOrderDetail(db, c.req.param('code')!);
-  const [credit, shipments, ghn, settings, couriers] = await Promise.all([
+  const [credit, shipments, ghn, settings, couriers, deliverTo] = await Promise.all([
     d.order.on_credit && can(staff, 'debts.read') ? creditOrderState(db, d.order as { code: string; customer_email: string | null }) : null,
     getShipments(db, d.order.id), activeGhn(c.env), getShopSettings(db),
     can(staff, 'shipments.write') ? listCouriers(db) : [],
+    can(staff, 'shipments.write') && d.order.status === 'packing' && d.address.ward === '' ? suggestDeliverTo(db, d.order as Parameters<typeof suggestDeliverTo>[1]) : undefined,
   ]);
-  return c.html(<OrderDetailPage staff={staff} d={d} shipments={shipments} ghnEnabled={!!ghn} storeEnabled={settings.shipping.store} couriers={couriers} flash={flash} credit={credit} payForm={payForm} />, status);
+  return c.html(<OrderDetailPage staff={staff} d={d} shipments={shipments} ghnEnabled={!!ghn} storeEnabled={settings.shipping.store} couriers={couriers} deliverTo={deliverTo} flash={flash} credit={credit} payForm={payForm} />, status);
 };
 
 // Người giao quét mã QR trên phiếu thì tới đúng thẻ đơn đó ở trang Đơn tôi giao.
@@ -129,7 +130,9 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && 
 ship('van-chuyen', 'Đã tạo vận đơn và chuyển đơn cho bên giao hàng', async (c, code, id) => {
   const f = await c.req.parseBody();
   const carrier = f.carrier === 'ghn' ? 'ghn' : 'store';
-  await createShipment(c.env.DB, carrier === 'ghn' ? await activeGhn(c.env) : null, code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined, courier: carrier === 'store' ? await parseCourier(c.env.DB, f) : null, requireCourier: true }, { type: 'staff', id });
+  // Form của đơn nhận tại cửa hàng có thêm ô địa chỉ: chọn "Tự giao" thì đơn chuyển sang giao tới địa chỉ đó
+  const deliverTo = f.carrier === 'store' && f.street !== undefined ? { provinceCode: String(f.provinceCode ?? ''), ward: String(f.ward ?? ''), street: String(f.street) } : undefined;
+  await createShipment(c.env.DB, carrier === 'ghn' ? await activeGhn(c.env) : null, code, { carrier, trackingCode: String(f.trackingCode ?? ''), weightG: num(f.weightG), ghnDistrictId: num(f.ghnDistrictId), ghnWardCode: String(f.ghnWardCode ?? '').trim() || undefined, courier: f.carrier === 'store' ? await parseCourier(c.env.DB, f) : null, requireCourier: true, deliverTo }, { type: 'staff', id });
 });
 ship('nguoi-giao', 'Đã lưu người giao', async (c, code, id) => setCourier(c.env.DB, code, await parseCourier(c.env.DB, await c.req.parseBody()), id));
 ship('dang-giao', 'Đã chuyển sang đang giao', (c, code, id) => markShipping(c.env.DB, code, { type: 'staff', id }));
