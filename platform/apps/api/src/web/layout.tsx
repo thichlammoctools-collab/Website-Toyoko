@@ -1,6 +1,8 @@
 import type { Child } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { Category, SiteConfig } from '../data/catalog';
+import type { CompanyInfo } from '../data/storefront-config';
+import { companyLines, POLICIES, policyPath } from './policy-pages';
 import { Icon } from './icons';
 import { DEFAULT_PHONE, SITE_NAME, telHref, zaloHref } from './format';
 
@@ -24,8 +26,8 @@ export interface Seo {
   jsonLd?: object[];
 }
 
-export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category[]; origin: string; q?: string; children: Child }) {
-  const { seo, site, categories, origin } = props;
+export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; categories: Category[]; origin: string; q?: string; children: Child }) {
+  const { seo, site, company, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const path = seo.canonical.split('?')[0]!;
   // Đặt trước và thanh toán cần tập trung: không hiện thanh điều hướng dưới. Đặt trước trên điện thoại còn ẩn cả đầu trang, chân trang.
@@ -36,12 +38,12 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
   const large = home || path.startsWith('/san-pham/');
   const shownCats = categories.filter((c) => (c.product_count ?? 1) > 0);
   // Chân trang do admin nhập: bỏ emoji ghim vì thiết kế dùng mũi tên sau liên kết; trụ sở và kho ngăn bằng dấu |.
-  const footDesc = (site.footer?.desc || 'Công ty TNHH Quang Phú – nhà sản xuất và phân phối thương hiệu Toyoko tại Việt Nam.').replace(/📍\s*/gu, '');
+  const footDesc = (site.footer?.desc || `${company.name} – nhà nhập khẩu và phân phối thương hiệu Toyoko tại Việt Nam.`).replace(/📍\s*/gu, '');
   const addresses = (site.footer?.address ?? '').split(/\s*\|\s*/).filter(Boolean);
   const abs = (p?: string) => (p && p.startsWith('/') ? origin + p : p);
   const ogImage = abs(seo.image) || origin + '/assets/logo-512.png';
   const org = {
-    '@context': 'https://schema.org', '@type': 'Organization', name: 'Công ty TNHH Quang Phú', brand: 'Toyoko',
+    '@context': 'https://schema.org', '@type': 'Organization', name: company.name, taxID: company.taxCode || undefined, brand: 'Toyoko',
     url: origin, logo: origin + '/assets/logo.png', telephone: phone, email: site.footer?.email,
     address: site.footer?.address ? { '@type': 'PostalAddress', streetAddress: site.footer.address, addressCountry: 'VN' } : undefined,
   };
@@ -81,7 +83,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
         <script src="/assets/ios-install.js?v=1" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=30" />
+        <link rel="stylesheet" href="/assets/app.css?v=31" />
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}
@@ -137,8 +139,13 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
                 <li><a href="/dai-ly">Đăng ký đại lý</a></li>
                 <li><a href="/lien-he">Liên hệ</a></li>
-                <li><a href="/chinh-sach/doi-tra">Chính sách đổi trả</a></li>
-                <li><a href="/chinh-sach/van-chuyen">Chính sách vận chuyển</a></li>
+              </ul>
+            </div>
+            <div class="ftr-sec ftr-policy">
+              <h2>Chính sách</h2>
+              <ul>
+                {POLICIES.map((p) => <li><a href={policyPath(p.slug)}>{p.title}</a></li>)}
+                <li><a href="/bao-hanh#chinh-sach">Chính sách bảo hành</a></li>
               </ul>
             </div>
             <div class="ftr-contact">
@@ -151,7 +158,10 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
               </ul>
             </div>
           </div>
-          <div class="wrap ftr-bottom">{site.footer?.copyright || `© ${new Date().getFullYear()} Công ty TNHH Quang Phú`}</div>
+          <div class="wrap ftr-bottom">
+            <p class="ftr-legal"><strong>{company.name}</strong>{companyLines(company).map((x) => <span>{x}</span>)}</p>
+            {site.footer?.copyright || `© ${new Date().getFullYear()} ${company.name}`}
+          </div>
         </footer>
         <div class="fab">
           <a href={zaloHref(phone)} target="_blank" rel="noopener" class="fab-zalo" aria-label="Chat Zalo">Zalo</a>
@@ -160,7 +170,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; categories: Category
           </a>
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
-        <script src="/assets/app.js?v=26" defer></script>
+        <script src="/assets/app.js?v=27" defer></script>
         {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=6" defer></script>}
       </body>
     </html>

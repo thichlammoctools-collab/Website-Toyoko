@@ -201,6 +201,16 @@
     });
   }
 
+  /* Web tạm ngừng bán lẻ: nút đặt hàng ẩn sẵn, chỉ hiện lại cho đại lý đã đăng nhập (máy chủ cũng chặn đơn của khách lẻ). */
+  var dealerOnly = $$('[data-dealer-only]');
+  if (dealerOnly.length && token() && cart().length) {
+    postJson('/cart/quote', { items: cart().map(function (i) { return { variantId: i.variantId, quantity: i.quantity }; }) }).then(function (q) {
+      if (!q.stock) return;
+      dealerOnly.forEach(function (b) { b.hidden = false; });
+      $$('[data-buying-paused]').forEach(function (p) { p.hidden = true; });
+    }).catch(function () {});
+  }
+
   /* ---- Trang thanh toán ---- */
   var form = $('[data-checkout]');
   if (form) {
