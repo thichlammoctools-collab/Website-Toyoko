@@ -33,7 +33,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
         <link rel="icon" href={FAVICON} type="image/svg+xml" />
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/admin.css?v=54" />
+        <link rel="stylesheet" href="/assets/admin.css?v=55" />
         {nav && SETTINGS_KEYS.includes(nav) && <link rel="stylesheet" href="/assets/admin-settings.css?v=8" />}
         <script src="/assets/admin-menu.js?v=1"></script>
         <script src="/assets/pwa.js?v=2" defer></script>

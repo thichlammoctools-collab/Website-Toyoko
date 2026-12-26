@@ -458,3 +458,13 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
 .ask .ad-dialog-head{position:static}.ask .ad-dialog-head h2{overflow-wrap:anywhere}.ask p{margin:14px 0}
 .list-find{flex-wrap:wrap;align-items:center}.find-dates{display:flex;gap:8px;order:2}.list-find .find{flex:1 1 240px}.list-find>.btn{order:3}.ad-search.list-find .find-dates label{display:flex;align-items:center;gap:6px;margin:0;color:#566276;font-size:13px;font-weight:600;white-space:nowrap}.ad-search.list-find .find-dates input{width:auto;margin:0;flex:none;height:var(--btn-h)}
 @media(max-width:640px){.list-find .find{flex:1 0 100%;order:-1}.list-find>select{flex:1}.refund-done select{flex:1 0 100%}.find-dates{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ad-search.list-find .find-dates label{flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:3px}.ad-search.list-find .find-dates input{width:100%;min-width:0;padding-inline:8px}.list-find>.btn{flex:1}}
+
+/* Video trong trang sửa sản phẩm */
+.vids{display:grid;gap:12px;margin:0 0 14px;padding:0;list-style:none}.vids>li{display:flex;gap:14px;align-items:flex-start;padding-bottom:12px;border-bottom:1px solid #dfe4ec}
+.vid-cover{position:relative;flex:none;width:160px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#151b28}.vid-cover.tall{width:90px;aspect-ratio:9/16}
+.vid-cover>*{display:block;width:100%;height:100%;border:0;object-fit:cover;pointer-events:none}
+.vid-main{flex:1;min-width:0}.vid-main>form{display:grid;gap:0 12px;grid-template-columns:minmax(0,1fr) 150px}.vid-main label{margin:0 0 8px}.vid-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.vid-acts form{margin:0}
+.vid-add{display:grid;gap:0 12px;grid-template-columns:minmax(0,1fr) 170px}.vid-add label{margin:0 0 8px}.vid-add>.btn{grid-column:1/-1}
+@media(max-width:599px){.vid-cover{width:84px}.vid-cover.tall{width:60px}.vids>li{gap:10px}.vid-main>form,.vid-add{grid-template-columns:minmax(0,1fr)}}
+.vid-cover iframe{width:400%;height:400%;transform:scale(.25);transform-origin:0 0}

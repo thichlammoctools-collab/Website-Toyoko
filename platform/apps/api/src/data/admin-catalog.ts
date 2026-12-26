@@ -1,12 +1,13 @@
 import { ApiError, notFound } from '../lib/errors';
 import { audit, intIn, likeOf, PAGE } from './admin-form';
 import { defaultWarehouse } from './admin-stock';
+import { type ProductVideo, videosQuery } from './product-videos';
 import { parseSlug } from './slug';
 import { sanitizeDescriptionHtml } from './description-html';
 
 // ───────────── Sản phẩm ─────────────
 export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
-export interface AdminProduct { images: AdminImage[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
+export interface AdminProduct { images: AdminImage[]; videos: ProductVideo[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
 export interface AdminVariant { id: string; sku: string; barcode: string | null; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
 
 export const PRODUCT_TABS = ['dang-ban', 'nhap', 'an', 'het-hang'] as const;
@@ -40,11 +41,12 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 }
 
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
-  const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images'>>();
+  const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images' | 'videos'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
   const { results } = await db.prepare('SELECT id, sku, barcode, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
-  return { ...p, variants: results, images: imgs.results };
+  const videos = await videosQuery(db, id).all<ProductVideo>();
+  return { ...p, variants: results, images: imgs.results, videos: videos.results };
 }
 
 function parseSku(raw: unknown) {
