@@ -791,3 +791,5 @@ body{min-height:100vh;min-height:100dvh}
 .vbox.tall iframe{aspect-ratio:9/16}
 .vbox a{display:block;padding:12px 14px;color:#fff;font-size:.8125rem;font-weight:600;text-align:center}
 @media (min-width:960px){.pd-vrow{grid-auto-columns:calc((100% - 32px)/3);gap:16px}.pd-vrow.tall{grid-auto-columns:calc((100% - 80px)/6)}}
+/* Trình phát TikTok vẽ ở khổ lớn gấp đôi rồi thu lại, để biểu tượng của TikTok không che hết ảnh bìa */
+.pd-vcover iframe{width:200%;height:200%;transform:scale(.5);transform-origin:0 0}
