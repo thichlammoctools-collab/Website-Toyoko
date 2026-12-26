@@ -2,7 +2,8 @@ import { DEFAULT_SHIPPING, type ShippingConfig } from '@toyoko/shared';
 import { LOGO_512 } from './brand';
 import type { ProductCard, ProductDetail, Variant } from '../data/catalog';
 import { RETURN_DAYS } from './policy-pages';
-import { mediaUrl, SITE_NAME, vnd } from './format';
+import { DEFAULT_PHONE, mediaUrl, SITE_NAME } from './format';
+import { productLead } from './product-text';
 
 /** Loại bỏ thẻ HTML và thu gọn khoảng trắng để dùng cho meta tag / JSON-LD. */
 export function cleanText(s?: string | null): string {
@@ -37,22 +38,26 @@ export function buildProductTitle(p: ProductDetail): string {
   return sku && !hasSku ? `${p.name} (${sku}) | ${SITE_NAME}` : `${p.name} | ${SITE_NAME}`;
 }
 
-export function buildProductDescription(p: ProductDetail): string {
-  const custom = cleanText(p.meta_description);
-  if (custom) return truncateSeo(custom, 160);
-  const short = cleanText(p.short_description);
-  if (short) return truncateSeo(short, 160);
-  let out = `${p.name} chính hãng`;
-  const price = p.variants[0]?.price_retail ?? 0;
-  if (price > 0) out += ` giá ${vnd(price)}`;
-  if (p.specs.length > 0) {
-    out += `. ${p.specs.slice(0, 3).map((s) => `${s.name}: ${s.value}`).join(', ')}`;
-  }
-  out += `. Giao hàng toàn quốc, bảo hành ${p.warranty_months} tháng tại ${SITE_NAME}.`;
-  return truncateSeo(out, 160);
+/** Mô tả khi admin không nhập ô mô tả tìm kiếm: phần giới thiệu trong ô mô tả sản phẩm, không có thì theo mẫu tên, bảo hành, hotline. */
+export function autoDescription(p: Pick<ProductDetail, 'name' | 'short_description' | 'warranty_months'>, phone: string, max = 160): string {
+  const lead = truncateSeo(productLead(p.short_description), max);
+  if (lead) return lead;
+  const tail = `. ${p.warranty_months > 0 ? `Bảo hành ${p.warranty_months} tháng, giao` : 'Giao'} hàng toàn quốc. Hotline ${phone}`;
+  // Tên quá dài thì cắt tên, giữ nguyên hotline.
+  return truncateSeo(p.name, max - tail.length) + tail;
 }
 
-export function productJsonLd(origin: string, p: ProductDetail, now = Date.now(), sku?: string, shipping: ShippingConfig = DEFAULT_SHIPPING) {
+export function buildProductDescription(p: ProductDetail, phone: string): string {
+  return truncateSeo(cleanText(p.meta_description), 160) || autoDescription(p, phone);
+}
+
+/** Có tồn kho thật mới là còn hàng; hết hoặc chưa theo dõi tồn mà vẫn nhận đặt là hàng đặt. */
+export type StockState = 'in stock' | 'backorder' | 'out of stock';
+export const stockState = (v: Pick<Variant, 'available' | 'allow_backorder'> | undefined): StockState =>
+  !v ? 'out of stock' : v.available > 0 ? 'in stock' : v.allow_backorder ? 'backorder' : 'out of stock';
+const SCHEMA_STOCK: Record<StockState, string> = { 'in stock': 'https://schema.org/InStock', backorder: 'https://schema.org/BackOrder', 'out of stock': 'https://schema.org/OutOfStock' };
+
+export function productJsonLd(origin: string, p: ProductDetail, now = Date.now(), sku?: string, shipping: ShippingConfig = DEFAULT_SHIPPING, phone = DEFAULT_PHONE) {
   const url = `${origin}/san-pham/${p.slug}`;
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const priceValidUntil = new Date(now + 365 * 86_400_000).toISOString().slice(0, 10);
@@ -63,7 +68,7 @@ export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()
     priceCurrency: 'VND',
     price: vr.price_retail,
     priceValidUntil,
-    availability: vr.available > 0 || vr.allow_backorder ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    availability: SCHEMA_STOCK[stockState(vr)],
     itemCondition: 'https://schema.org/NewCondition',
     seller: { '@type': 'Organization', name: 'Công ty TNHH Phát triển Quang Phú', url: origin },
     shippingDetails: {
@@ -107,7 +112,7 @@ export function productJsonLd(origin: string, p: ProductDetail, now = Date.now()
         }
       : undefined;
 
-  const description = truncateSeo(cleanText(p.meta_description || p.short_description || p.description_html), 500) || buildProductDescription(p);
+  const description = truncateSeo(cleanText(p.meta_description) || productLead(p.short_description) || cleanText(p.description_html), 500) || autoDescription(p, phone);
   const gtin = v?.barcode && /^\d{8,14}$/.test(v.barcode) ? v.barcode : undefined;
 
   return {

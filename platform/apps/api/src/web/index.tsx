@@ -25,7 +25,7 @@ import { preorderRoutes } from './preorder-routes';
 import { feeds } from './feeds';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
-import { buildProductDescription, buildProductTitle, cleanText, itemListJsonLd, productJsonLd, truncateSeo, websiteJsonLd } from './seo';
+import { buildProductDescription, buildProductTitle, cleanText, itemListJsonLd, productJsonLd, stockState, truncateSeo, websiteJsonLd } from './seo';
 import { render } from './render';
 import { notFoundPage } from './error-pages';
 
@@ -191,10 +191,10 @@ web.get('/san-pham/:slug', async (c) => {
   ];
   const sku = c.req.query('sku');
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
-  const inStock = v ? (v.available > 0 || v.allow_backorder === 1) : false;
+  const phone = site.footer?.phone || DEFAULT_PHONE;
   return render(c, {
     title: buildProductTitle(p),
-    description: buildProductDescription(p),
+    description: buildProductDescription(p, phone),
     canonical: `/san-pham/${p.slug}`,
     ogType: 'product',
     image: p.images[0] ? mediaUrl(p.images[0].r2_key) : undefined,
@@ -204,17 +204,17 @@ web.get('/san-pham/:slug', async (c) => {
       sku: v?.sku,
       price: v && v.price_retail > 0 ? v.price_retail : undefined,
       currency: 'VND',
-      availability: inStock ? 'in stock' : 'out of stock',
+      availability: stockState(v),
     },
-    jsonLd: [productJsonLd(origin, p, undefined, sku, shipping), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
+    jsonLd: [productJsonLd(origin, p, undefined, sku, shipping, phone), breadcrumbLd(origin, crumbs), faqJsonLd(p.faqs)].filter(Boolean) as object[],
   }, <ProductPage p={p} related={rel.filter((r) => r.id !== p.id).slice(0, 4)} site={site} sku={sku} />);
 });
 
 web.route('/', preorderRoutes);
 
 const policyData = async (c: Context<AppEnv>): Promise<PolicyData> => {
-  const [site, settings, { company }] = await Promise.all([getSite(c.env.DB), getShopSettings(c.env.DB), getStorefront(c.env.DB)]);
-  return { site, settings, company };
+  const [site, settings, { company, google }] = await Promise.all([getSite(c.env.DB), getShopSettings(c.env.DB), getStorefront(c.env.DB)]);
+  return { site, settings, company, google };
 };
 const phoneFor = async (c: Context<AppEnv>) => (await getSite(c.env.DB)).footer?.phone || DEFAULT_PHONE;
 

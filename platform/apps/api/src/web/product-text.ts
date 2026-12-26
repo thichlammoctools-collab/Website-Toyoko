@@ -14,6 +14,14 @@ const BULLET = /^[-–•*+]\s+/;
 const PAIR = /^([^:]{2,40}):\s+(.+)$/;
 const NOTE = /^(lưu ý|ghi chú|chú ý)\s*:/i;
 
+/** Phần giới thiệu trước tiêu đề mục đầu tiên. Rỗng khi mô tả mở đầu bằng "Thông số sản phẩm:" hoặc chỉ là mảnh chữ sót. */
+export function productLead(text: string | null | undefined): string {
+  const lines = (text ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const end = lines.findIndex((x) => { const h = x.replace(/\s*:$/, ''); return SPEC_HEADING.test(h) || LIST_HEADING.test(h); });
+  const lead = (end < 0 ? lines : lines.slice(0, end)).join(' ');
+  return lead.length < 30 ? '' : lead;
+}
+
 export function parseProductText(text: string | null | undefined): ProductText {
   const out: ProductText = { intro: [], specs: [], lists: [] };
   let section: 'intro' | 'specs' | string[] = 'intro';

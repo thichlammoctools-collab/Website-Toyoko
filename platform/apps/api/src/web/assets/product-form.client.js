@@ -23,14 +23,26 @@
     out.textContent = msg.join(' '); out.classList.toggle('warn', warn);
   }
 
+  /* Cùng quy tắc với productLead và autoDescription (web/product-text.ts, web/seo.ts) */
+  var HEADING = /^(thông số( sản phẩm| kỹ thuật| kĩ thuật)?|thông tin sản phẩm|(đặc |ưu )?điểm nổi bật|đặc điểm|ưu điểm|tính năng( nổi bật)?|công dụng|ứng dụng|phụ kiện( đi kèm)?|bộ sản phẩm( gồm)?)\s*:?$/i;
+  function lead(s) {
+    var out = [];
+    s.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).some(function (x) { if (HEADING.test(x)) return true; out.push(x); return false; });
+    var t = out.join(' '); return t.length < 30 ? '' : t;
+  }
+  function sample(f, phone) {
+    var w = Number(f.warranty_months.value), tail = '. ' + (w > 0 ? 'Bảo hành ' + w + ' tháng, giao' : 'Giao') + ' hàng toàn quốc. Hotline ' + phone;
+    return f.name.value.trim().slice(0, 160 - tail.length) + tail;
+  }
+
   /* Tìm kiếm Google: đếm ký tự và xem trước */
   function seo() {
     var box = $('[data-seo]'); if (!box) return;
     var f = main.elements, title = f.meta_title.value.trim() || f.name.value.trim() + ' | Toyoko Quang Phú';
     $('[data-g-title]').textContent = title.length > 60 ? title.slice(0, 59) + '…' : title;
     $('[data-g-url]').textContent = '/san-pham/' + f.slug.value;
-    var desc = f.meta_description.value.trim() || f.short_description.value.trim();
-    $('[data-g-desc]').textContent = desc ? (desc.length > 160 ? desc.slice(0, 159) + '…' : desc) : 'Mô tả sẽ tự tạo từ thông số sản phẩm.';
+    var desc = f.meta_description.value.trim() || lead(f.short_description.value) || sample(f, box.getAttribute('data-phone'));
+    $('[data-g-desc]').textContent = desc.length > 160 ? desc.slice(0, 159) + '…' : desc;
     $$('[data-count]').forEach(function (el) {
       var i = f[el.getAttribute('data-count')], n = i.value.trim().length, max = Number(el.getAttribute('data-max'));
       el.textContent = n ? n + '/' + max + ' ký tự' + (n > max ? ', Google sẽ cắt bớt' : '') : 'Để trống sẽ tự tạo';
