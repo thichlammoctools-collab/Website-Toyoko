@@ -493,4 +493,21 @@
     };
     wf.addEventListener('submit', function (e) { e.preventDefault(); wlook(wf.serial.value.trim(), wf.phone.value.trim()); });
   }
+
+  /* Video sản phẩm: mở trình phát trong khung nổi. Trình duyệt cũ thì link mở thẳng YouTube, TikTok. */
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-video]');
+    if (!a || !window.HTMLDialogElement || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    var title = a.getAttribute('data-video-title'), box = document.createElement('dialog');
+    box.className = 'vbox' + (a.closest('.tall') ? ' tall' : ''); box.setAttribute('aria-label', title);
+    box.innerHTML = '<div class="vbox-top"><strong></strong><button type="button" aria-label="Đóng video">✕</button></div><iframe allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><a target="_blank" rel="noopener"></a>';
+    box.querySelector('strong').textContent = title;
+    var frame = box.querySelector('iframe'), link = box.querySelector('a');
+    frame.title = title; frame.src = a.getAttribute('data-video');
+    link.href = a.href; link.textContent = 'Xem trên ' + a.getAttribute('data-video-site');
+    box.addEventListener('click', function (ev) { if (ev.target === box || ev.target.closest('button')) box.close(); });
+    box.addEventListener('close', function () { box.remove(); a.focus(); });
+    document.body.appendChild(box); box.showModal();
+  });
 })();

@@ -2,6 +2,7 @@ import type { AdminCategory } from '../data/admin-categories';
 import { AdminLayout, type Flash, FlashMsg, PageHead, STATUS_VI } from './views';
 import { can, type Staff } from './auth';
 import type { AdminProduct } from '../data/admin-catalog';
+import { VideoCard } from './product-video-views';
 import { formatVnd } from '@toyoko/shared';
 import { DEFAULT_PHONE } from '../web/format';
 import { autoDescription } from '../web/seo';
@@ -38,7 +39,7 @@ const CategoryOptions = ({ categories, value }: { categories: AdminCategory[]; v
   <><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === value}>{c.name}</option>)}</>
 );
 const StatusOptions = ({ value }: { value: string }) => <>{Object.entries(STATUS_VI).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</>;
-const ProductScript = () => <script src="/assets/product-form.js?v=4" defer></script>;
+const ProductScript = () => <script src="/assets/product-form.js?v=5" defer></script>;
 
 export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
   const vals = values ?? {};
@@ -152,6 +153,8 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
         </div>
         <p class="hint">{p.images.length ? 'Chạm vào ảnh để sửa mô tả, đặt làm đại diện hoặc xoá.' : 'Chưa có ảnh. Chọn được nhiều ảnh một lần, ảnh tự nén khi tải lên.'}</p>
       </section>
+
+      <VideoCard base={base} csrf={staff.csrf} videos={p.videos} />
 
       <form method="post" action={base} id="pf">
         {csrf}

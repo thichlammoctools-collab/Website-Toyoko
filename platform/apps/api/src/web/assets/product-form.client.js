@@ -110,7 +110,7 @@
   }
   function apply(doc) {
     var wasDirty = dirty();
-    $('#anh').replaceWith($('#anh', doc));
+    ['#anh', '#video'].forEach(function (id) { var now = $(id), next = $(id, doc); if (now.innerHTML !== next.innerHTML) now.replaceWith(next); });
     var fresh = $$('[data-variant]', doc), ids = fresh.map(function (v) { return v.id; }), list = $('[data-variants]');
     $$('[data-variant]').forEach(function (v) { if (ids.indexOf(v.id) < 0) v.remove(); });
     fresh.forEach(function (v) { if (!document.getElementById(v.id)) { list.appendChild(v); $$('[data-money]', v).forEach(money); } });

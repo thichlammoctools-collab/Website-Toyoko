@@ -6,6 +6,7 @@ import { isPreorder } from '../data/preorders';
 import { useSelling } from './selling';
 import { parseProductText } from './product-text';
 import { PromoNote } from './promo';
+import { ProductVideos } from './video';
 import { raw } from 'hono/html';
 
 export function ListingPage(props: {
@@ -180,6 +181,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
           {p.description_html && <div class="prose">{raw(p.description_html)}</div>}
         </section>
       )}
+      <ProductVideos videos={p.videos} name={title} />
       <section class="pd-box pd-sec pd-specs">
         <h2>Thông số kỹ thuật</h2>
         <dl>{rows.map((x) => <div><dt>{x.name}</dt><dd>{x.value}</dd></div>)}</dl>

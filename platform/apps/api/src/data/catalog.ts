@@ -1,5 +1,6 @@
 import type { ProductListQuery } from '@toyoko/shared';
 import { productListQuerySchema } from '@toyoko/shared';
+import { type ProductVideo, videosQuery } from './product-videos';
 import { promotionsByIds, saleSql } from './promotions';
 
 export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; description?: string | null; meta_title?: string | null; meta_description?: string | null; image_key: string | null; product_count?: number }
@@ -17,7 +18,7 @@ export interface ProductDetail extends Record<string, unknown> {
   id: string; slug: string; name: string; brand: string; category_slug: string | null; category_name: string | null;
   short_description: string | null; description_html: string | null; warranty_months: number;
   meta_title: string | null; meta_description: string | null; updated_at: number;
-  variants: Variant[]; specs: { name: string; value: string }[]; images: { r2_key: string; alt: string | null }[]; faqs: { question: string; answer: string }[];
+  variants: Variant[]; specs: { name: string; value: string }[]; images: { r2_key: string; alt: string | null }[]; faqs: { question: string; answer: string }[]; videos: ProductVideo[];
 }
 
 export async function listCategories(db: D1Database): Promise<Category[]> {
@@ -106,7 +107,7 @@ export async function getProduct(db: D1Database, slug: string, now = Date.now())
   ).bind(slug).first<ProductDetail>();
   if (!product) return null;
   const sale = retailSale('v', 'v.product_id', '(SELECT category_id FROM products WHERE id = v.product_id)', now);
-  const [variants, specs, images, faqs] = await db.batch([
+  const [variants, specs, images, faqs, videos] = await db.batch([
     db.prepare(
       `SELECT v.id, v.sku, v.barcode, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
               COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, ${sale.off} AS sale_off, ${sale.id} AS promotion_id
@@ -116,6 +117,7 @@ export async function getProduct(db: D1Database, slug: string, now = Date.now())
     db.prepare('SELECT name, value FROM product_specs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
     db.prepare('SELECT r2_key, alt FROM product_images WHERE product_id = ? ORDER BY sort_order').bind(product.id),
     db.prepare('SELECT question, answer FROM product_faqs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
+    videosQuery(db, product.id),
   ]);
   delete (product as Record<string, unknown>).legacy_id;
   const rows = (variants?.results ?? []) as (Omit<Variant, 'promotion'> & { sale_off: number; promotion_id: string | null })[];
@@ -130,6 +132,7 @@ export async function getProduct(db: D1Database, slug: string, now = Date.now())
     specs: (specs?.results ?? []) as ProductDetail['specs'],
     images: (images?.results ?? []) as ProductDetail['images'],
     faqs: (faqs?.results ?? []) as ProductDetail['faqs'],
+    videos: (videos?.results ?? []) as ProductDetail['videos'],
   };
 }
 

@@ -12,6 +12,7 @@ import { addVariant, createProduct, deleteProduct, deleteVariant, getProductForE
 import { ProductsPage } from './product-list-view';
 import { ProductEditPage, ProductNewPage } from './product-form-views';
 import { addProductImage, deleteProductImage, makeFirstImage, updateProductImageAlt } from '../data/product-images';
+import { addProductVideos, deleteProductVideo, makeFirstVideo, updateProductVideo } from '../data/product-videos';
 
 export const products = new Hono<AppEnv>();
 
@@ -72,15 +73,19 @@ products.post('/san-pham/:id/xoa', requireStaff('products.write'), async (c) => 
   catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
 });
 
-const imgRoute = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<void>) =>
+const partRoute = (path: string, ok: string, fn: (c: Context<AppEnv>, f: Record<string, unknown>) => Promise<void>) =>
   products.post(path, requireStaff('products.write'), async (c) => {
     const f = await c.req.parseBody();
     try { await fn(c, f); return c.redirect(`/quan-tri/san-pham/${c.req.param('id')}?ok=${encodeURIComponent(ok)}`, 303); }
     catch (e) { if (e instanceof ApiError) return productPage(c, { err: e.message }, e.status === 409 ? 409 : 422); throw e; }
   });
-imgRoute('/san-pham/:id/phien-ban', 'Đã thêm phiên bản', (c, f) => addVariant(c.env.DB, c.get('staff').id, c.req.param('id')!, f));
-imgRoute('/san-pham/:id/phien-ban/:vid/xoa', 'Đã xoá phiên bản', (c) => deleteVariant(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('vid')!));
-imgRoute('/san-pham/:id/anh', 'Đã thêm ảnh', (c, f) => addProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, f.image, str(f.alt), Date.now(), c.env.IMAGES));
-imgRoute('/san-pham/:id/anh/:img/alt', 'Đã lưu mô tả ảnh', (c, f) => updateProductImageAlt(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!, str(f.alt)));
-imgRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
-imgRoute('/san-pham/:id/anh/:img/dau', 'Đã đặt làm ảnh đại diện', (c) => makeFirstImage(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
+partRoute('/san-pham/:id/phien-ban', 'Đã thêm phiên bản', (c, f) => addVariant(c.env.DB, c.get('staff').id, c.req.param('id')!, f));
+partRoute('/san-pham/:id/phien-ban/:vid/xoa', 'Đã xoá phiên bản', (c) => deleteVariant(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('vid')!));
+partRoute('/san-pham/:id/anh', 'Đã thêm ảnh', (c, f) => addProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, f.image, str(f.alt), Date.now(), c.env.IMAGES));
+partRoute('/san-pham/:id/anh/:img/alt', 'Đã lưu mô tả ảnh', (c, f) => updateProductImageAlt(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!, str(f.alt)));
+partRoute('/san-pham/:id/anh/:img/xoa', 'Đã xoá ảnh', (c) => deleteProductImage(c.env.DB, c.env.MEDIA, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
+partRoute('/san-pham/:id/anh/:img/dau', 'Đã đặt làm ảnh đại diện', (c) => makeFirstImage(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('img')!));
+partRoute('/san-pham/:id/video', 'Đã thêm video', (c, f) => addProductVideos(c.env.DB, c.get('staff').id, c.req.param('id')!, f));
+partRoute('/san-pham/:id/video/:vid', 'Đã lưu video', (c, f) => updateProductVideo(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('vid')!, f));
+partRoute('/san-pham/:id/video/:vid/dau', 'Đã đưa video lên đầu', (c) => makeFirstVideo(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('vid')!));
+partRoute('/san-pham/:id/video/:vid/xoa', 'Đã xoá video', (c) => deleteProductVideo(c.env.DB, c.get('staff').id, c.req.param('id')!, c.req.param('vid')!));

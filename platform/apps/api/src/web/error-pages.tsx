@@ -32,6 +32,6 @@ export async function faultPage(c: Context<AppEnv>, code: string) {
   } catch (e) {
     console.error('Error page fallback', code, e);
     c.header('Cache-Control', 'no-store');
-    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=34" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
+    return c.html(<>{raw('<!DOCTYPE html>')}<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Trang đang gặp sự cố</title><link rel="stylesheet" href="/assets/app.css?v=35" /></head><body>{body(DEFAULT_PHONE)}</body></html></>, 500);
   }
 }

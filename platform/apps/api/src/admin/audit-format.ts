@@ -16,6 +16,7 @@ const ACTIONS: Record<string, string> = {
   'preorder.update': 'Xử lý yêu cầu đặt trước',
   'product.create': 'Tạo sản phẩm', 'product.update': 'Sửa sản phẩm', 'product.delete': 'Xoá sản phẩm',
   'product.image_add': 'Thêm ảnh sản phẩm', 'product.image_alt': 'Sửa mô tả ảnh', 'product.image_delete': 'Xoá ảnh sản phẩm', 'product.image_first': 'Đổi ảnh chính',
+  'product.video_add': 'Thêm video sản phẩm', 'product.video_update': 'Sửa video sản phẩm', 'product.video_delete': 'Xoá video sản phẩm', 'product.video_first': 'Đưa video lên đầu',
   'product.variant_add': 'Thêm phiên bản', 'product.variant_delete': 'Xoá phiên bản',
   'refund.request': 'Tạo yêu cầu hoàn tiền', 'refund.cancel': 'Huỷ yêu cầu hoàn tiền', 'refund.done': 'Đã hoàn tiền', 'refund.reject': 'Từ chối hoàn tiền',
   'role.create': 'Tạo vai trò', 'role.update': 'Sửa vai trò', 'role.delete': 'Xoá vai trò',
@@ -44,7 +45,7 @@ const FIELDS: Record<string, string> = {
   hcmFee: 'Phí giao trong TP. Hồ Chí Minh', otherFee: 'Phí giao tỉnh thành khác', freeThreshold: 'Miễn phí giao từ', store: 'Tự giao', ghn: 'Giao Hàng Nhanh (GHN)', pickup: 'Khách nhận tại cửa hàng', pickupAddress: 'Địa chỉ nhận hàng', pickupHours: 'Giờ nhận hàng',
   cod: 'Thanh toán khi nhận hàng (COD)', bankTransfer: 'Chuyển khoản ngân hàng', payos: 'PayOS', holdWebMinutes: 'Giữ đơn khách đặt trên web (phút)', holdStaffHours: 'Giữ đơn nhân viên tạo (giờ)', provider: 'Kết nối', changed_keys: 'Khoá đã đổi',
   bonus_basis: 'Cách tính thưởng', plan_month: 'Áp dụng từ tháng', base_salary: 'Lương cứng', min_from: 'Mức tối thiểu từ', min_percent: 'Thưởng mức tối thiểu', hit_from: 'Mức đạt từ', hit_percent: 'Thưởng mức đạt', over_from: 'Mức vượt từ', over_percent: 'Thưởng mức vượt',
-  source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch', format: 'Dạng xuất',
+  source: 'Nguồn', dealer_id: 'Đại lý', accountId: 'Tài khoản', lines: 'Khoản thu', images: 'Ảnh', videos: 'Video', links: 'Link video', title: 'Tiêu đề', video_source: 'Nguồn video', avatar: 'Ảnh đại diện', key: 'Ảnh', method: 'Hình thức', reference: 'Mã giao dịch', format: 'Dạng xuất',
 };
 // Một số chỗ ghi "sau" bằng tên rút gọn khác với cột trong bảng: quy về cùng một tên để so được.
 const ALIASES: Record<string, Record<string, string>> = {
@@ -65,6 +66,7 @@ const WORDS: Record<string, Record<string, string>> = {
   debt_mode: { per_order: 'Theo từng đơn', monthly: 'Theo tháng' },
   scope: { all: 'Tất cả sản phẩm', category: 'Theo danh mục', product: 'Theo sản phẩm' },
   source: { online: 'Trên web', dealer: 'Đại lý', store: 'Tại cửa hàng' },
+  video_source: { customer: 'Khách hàng', partner: 'Đối tác', shop: 'Toyoko' },
   format: { excel: 'File Excel', print: 'Bản in' },
   method: { cash: 'Tiền mặt', bank_transfer: 'Chuyển khoản', card: 'Quẹt thẻ' },
 };

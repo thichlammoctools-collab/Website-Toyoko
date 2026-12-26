@@ -764,3 +764,30 @@ body{min-height:100vh;min-height:100dvh}
 .ftr .ftr-legal{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0 0 6px}.ftr-legal strong{color:#ced2db}
 @media(max-width:959px){.ftr-policy{grid-column:1/-1}.ftr-policy ul{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}}
 @media(min-width:960px){.ftr-grid{grid-template-columns:250px auto auto auto 260px}.map iframe{height:400px}}
+
+/* Video của khách hàng, đối tác ở trang sản phẩm */
+.pd-vrow{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,300px);gap:12px;margin:0;padding:0 0 4px;list-style:none;overflow-x:auto;scroll-snap-type:x proximity}
+.pd-vrow.tall{grid-auto-columns:min(42%,190px)}
+.pd-vrow+.pd-vrow{margin-top:16px}
+.pd-vrow li{min-width:0;scroll-snap-align:start}
+.pd-vrow a{display:block;color:var(--ink);text-decoration:none}
+.pd-vrow strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:8px;font-size:.875rem;line-height:20px;font-weight:700}
+.pd-vrow a:hover strong{color:var(--red)}
+.pd-vrow small{display:block;margin-top:2px;color:var(--muted);font-size:.75rem;line-height:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-vcover{position:relative;display:block;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--dark)}
+.tall .pd-vcover{aspect-ratio:9/16}
+.pd-vcover img,.pd-vcover iframe{display:block;width:100%;height:100%;border:0;object-fit:cover;pointer-events:none}
+.pd-vcover i{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(21,27,40,.72)}
+.pd-vcover i::after{content:"";position:absolute;left:20px;top:15px;border:solid transparent;border-width:11px 0 11px 17px;border-left-color:#fff}
+.pd-vrow a:hover i{background:var(--red)}
+.pd-vcover b{position:absolute;left:8px;top:8px;padding:4px 8px;border-radius:6px;background:rgba(21,27,40,.8);color:#fff;font-size:.6875rem;line-height:14px;font-weight:700}
+.vbox{width:min(960px,calc(100vw - 24px));max-width:none;max-height:none;padding:0;border:0;border-radius:14px;background:var(--dark);color:#fff;overflow:hidden}
+.vbox.tall{width:min(400px,calc(100vw - 24px),calc((100dvh - 130px)*9/16))}
+.vbox::backdrop{background:rgba(10,13,20,.78)}
+.vbox-top{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 14px}
+.vbox-top strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.875rem}
+.vbox-top button{flex:none;width:44px;height:44px;border:0;border-radius:8px;background:none;color:#fff;font-size:1.25rem;cursor:pointer}
+.vbox iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}
+.vbox.tall iframe{aspect-ratio:9/16}
+.vbox a{display:block;padding:12px 14px;color:#fff;font-size:.8125rem;font-weight:600;text-align:center}
+@media (min-width:960px){.pd-vrow{grid-auto-columns:calc((100% - 32px)/3);gap:16px}.pd-vrow.tall{grid-auto-columns:calc((100% - 80px)/6)}}
