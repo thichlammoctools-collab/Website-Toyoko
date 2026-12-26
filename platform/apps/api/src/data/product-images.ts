@@ -39,9 +39,11 @@ export async function makeFirstImage(db: D1Database, actor: string, productId: s
 }
 
 export async function updateProductImageAlt(db: D1Database, actor: string, productId: string, imageId: string, alt: string, now = Date.now()) {
-  const img = await db.prepare('SELECT id, alt FROM product_images WHERE id = ? AND product_id = ?').bind(imageId, productId).first<{ id: string; alt: string | null }>();
+  const img = await db.prepare('SELECT im.id, im.alt, p.name FROM product_images im JOIN products p ON p.id = im.product_id WHERE im.id = ? AND im.product_id = ?').bind(imageId, productId).first<{ id: string; alt: string | null; name: string }>();
   if (!img) throw notFound('Không tìm thấy ảnh');
-  const nextAlt = alt.trim().slice(0, 200) || null;
+  // Trùng tên sản phẩm thì để trống, web tự lấy theo tên hiện tại kể cả khi đổi tên sau này.
+  const text = alt.trim().slice(0, 200);
+  const nextAlt = text && text !== img.name ? text : null;
   await db.prepare('UPDATE product_images SET alt = ? WHERE id = ?').bind(nextAlt, imageId).run();
   await audit(db, actor, 'product.image_alt', 'product', productId, { imageId, alt: img.alt }, { imageId, alt: nextAlt }, now);
 }

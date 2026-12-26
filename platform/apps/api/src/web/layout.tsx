@@ -2,7 +2,8 @@ import type { Child } from 'hono/jsx';
 import { FAVICON, Logo, LOGO_192, LOGO_512, TOUCH_ICON } from './brand';
 import { raw } from 'hono/html';
 import type { Category, SiteConfig } from '../data/catalog';
-import type { CompanyInfo } from '../data/storefront-config';
+import type { CompanyInfo, GoogleTags } from '../data/storefront-config';
+import type { StockState } from './seo';
 import { companyLines, POLICIES, policyPath } from './policy-pages';
 import { Icon } from './icons';
 import { DEFAULT_PHONE, SITE_NAME, telHref, zaloHref } from './format';
@@ -20,15 +21,20 @@ export interface Seo {
   productMeta?: {
     price?: number;
     currency?: string;
-    availability?: 'in stock' | 'out of stock';
+    availability?: StockState;
     brand?: string;
     sku?: string;
   };
   jsonLd?: object[];
 }
 
-export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; categories: Category[]; origin: string; q?: string; children: Child }) {
-  const { seo, site, company, categories, origin } = props;
+/** Google Analytics. Địa chỉ gửi đi chỉ giữ tham số quảng cáo, bỏ số serial, mã đơn và các tham số khác. */
+const analytics = (id: string) => `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}
+(function(){var u=new URL(location.href),q=new URLSearchParams();u.searchParams.forEach(function(v,k){if(/^(utm_|gclid$|gbraid$|wbraid$|srsltid$)/.test(k))q.set(k,v)});var s=q.toString();
+gtag('js',new Date());gtag('config','${id}',{page_location:u.origin+u.pathname+(s?'?'+s:''),allow_google_signals:false})})();`;
+
+export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; google: GoogleTags; categories: Category[]; origin: string; q?: string; children: Child }) {
+  const { seo, site, company, google, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const path = seo.canonical.split('?')[0]!;
   // Đặt trước và thanh toán cần tập trung: không hiện thanh điều hướng dưới. Đặt trước trên điện thoại còn ẩn cả đầu trang, chân trang.
@@ -55,6 +61,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <title>{seo.title}</title>
         {seo.description && <meta name="description" content={seo.description} />}
+        {google.verification && <meta name="google-site-verification" content={google.verification} />}
         <link rel="canonical" href={origin + seo.canonical} />
         {seo.prev && <link rel="prev" href={origin + seo.prev} />}
         {seo.next && <link rel="next" href={origin + seo.next} />}
@@ -85,6 +92,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="stylesheet" href="/assets/app.css?v=34" />
+        {/* Trang không cho lập chỉ mục (tài khoản, thanh toán, bản thử) thì không đo. */}
+        {google.ga4 && !seo.noindex && <><script async src={`https://www.googletagmanager.com/gtag/js?id=${google.ga4}`}></script><script>{raw(analytics(google.ga4))}</script></>}
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
           <script type="application/ld+json">{raw(JSON.stringify(j).replace(/</g, '\\u003c'))}</script>
         ))}

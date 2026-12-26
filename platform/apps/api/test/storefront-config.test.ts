@@ -2,7 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { createFirstOwner, login } from '../src/admin/auth';
 import { hashPassword } from '../src/lib/password';
-import { getStorefront, readCompany, saveStorefront } from '../src/data/storefront-config';
+import { getStorefront, readCompany, readGoogle, saveStorefront } from '../src/data/storefront-config';
+import { Layout } from '../src/web/layout';
 import { POLICIES, policyPath } from '../src/web/policy-pages';
 
 const app = (path: string, init: RequestInit = {}) => (exports as { default: Fetcher }).default.fetch(`https://shop.test${path}`, { redirect: 'manual', ...init });
@@ -25,7 +26,7 @@ beforeAll(async () => {
   owner = `qp_admin=${await login(env.DB, 'chu@toyoko.vn', 'mat-khau-dai-123', '7.7.8.1', 't')}`;
   sales = `qp_admin=${await login(env.DB, 'ban@toyoko.vn', 'mat-khau-ban-456', '7.7.8.2', 't')}`;
 });
-afterEach(async () => { await env.DB.prepare("DELETE FROM settings WHERE key IN ('selling','company')").run(); });
+afterEach(async () => { await env.DB.prepare("DELETE FROM settings WHERE key IN ('selling','company','google')").run(); });
 
 const order = (variantId: string, headers: Record<string, string> = {}) => app('/api/v1/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID(), ...headers }, body: JSON.stringify({
   items: [{ variantId, quantity: 1 }], customer: { name: 'Khách A', phone: '0912345678' }, paymentMethod: 'cod', idempotencyKey: crypto.randomUUID(),
@@ -80,11 +81,36 @@ describe('trang cấu hình', () => {
     const csrf = /name="_csrf" value="([^"]+)"/.exec(await html(path, { headers: { cookie: owner } }))![1]!;
     const post = (f: Record<string, string>) => app(path, { method: 'POST', headers: { cookie: owner, origin: 'https://shop.test' }, body: new URLSearchParams({ _csrf: csrf, ...f }) });
     expect((await post({ ...company, preorder: '1' })).status).toBe(303);
-    expect(await getStorefront(env.DB)).toEqual({ selling: { cart: false, preorder: true }, company });
+    expect(await getStorefront(env.DB)).toEqual({ selling: { cart: false, preorder: true }, company, google: { verification: '', ga4: '' } });
     const bad = await post({ ...company, taxCode: '12' });
     expect(bad.status).toBe(422); expect(await bad.text()).toContain('Mã số thuế gồm 10 chữ số');
     expect(await html('/quan-tri/nhat-ky', { headers: { cookie: owner } })).toContain('Đổi cấu hình bán hàng trên web');
     expect(readCompany({ taxCode: ' 0314 840 881 ' }).taxCode).toBe('0314840881');
+  });
+});
+
+describe('mã Google', () => {
+  const token = 'abc_DEF-0123456789abcdefghijklmnopqrstuvwxy';
+  const google = { verification: token, ga4: 'G-ABC123DEF4' };
+  it('chưa nhập thì không gắn; nhập rồi thì có thẻ xác minh và GA4, trừ trang không lập chỉ mục', async () => {
+    const before = await html('/');
+    expect(before).not.toContain('google-site-verification'); expect(before).not.toContain('googletagmanager');
+    await saveStorefront(env.DB, 'o1', { cart: true, preorder: true }, company, google);
+    const env0 = await html('/');
+    expect(env0).toContain(`<meta name="google-site-verification" content="${token}"/>`);
+    // Môi trường thử luôn noindex nên không đo; phần gắn GA4 kiểm bằng Layout bên dưới.
+    expect(env0).not.toContain('googletagmanager');
+    const page = (noindex: boolean) => String(Layout({ seo: { title: 'T', canonical: '/', noindex }, site: {}, company, google, categories: [], origin: 'https://x.vn', children: '' }));
+    expect(page(false)).toContain('https://www.googletagmanager.com/gtag/js?id=G-ABC123DEF4'); expect(page(false)).toContain("gtag('config','G-ABC123DEF4'");
+    expect(page(true)).not.toContain('googletagmanager');
+    expect(await html('/chinh-sach/bao-mat')).toContain('Google Analytics');
+    // Lưu phần khác mà không gửi mã thì giữ mã cũ
+    await save(true, false);
+    expect((await getStorefront(env.DB)).google).toEqual(google);
+  });
+  it('nhận nguyên thẻ meta, chặn mã sai', async () => {
+    expect(readGoogle({ verification: `<meta name="google-site-verification" content="${token}" />`, ga4: ' g-abc123def4 ' })).toEqual(google);
+    for (const g of [{ verification: '"><script>', ga4: '' }, { verification: '', ga4: "UA-1');x" }]) await expect(saveStorefront(env.DB, 'o1', { cart: true, preorder: true }, company, g)).rejects.toThrow();
   });
 });
 

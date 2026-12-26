@@ -13,7 +13,7 @@ const HTML_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
 
 /** Dựng một trang khách: khung trang, thanh khuyến mãi, bộ nhớ đệm và lệnh cho máy tìm kiếm. */
 export async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { status?: 200 | 404 | 409 | 422 | 429 | 500; q?: string; private?: boolean } = {}) {
-  const [site, categories, promos, { selling, company }] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB), getStorefront(c.env.DB)]);
+  const [site, categories, promos, { selling, company, google }] = await Promise.all([getSite(c.env.DB), listCategories(c.env.DB), runningPromotions(c.env.DB), getStorefront(c.env.DB)]);
   if (promos.length && !['/thanh-toan', '/khuyen-mai'].includes(seo.canonical) && !seo.canonical.startsWith('/dat-truoc/')) body = <><PromoStrip promos={promos} />{body}</>;
   const origin = new URL(c.req.url).origin;
   if (c.env.APP_ENV !== 'production') seo = { ...seo, noindex: true };
@@ -21,7 +21,7 @@ export async function render(c: Context<AppEnv>, seo: Seo, body: Child, opts: { 
   if (seo.noindex) c.header('X-Robots-Tag', 'noindex');
   // Thiếu doctype thì trình duyệt chạy chế độ cũ (quirks), dư khoảng trống dưới ô tìm kiếm.
   return c.html(
-    <>{raw('<!DOCTYPE html>')}<SellingContext.Provider value={selling}><Layout seo={seo} site={site} company={company} categories={categories} origin={origin} q={opts.q}>{body}</Layout></SellingContext.Provider></>,
+    <>{raw('<!DOCTYPE html>')}<SellingContext.Provider value={selling}><Layout seo={seo} site={site} company={company} google={google} categories={categories} origin={origin} q={opts.q}>{body}</Layout></SellingContext.Provider></>,
     opts.status ?? 200,
   );
 }

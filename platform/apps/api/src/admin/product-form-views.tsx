@@ -3,6 +3,8 @@ import { AdminLayout, type Flash, FlashMsg, PageHead, STATUS_VI } from './views'
 import { can, type Staff } from './auth';
 import type { AdminProduct } from '../data/admin-catalog';
 import { formatVnd } from '@toyoko/shared';
+import { DEFAULT_PHONE } from '../web/format';
+import { autoDescription } from '../web/seo';
 
 const PRODUCTS = { path: '/quan-tri/san-pham', title: 'Sản phẩm' };
 
@@ -36,7 +38,7 @@ const CategoryOptions = ({ categories, value }: { categories: AdminCategory[]; v
   <><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === value}>{c.name}</option>)}</>
 );
 const StatusOptions = ({ value }: { value: string }) => <>{Object.entries(STATUS_VI).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</>;
-const ProductScript = () => <script src="/assets/product-form.js?v=3" defer></script>;
+const ProductScript = () => <script src="/assets/product-form.js?v=4" defer></script>;
 
 export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
   const vals = values ?? {};
@@ -133,7 +135,7 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
               </summary>
               <div class="pic-edit">
                 <form method="post" action={`${base}/anh/${im.id}/alt`} data-partial="Đã lưu mô tả ảnh">{csrf}
-                  <label>Mô tả ảnh cho Google<input name="alt" value={im.alt ?? ''} maxlength={200} /></label>
+                  <label>Mô tả ảnh cho Google<input name="alt" value={im.alt ?? ''} maxlength={200} placeholder="Để trống sẽ lấy tên sản phẩm" /></label>
                   <button class="btn">Lưu mô tả</button>
                 </form>
                 {i > 0 && <form method="post" action={`${base}/anh/${im.id}/dau`} data-partial="Đã đặt làm ảnh đại diện">{csrf}<button class="btn">Làm đại diện</button></form>}
@@ -205,9 +207,9 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
           <label>Mô tả chi tiết (HTML hoặc văn bản)<textarea name="description_html" rows={6} maxlength={20000}>{p.description_html ?? ''}</textarea></label>
         </details>
 
-        <details class="ad-card fold" data-seo>
+        <details class="ad-card fold" data-seo data-phone={DEFAULT_PHONE}>
           <summary><h2>Hiển thị trên Google</h2><span class="muted">{p.meta_title || p.meta_description ? 'Tự đặt' : 'Tự động'}</span></summary>
-          <div class="g-prev"><small data-g-url>{`/san-pham/${p.slug}`}</small><strong data-g-title>{p.meta_title || p.name}</strong><span data-g-desc>{p.meta_description || p.short_description}</span></div>
+          <div class="g-prev"><small data-g-url>{`/san-pham/${p.slug}`}</small><strong data-g-title>{p.meta_title || p.name}</strong><span data-g-desc>{p.meta_description || autoDescription(p, DEFAULT_PHONE)}</span></div>
           <label>Tiêu đề<input name="meta_title" value={p.meta_title ?? ''} maxlength={160} placeholder={`${p.name} | Toyoko Quang Phú`} /></label>
           <p class="hint" data-count="meta_title" data-max="60">Nên 50–60 ký tự; để trống sẽ tự tạo.</p>
           <label>Mô tả<textarea name="meta_description" rows={3} maxlength={320}>{p.meta_description ?? ''}</textarea></label>

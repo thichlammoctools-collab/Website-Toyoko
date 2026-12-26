@@ -3,14 +3,14 @@ import type { Child } from 'hono/jsx';
 import { raw } from 'hono/html';
 import type { SiteConfig } from '../data/catalog';
 import type { ShopSettings } from '../data/shop-config';
-import type { CompanyInfo } from '../data/storefront-config';
+import type { CompanyInfo, GoogleTags } from '../data/storefront-config';
 import { DEFAULT_PHONE, telHref, vnd, zaloHref } from './format';
 import { SimplePage } from './pages';
 
 export const RETURN_DAYS = 7;
 const UPDATED = '25/12/2026';
 
-export interface PolicyData { site: SiteConfig; settings: ShopSettings; company: CompanyInfo }
+export interface PolicyData { site: SiteConfig; settings: ShopSettings; company: CompanyInfo; google: GoogleTags }
 interface Policy { slug: string; title: string; description: string; lead: string; Body: (d: PolicyData) => Child }
 
 const vnDate = (iso: string) => iso.split('-').reverse().join('/');
@@ -148,6 +148,7 @@ const Privacy = (d: PolicyData) => <>
     <li>Cơ quan nhà nước có thẩm quyền khi có yêu cầu đúng quy định pháp luật.</li>
   </ul>
   <p>Trang Liên hệ có nhúng bản đồ của Google. Khi khách mở trang này, Google có thể nhận địa chỉ IP và thông tin trình duyệt theo chính sách riêng của Google.</p>
+  {d.google.ga4 && <p>Website dùng Google Analytics để đếm lượt xem trang. Công cụ này đặt cookie trên trình duyệt và gửi cho Google trang đã xem, loại thiết bị và khu vực truy cập, không gửi họ tên, số điện thoại hay nội dung đơn hàng. Khách có thể chặn cookie trong cài đặt trình duyệt mà vẫn dùng website bình thường.</p>}
   <h2>Thời gian lưu trữ</h2>
   <p>Thông tin đơn hàng được lưu ít nhất 3 năm và theo thời hạn mà pháp luật về thương mại điện tử, thuế, kế toán quy định. Thông tin bảo hành được lưu trong thời hạn bảo hành và thời gian cần để giải quyết khiếu nại. Thông tin tài khoản được lưu tới khi khách yêu cầu xoá, trừ phần pháp luật buộc phải giữ.</p>
   <h2>Bảo vệ thông tin</h2>
@@ -235,7 +236,7 @@ export const policyPath = (slug: string) => `/chinh-sach/${slug}`;
 
 export const PolicyPage = ({ p, d }: { p: Policy; d: PolicyData }) => (
   <SimplePage title={p.title} lead={p.lead}>
-    <article class="box prose policy"><p.Body {...d} /><p class="muted">Cập nhật ngày {UPDATED}</p></article>
+    <article class="box prose policy"><p.Body {...d} /><p class="muted">Cập nhật ngày {p.slug === 'bao-mat' && d.google.ga4 ? '26/12/2026' : UPDATED}</p></article>
   </SimplePage>
 );
 

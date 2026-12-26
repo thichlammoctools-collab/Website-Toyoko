@@ -73,7 +73,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
     : 'Tạm hết hàng';
   const stock = stockText && <span class={v!.available > 0 || preorder ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key), maxQty }) : '';
-  const mainAlt = p.images[0]?.alt || (v?.sku ? `${p.name} (${v.sku})` : p.name);
+  const mainAlt = p.images[0]?.alt || p.name;
   const text = parseProductText(p.short_description);
   // Thông số nhập riêng được ưu tiên; dòng trùng tên trong mô tả và "Tên sản phẩm" (đã là tiêu đề trang) thì bỏ.
   const own = realSpecs(p);
