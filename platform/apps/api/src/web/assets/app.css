@@ -780,7 +780,7 @@ body{min-height:100vh;min-height:100dvh}
 .pd-vcover i{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(21,27,40,.72)}
 .pd-vcover i::after{content:"";position:absolute;left:20px;top:15px;border:solid transparent;border-width:11px 0 11px 17px;border-left-color:#fff}
 .pd-vrow a:hover i{background:var(--red)}
-.pd-vcover b{position:absolute;left:8px;top:8px;padding:4px 8px;border-radius:6px;background:rgba(21,27,40,.8);color:#fff;font-size:.6875rem;line-height:14px;font-weight:700}
+.pd-vcover b{position:absolute;left:8px;bottom:8px;padding:4px 8px;border-radius:6px;background:rgba(21,27,40,.8);color:#fff;font-size:.6875rem;line-height:14px;font-weight:700}
 .vbox{width:min(960px,calc(100vw - 24px));max-width:none;max-height:none;padding:0;border:0;border-radius:14px;background:var(--dark);color:#fff;overflow:hidden}
 .vbox.tall{width:min(400px,calc(100vw - 24px),calc((100dvh - 130px)*9/16))}
 .vbox::backdrop{background:rgba(10,13,20,.78)}
