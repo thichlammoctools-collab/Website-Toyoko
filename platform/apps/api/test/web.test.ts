@@ -53,6 +53,9 @@ describe('trang web khách', () => {
     expect(nav).toContain('/danh-muc/may-mai"');
     // Danh mục chưa có ảnh riêng thì dùng ảnh sản phẩm
     expect(html).toMatch(/class="cat-tile"><img src="\/media\/products\/t100\.webp"/);
+    // Ảnh ô danh mục lấy alt theo tên sản phẩm trong ảnh, không để trống
+    expect(html).toMatch(/class="cat-tile"><img [^>]*alt="[^"]+"/);
+    expect(html).not.toMatch(/class="cat-tile"><img [^>]*alt=""/);
     // Thanh điều hướng dưới: có ở trang chủ, không có ở trang sản phẩm và thanh toán
     expect(html).toContain('class="tabbar"');
     expect(await (await get('/san-pham/may-mai-t100')).text()).toContain('class="tabbar"');
