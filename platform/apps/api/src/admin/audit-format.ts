@@ -13,6 +13,7 @@ const ACTIONS: Record<string, string> = {
   'export.misa': 'Xuất file MISA', 'export.report': 'Xuất báo cáo', 'export.list': 'Xuất danh sách', 'export.bonus': 'Xuất lương thưởng',
   'group.create': 'Tạo nhóm khách', 'group.update': 'Sửa nhóm khách', 'group.delete': 'Xoá nhóm khách',
   'order.invoice': 'Ghi số hoá đơn', 'order.payment': 'Ghi nhận thanh toán', 'order.payment_void': 'Huỷ ghi nhận thanh toán', 'order.restock': 'Nhập lại hàng khách trả', 'order.test_on': 'Đánh dấu đơn thử', 'order.test_off': 'Bỏ đánh dấu đơn thử',
+  'post.create': 'Tạo bài viết', 'post.update': 'Sửa bài viết', 'post.delete': 'Xoá bài viết', 'post_category.create': 'Tạo danh mục bài', 'post_category.update': 'Sửa danh mục bài', 'post_category.delete': 'Xoá danh mục bài',
   'preorder.update': 'Xử lý yêu cầu đặt trước',
   'product.create': 'Tạo sản phẩm', 'product.update': 'Sửa sản phẩm', 'product.delete': 'Xoá sản phẩm',
   'product.image_add': 'Thêm ảnh sản phẩm', 'product.image_alt': 'Sửa mô tả ảnh', 'product.image_delete': 'Xoá ảnh sản phẩm', 'product.image_first': 'Đổi ảnh chính',
@@ -30,6 +31,7 @@ const ACTIONS: Record<string, string> = {
 export const actionLabel = (a: string) => ACTIONS[a] ?? a;
 
 const FIELDS: Record<string, string> = {
+  excerpt: 'Tóm tắt', content: 'Nội dung', published_at: 'Giờ đăng', post_category_id: 'Danh mục bài', post_products: 'Sản phẩm liên quan',
   items: 'Hàng nhập lại', cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện', verification: 'Mã xác minh Google', ga4: 'Mã Google Analytics',
   name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
   status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
@@ -59,7 +61,7 @@ const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount'
 const DATES = new Set(['starts', 'ends', 'start', 'end', 'expires', 'invoice_date']);
 const FLAGS = new Set(['cart', 'preorder', 'is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon', 'store', 'ghn', 'pickup', 'cod', 'bankTransfer', 'payos']);
 const WORDS: Record<string, Record<string, string>> = {
-  status: { draft: 'Bản nháp', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh', new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã đặt hàng', closed: 'Đã đóng', approved: 'Đã duyệt', rejected: 'Từ chối', received: 'Đã tiếp nhận', repairing: 'Đang sửa', done: 'Xong', pending: 'Chờ duyệt' },
+  status: { draft: 'Bản nháp', published: 'Đăng', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh', new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã đặt hàng', closed: 'Đã đóng', approved: 'Đã duyệt', rejected: 'Từ chối', received: 'Đã tiếp nhận', repairing: 'Đang sửa', done: 'Xong', pending: 'Chờ duyệt' },
   type: { retail: 'Khách lẻ', dealer: 'Đại lý' },
   customer_type: { retail: 'Khách lẻ', dealer: 'Đại lý' },
   kind: { percent: 'Theo phần trăm', amount: 'Số tiền', free_shipping: 'Miễn phí ship' },
@@ -83,6 +85,7 @@ function show(key: string, v: unknown, names: Record<string, string>): string {
   if (key === 'avatar' || key === 'key') return 'Có ảnh';
   if (key === 'images') return `${(v as unknown[]).length} ảnh`;
   if (key === 'description_html') return String(v).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || '—';
+  if (key === 'published_at') return new Date(Number(v)).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
   if (typeof v === 'number' && DATES.has(key)) return new Date(v).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
   if (typeof v === 'number' && MONEY.has(key)) return vnd(v);
   if (key === 'permissions' && Array.isArray(v)) return v.map((p) => (p === '*' ? 'Mọi quyền' : PERM.get(String(p)) ?? String(p))).join(', ');
@@ -132,7 +135,7 @@ export function objectName(r: AuditRow, names: Record<string, string>): string {
   // Đối tượng đã xoá: lấy tên còn ghi trong nhật ký.
   for (const json of [r.after_json, r.before_json]) {
     const o = json ? (JSON.parse(json) as Obj | null) : null;
-    const hit = o?.name ?? o?.code ?? o?.email ?? o?.serial;
+    const hit = o?.name ?? o?.title ?? o?.code ?? o?.email ?? o?.serial;
     if (typeof hit === 'string' && hit) return hit;
   }
   return r.entity_id ? r.entity_id.slice(0, 8) : '';

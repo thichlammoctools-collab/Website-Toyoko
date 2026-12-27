@@ -3,7 +3,9 @@ import { LOGO_192, LOGO_512 } from './brand';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { listCategories } from '../data/catalog';
+import { LIVE, livePostCategories } from '../data/posts';
 import { mediaUrl } from './format';
+import { postCategoryPath, postPath } from './post-pages';
 import { POLICIES, policyPath } from './policy-pages';
 import { xmlEsc } from './seo';
 
@@ -19,11 +21,13 @@ feeds.get('/robots.txt', (c) => {
 
 feeds.get('/sitemap.xml', async (c) => {
   const origin = new URL(c.req.url).origin;
-  const [{ results: prods }, { results: imgs }, { results: catUpdated }, cats] = await Promise.all([
+  const [{ results: prods }, { results: imgs }, { results: catUpdated }, cats, { results: posts }, postCats] = await Promise.all([
     c.env.DB.prepare("SELECT id, slug, name, updated_at FROM products WHERE status = 'active' ORDER BY updated_at DESC").all<{ id: string; slug: string; name: string; updated_at: number }>(),
     c.env.DB.prepare("SELECT im.product_id, im.r2_key, im.alt FROM product_images im JOIN products p ON p.id = im.product_id WHERE p.status = 'active' ORDER BY im.product_id, im.sort_order, im.id").all<{ product_id: string; r2_key: string; alt: string | null }>(),
     c.env.DB.prepare("SELECT category_id, MAX(updated_at) AS updated_at FROM products WHERE status = 'active' AND category_id IS NOT NULL GROUP BY category_id").all<{ category_id: string; updated_at: number }>(),
     listCategories(c.env.DB),
+    c.env.DB.prepare(`SELECT p.slug, p.title, p.cover_r2_key, p.cover_alt, MAX(p.updated_at, p.published_at) AS updated_at FROM posts p WHERE ${LIVE} ORDER BY p.published_at DESC`).bind(Date.now()).all<{ slug: string; title: string; cover_r2_key: string | null; cover_alt: string | null; updated_at: number }>(),
+    livePostCategories(c.env.DB),
   ]);
   const imgsByProd = new Map<string, { r2_key: string; alt: string | null }[]>();
   for (const im of imgs) {
@@ -47,6 +51,9 @@ feeds.get('/sitemap.xml', async (c) => {
       lastmod: p.updated_at,
       images: (imgsByProd.get(p.id) ?? []).map((im) => ({ loc: `${origin}${mediaUrl(im.r2_key)}`, title: im.alt || p.name })),
     })),
+    ...(posts.length ? [{ loc: '/tin-tuc', lastmod: Math.max(...posts.map((p) => p.updated_at)) }] : []),
+    ...postCats.map((x) => ({ loc: postCategoryPath(x.slug), lastmod: x.updated_at })),
+    ...posts.map((p) => ({ loc: postPath(p.slug), lastmod: p.updated_at, images: p.cover_r2_key ? [{ loc: `${origin}${mediaUrl(p.cover_r2_key)}`, title: p.cover_alt || p.title }] : [] })),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls
     .map((u) => {
@@ -62,7 +69,8 @@ feeds.get('/sitemap.xml', async (c) => {
 feeds.get('/llms.txt', async (c) => {
   const origin = new URL(c.req.url).origin;
   const { results } = await c.env.DB.prepare("SELECT slug, name FROM products WHERE status = 'active' ORDER BY is_featured DESC, updated_at DESC LIMIT 50").all<{ slug: string; name: string }>();
-  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n- [Bảo hành](${origin}/bao-hanh)\n- [Liên hệ](${origin}/lien-he)\n${POLICIES.map((p) => `- [${p.title}](${origin}${policyPath(p.slug)})`).join('\n')}\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n`;
+  const { results: posts } = await c.env.DB.prepare(`SELECT p.slug, p.title FROM posts p WHERE ${LIVE} ORDER BY p.published_at DESC LIMIT 50`).bind(Date.now()).all<{ slug: string; title: string }>();
+  const body = `# Toyoko Quang Phú\n\n> Cửa hàng dụng cụ và máy công cụ Toyoko tại Việt Nam: bán lẻ, giao hàng toàn quốc, thanh toán khi nhận hàng hoặc chuyển khoản, bảo hành điện tử.\n\n## Trang chính\n- [Sản phẩm](${origin}/san-pham)\n- [Tra cứu đơn hàng](${origin}/tra-cuu-don)\n- [Bảo hành](${origin}/bao-hanh)\n- [Liên hệ](${origin}/lien-he)\n${POLICIES.map((p) => `- [${p.title}](${origin}${policyPath(p.slug)})`).join('\n')}\n\n## Sản phẩm nổi bật\n${results.map((p) => `- [${p.name}](${origin}/san-pham/${p.slug})`).join('\n')}\n${posts.length ? `\n## Bài viết\n${posts.map((p) => `- [${p.title}](${origin}${postPath(p.slug)})`).join('\n')}\n` : ''}`;
   return c.body(c.env.APP_ENV === 'production' ? body : '', 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
 });
 

@@ -7,6 +7,8 @@ export const vnDayStart = (ts: number) => Math.floor((ts + VN_OFFSET) / DAY) * D
 /** Ngày yyyy-mm-dd và tháng yyyy-mm theo giờ Việt Nam. */
 export const vnDay = (ts: number) => new Date(ts + VN_OFFSET).toISOString().slice(0, 10);
 export const vnMonth = (ts: number) => new Date(ts + VN_OFFSET).toISOString().slice(0, 7);
+/** Ngày dd/mm/yyyy theo giờ Việt Nam. */
+export const fmtVnDate = (ts: number) => vnDay(ts).split('-').reverse().join('/');
 /** 00:00 giờ VN ngày đầu tháng chứa ts, cộng offset tháng (0 = tháng này, -1 = tháng trước, 1 = tháng sau). */
 export function vnMonthStart(ts: number, offset = 0): number {
   const d = new Date(ts + VN_OFFSET);

@@ -22,6 +22,7 @@ import { POLICIES, PolicyPage, policyPath, WarrantyPolicy, type PolicyData } fro
 import { getStorefront } from '../data/storefront-config';
 import { breadcrumbLd } from './components';
 import { preorderRoutes } from './preorder-routes';
+import { postRoutes } from './post-routes';
 import { feeds } from './feeds';
 import { legacyImage, mediaUrl, telHref, zaloHref, DEFAULT_PHONE } from './format';
 import { raw } from 'hono/html';
@@ -308,7 +309,6 @@ for (const p of POLICIES) {
   }, <PolicyPage p={p} d={await policyData(c)} />));
 }
 
-web.get('/tin-tuc', (c) => render(c, { title: 'Tin tức | Toyoko Quang Phú', canonical: '/tin-tuc', noindex: true },
-  <SimplePage title="Tin tức"><p class="empty">Trang này đang được hoàn thiện. Vui lòng gọi hotline hoặc nhắn Zalo để được hỗ trợ ngay.</p></SimplePage>));
+web.route('/', postRoutes);
 
 web.route('/', feeds);

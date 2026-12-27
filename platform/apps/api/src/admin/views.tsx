@@ -82,7 +82,7 @@ export function AdminLayout({ title, staff, nav, parent, children }: { title: st
   );
 }
 
-type NavKey = 'home' | 'deliveries' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-storefront' | 'cfg-shipping' | 'cfg-payment';
+type NavKey = 'home' | 'deliveries' | 'account' | 'retail' | 'orders-retail' | 'orders-dealer' | 'preorders' | 'customers' | 'groups' | 'dealers' | 'sales' | 'bonus' | 'my-sales' | 'dealer-apps' | 'debts' | 'refunds' | 'products' | 'categories' | 'stock' | 'coupons' | 'warranty' | 'posts' | 'audit' | 'notify' | 'export' | 'report' | 'staff' | 'roles' | 'cfg-storefront' | 'cfg-shipping' | 'cfg-payment';
 const SETTINGS_KEYS: NavKey[] = ['account', 'categories', 'notify', 'staff', 'roles', 'audit', 'cfg-storefront', 'cfg-shipping', 'cfg-payment'];
 interface NavItem { key: NavKey; path: string; label: string; icon: AdminIcon; show: boolean }
 /** Menu dọc, nhóm theo chức năng. Chỉ hiện mục nhân viên được phép; nhóm rỗng thì ẩn. */
@@ -106,6 +106,9 @@ function navGroups(staff: Staff): NavGroup[] {
       { key: 'products', path: 'san-pham', label: 'Sản phẩm', icon: 'box', show: can(staff, 'products.read') },
       { key: 'categories', path: 'danh-muc', label: 'Danh mục', icon: 'grid', show: can(staff, 'products.write') },
       { key: 'stock', path: 'ton-kho', label: 'Tồn kho', icon: 'stack', show: can(staff, 'inventory.read') },
+    ] },
+    { title: 'Website', items: [
+      { key: 'posts', path: 'bai-viet', label: 'Bài viết', icon: 'doc', show: can(staff, 'posts.write') },
     ] },
     { title: 'Khách lẻ', items: [
       { key: 'customers', path: 'khach-hang', label: 'Khách hàng', icon: 'person', show: can(staff, 'customers.read') },
