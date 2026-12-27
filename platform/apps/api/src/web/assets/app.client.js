@@ -522,4 +522,20 @@
     copy().then(function () { note(!zalo ? 'Đã chép link bài viết.' : phone ? 'Đã chép link. Bạn mở Zalo và dán vào tin nhắn hoặc nhật ký.' : 'Đã chép link. Dán vào cuộc trò chuyện trên Zalo vừa mở.'); }, function () { note('Bạn chép link này: ' + url); });
     if (zalo && !phone) window.open('https://chat.zalo.me/', '_blank', 'noopener');
   });
+
+  /* Mục lục bài viết: tô đậm phần đang đọc. */
+  var toc = document.querySelector('[data-toc]');
+  if (toc) {
+    var links = [].slice.call(toc.querySelectorAll('a')), now = null, wait = false;
+    var mark = function () {
+      wait = false;
+      var on = links[0];
+      links.forEach(function (a) { var h = document.getElementById(a.hash.slice(1)); if (h && h.getBoundingClientRect().top < 140) on = a; });
+      if (on === now) return;
+      if (now) now.removeAttribute('aria-current');
+      now = on; on.setAttribute('aria-current', 'true');
+    };
+    addEventListener('scroll', function () { if (!wait) { wait = true; requestAnimationFrame(mark); } }, { passive: true });
+    mark();
+  }
 })();
