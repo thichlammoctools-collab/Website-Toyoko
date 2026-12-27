@@ -1,5 +1,5 @@
 import { emojiIcon, Icon, type IconName } from './icons';
-import type { Category, ProductCard, SiteConfig } from '../data/catalog';
+import type { Category, CategoryCover, ProductCard, SiteConfig } from '../data/catalog';
 import { legacyImage, mediaUrl } from './format';
 import { Grid } from './components';
 import { raw } from 'hono/html';
@@ -12,7 +12,7 @@ const COMMITMENTS: { icon: IconName; title: string; note: string }[] = [
 ];
 const FIGURES = [['10+', 'năm kinh nghiệm'], ['400+', 'đại lý toàn quốc'], ['50+', 'dòng sản phẩm'], ['6 tháng', 'bảo hành']];
 
-export function HomePage({ site, categories, covers, newest, rows, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, string>; newest: ProductCard[]; rows: { category: Category; products: ProductCard[] }[]; total: number }) {
+export function HomePage({ site, categories, covers, newest, rows, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, CategoryCover>; newest: ProductCard[]; rows: { category: Category; products: ProductCard[] }[]; total: number }) {
   const h = site.hero ?? {};
   const about = site.about;
   const cats = categories.filter((c) => (c.product_count ?? 0) > 0);
@@ -56,7 +56,7 @@ export function HomePage({ site, categories, covers, newest, rows, total }: { si
           <div class="cat-grid" style={`--cols:${catCols};--fill3:${fill(3)};--fill4:${fill(4)}`}>
             {cats.map((c) => (
               <a href={`/danh-muc/${c.slug}`} class="cat-tile">
-                <img src={mediaUrl(c.image_key || covers[c.id])} alt="" loading="lazy" decoding="async" width="91" height="72" />
+                <img src={mediaUrl(c.image_key || covers[c.id]?.r2_key)} alt={c.image_key ? c.name : covers[c.id]?.name ?? c.name} loading="lazy" decoding="async" width="91" height="72" />
                 <span>{c.name}</span><small>{c.product_count} sản phẩm</small>
               </a>
             ))}
