@@ -22,12 +22,13 @@ export async function listPosts(db: D1Database, f: { category?: string; page: nu
   return { posts: results, total, page, pages };
 }
 
+/** Bài mới nhất cho trang chủ. */
+export const latestPosts = async (db: D1Database, limit: number, now = Date.now()) => (await db.prepare(`SELECT ${COLS} ${FROM} WHERE ${LIVE} ORDER BY p.published_at DESC, p.id LIMIT ?2`).bind(now, limit).all<PostCard>()).results;
+
 /** Danh mục bài có ít nhất một bài đang hiện. */
 export async function livePostCategories(db: D1Database, now = Date.now()) {
   return (await db.prepare(`SELECT c.id, c.slug, c.name, c.description, COUNT(*) AS n, MAX(MAX(p.updated_at, p.published_at)) AS updated_at FROM post_categories c JOIN posts p ON p.category_id = c.id WHERE ${LIVE} GROUP BY c.id ORDER BY c.sort_order, c.name`).bind(now).all<PostCategory>()).results;
 }
-
-export const hasPosts = async (db: D1Database, now = Date.now()) => !!(await db.prepare(`SELECT 1 AS x FROM posts p WHERE ${LIVE} LIMIT 1`).bind(now).first());
 
 /** `by` là đường dẫn của bài đang hiện, hoặc mã bài khi xem trước trong quản trị. */
 export async function getPost(db: D1Database, by: { slug: string } | { id: string }, now = Date.now()) {

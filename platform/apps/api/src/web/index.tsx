@@ -16,6 +16,7 @@ import { CartPage, CheckoutPage, TrackPage } from './checkout-pages';
 import { ACCOUNT_VIEWS, AccountPage } from './account-page';
 import { WarrantyActivatePage, WarrantyPage } from './warranty-pages';
 import { faqJsonLd, SimplePage } from './pages';
+import { latestPosts } from '../data/posts';
 import { HomePage } from './home-page';
 import { ListingPage, ProductPage } from './product-pages';
 import { POLICIES, PolicyPage, policyPath, WarrantyPolicy, type PolicyData } from './policy-pages';
@@ -65,11 +66,12 @@ web.use('*', async (c, next) => {
 });
 
 web.get('/', async (c) => {
-  const [site, { data: newest, total }, categories, covers] = await Promise.all([
+  const [site, { data: newest, total }, categories, covers, posts] = await Promise.all([
     getSite(c.env.DB),
     listProducts(c.env.DB, productListQuerySchema.parse({ limit: 10 })),
     listCategories(c.env.DB),
     listCategoryCovers(c.env.DB),
+    latestPosts(c.env.DB, 3),
   ]);
   const rows = await homeRows(c.env.DB, categories, newest);
   const origin = new URL(c.req.url).origin;
@@ -78,7 +80,7 @@ web.get('/', async (c) => {
     description: site.hero?.description || 'Máy khoan pin, máy bắt vít, máy mài, máy cắt Toyoko chính hãng. Giao hàng toàn quốc, bảo hành điện tử.',
     canonical: '/', image: legacyImage(site.hero?.image),
     jsonLd: [websiteJsonLd(origin)],
-  }, <HomePage site={site} categories={categories} covers={covers} newest={newest} rows={rows} total={total} />);
+  }, <HomePage site={site} categories={categories} covers={covers} newest={newest} rows={rows} posts={posts} total={total} />);
 });
 
 /** Các hàng theo danh mục trên trang chủ: ba danh mục nhiều sản phẩm nhất, bỏ món đã có ở "Sản phẩm mới". */

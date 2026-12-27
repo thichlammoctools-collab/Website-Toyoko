@@ -20,7 +20,7 @@ const listPage = async (c: Context<AppEnv>, slug?: string) => {
   const { posts, total, page, pages } = await listPosts(c.env.DB, { category: slug, page: wanted });
   const path = slug ? postCategoryPath(slug) : '/tin-tuc';
   const at = (n: number) => (n > 1 ? `${path}?page=${n}` : path);
-  const title = current?.name ?? 'Bài viết, kinh nghiệm dùng máy cầm tay';
+  const title = current?.name ?? 'Tin tức, kinh nghiệm dùng máy cầm tay';
   const cover = posts.find((p) => p.cover_r2_key)?.cover_r2_key;
   return render(c, {
     title: `${title}${page > 1 ? ` – Trang ${page}` : ''} | Toyoko Quang Phú`,

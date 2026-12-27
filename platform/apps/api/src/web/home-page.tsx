@@ -2,6 +2,8 @@ import { emojiIcon, Icon, type IconName } from './icons';
 import type { Category, CategoryCover, ProductCard, SiteConfig } from '../data/catalog';
 import { legacyImage, mediaUrl } from './format';
 import { Grid } from './components';
+import type { PostCard } from '../data/posts';
+import { PostGrid } from './post-pages';
 import { raw } from 'hono/html';
 
 const COMMITMENTS: { icon: IconName; title: string; note: string }[] = [
@@ -12,7 +14,7 @@ const COMMITMENTS: { icon: IconName; title: string; note: string }[] = [
 ];
 const FIGURES = [['10+', 'năm kinh nghiệm'], ['400+', 'đại lý toàn quốc'], ['50+', 'dòng sản phẩm'], ['6 tháng', 'bảo hành']];
 
-export function HomePage({ site, categories, covers, newest, rows, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, CategoryCover>; newest: ProductCard[]; rows: { category: Category; products: ProductCard[] }[]; total: number }) {
+export function HomePage({ site, categories, covers, newest, rows, posts, total }: { site: SiteConfig; categories: Category[]; covers: Record<string, CategoryCover>; newest: ProductCard[]; rows: { category: Category; products: ProductCard[] }[]; posts: PostCard[]; total: number }) {
   const h = site.hero ?? {};
   const about = site.about;
   const cats = categories.filter((c) => (c.product_count ?? 0) > 0);
@@ -79,6 +81,13 @@ export function HomePage({ site, categories, covers, newest, rows, total }: { si
           <Grid products={products} />
         </section>
       ))}
+
+      {posts.length > 0 && (
+        <section class="wrap sec sec-news">
+          <div class="sec-head"><h2 class="sec-title">Tin tức</h2><a href="/tin-tuc" class="sec-more">Xem tất cả<Icon name="arrow" size={14} /></a></div>
+          <PostGrid posts={posts} heading="h3" />
+        </section>
+      )}
 
       <section class="wrap sec panels">
         <div class="panel panel-dealer">

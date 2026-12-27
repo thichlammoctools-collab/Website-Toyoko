@@ -100,7 +100,7 @@ describe('mã Google', () => {
     expect(env0).toContain(`<meta name="google-site-verification" content="${token}"/>`);
     // Môi trường thử luôn noindex nên không đo; phần gắn GA4 kiểm bằng Layout bên dưới.
     expect(env0).not.toContain('googletagmanager');
-    const page = (noindex: boolean) => String(Layout({ seo: { title: 'T', canonical: '/', noindex }, site: {}, company, google, categories: [], posts: false, origin: 'https://x.vn', children: '' }));
+    const page = (noindex: boolean) => String(Layout({ seo: { title: 'T', canonical: '/', noindex }, site: {}, company, google, categories: [], origin: 'https://x.vn', children: '' }));
     expect(page(false)).toContain('https://www.googletagmanager.com/gtag/js?id=G-ABC123DEF4'); expect(page(false)).toContain("gtag('config','G-ABC123DEF4'");
     expect(page(true)).not.toContain('googletagmanager');
     expect(await html('/chinh-sach/bao-mat')).toContain('Google Analytics');
