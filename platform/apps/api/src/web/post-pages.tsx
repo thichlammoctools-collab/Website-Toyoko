@@ -9,7 +9,7 @@ import { Icon } from './icons';
 import { cleanText, truncateSeo } from './seo';
 import { raw } from 'hono/html';
 
-export const POSTS_TITLE = 'Bài viết';
+export const POSTS_TITLE = 'Tin tức';
 export const postPath = (slug: string) => `/tin-tuc/${slug}`;
 export const postCategoryPath = (slug: string) => `/tin-tuc/danh-muc/${slug}`;
 
@@ -40,7 +40,7 @@ export function articleJsonLd(origin: string, p: PostDetail, publisher: string) 
 
 const PostMeta = ({ p }: { p: PostCard }) => <p class="post-meta">{p.category_name && <span>{p.category_name}</span>}{p.published_at && <time datetime={new Date(p.published_at).toISOString()}>{fmtVnDate(p.published_at)}</time>}</p>;
 
-const PostGrid = ({ posts, eager = 0, heading: H }: { posts: PostCard[]; eager?: number; heading: 'h2' | 'h3' }) => (
+export const PostGrid = ({ posts, eager = 0, heading: H }: { posts: PostCard[]; eager?: number; heading: 'h2' | 'h3' }) => (
   <div class="posts">
     {posts.map((p, i) => (
       <article class="post-card">
@@ -101,7 +101,7 @@ export function PostPage({ post, products, more, origin, preview }: { post: Post
         <Share url={origin + postPath(post.slug)} title={post.title} />
       </article>
       {products.length > 0 && <section class="post-rel"><h2>Sản phẩm liên quan</h2><Grid products={products} /></section>}
-      {more.length > 0 && <section class="post-rel"><div class="sec-head"><h2>Bài viết khác</h2><a href="/tin-tuc">Xem tất cả<Icon name="arrow" size={16} /></a></div><PostGrid posts={more} heading="h3" /></section>}
+      {more.length > 0 && <section class="post-rel"><div class="sec-head"><h2>Tin khác</h2><a href="/tin-tuc">Xem tất cả<Icon name="arrow" size={16} /></a></div><PostGrid posts={more} heading="h3" /></section>}
     </div>
   );
 }

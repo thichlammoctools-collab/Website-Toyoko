@@ -34,7 +34,7 @@ const analytics = (id: string) => `window.dataLayer=window.dataLayer||[];functio
 (function(){var u=new URL(location.href),q=new URLSearchParams();u.searchParams.forEach(function(v,k){if(/^(utm_|gclid$|gbraid$|wbraid$|srsltid$)/.test(k))q.set(k,v)});var s=q.toString();
 gtag('js',new Date());gtag('config','${id}',{page_location:u.origin+u.pathname+(s?'?'+s:''),allow_google_signals:false})})();`;
 
-export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; google: GoogleTags; categories: Category[]; origin: string; /** Đã có bài viết đang hiện thì chân trang mới có liên kết. */ posts: boolean; q?: string; children: Child }) {
+export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; google: GoogleTags; categories: Category[]; origin: string; q?: string; children: Child }) {
   const { seo, site, company, google, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const path = seo.canonical.split('?')[0]!;
@@ -94,7 +94,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <script src="/assets/ios-install.js?v=2" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=36" />
+        <link rel="stylesheet" href="/assets/app.css?v=37" />
         {/* Trang không cho lập chỉ mục (tài khoản, thanh toán, bản thử) thì không đo. */}
         {google.ga4 && !seo.noindex && <><script async src={`https://www.googletagmanager.com/gtag/js?id=${google.ga4}`}></script><script>{raw(analytics(google.ga4))}</script></>}
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
@@ -114,6 +114,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
             </form>
             <a href={telHref(phone)} class="hdr-link hdr-call d-only" aria-label={`Gọi ${phone}`}><Icon name="phone" /><span>{phone}</span></a>
             <a href="/tra-cuu-don" class="hdr-link d-only" title="Tra cứu đơn"><Icon name="box" /><span>Tra cứu đơn</span></a>
+            <a href="/tin-tuc" class="hdr-link hdr-news d-only" aria-current={path.startsWith('/tin-tuc') ? 'page' : undefined}><Icon name="doc" /><span>Tin tức</span></a>
             <a href="/tai-khoan" class="hdr-link hdr-user" title="Tài khoản"><Icon name="user" /><span>Tài khoản</span></a>
             <a href="/gio-hang" class="hdr-link cart-btn" title="Giỏ hàng">
               <Icon name="cart" /><span>Giỏ hàng</span>
@@ -125,12 +126,14 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
           <div class="hdr-quick m-only">
             <a href={telHref(phone)} class="hdr-call"><Icon name="phone" />{phone}</a>
             <a href="/tra-cuu-don"><Icon name="box" />Tra cứu đơn</a>
+            <a href="/tin-tuc"><Icon name="doc" />Tin tức</a>
           </div>
         )}
-        <nav class="cats" aria-label="Danh mục sản phẩm">
+        <nav class="cats" aria-label="Danh mục sản phẩm và tin tức">
           <div class="wrap cats-row">
             <a href="/san-pham" class="cats-all">Tất cả sản phẩm</a>
             {shownCats.map((c) => <a href={`/danh-muc/${c.slug}`}>{c.name}</a>)}
+            <a href="/tin-tuc" class="cats-news m-only" aria-current={path.startsWith('/tin-tuc') ? 'page' : undefined}>Tin tức</a>
           </div>
         </nav>
         <main id="main">{props.children}</main>
@@ -151,7 +154,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
                 <li><a href="/dai-ly">Đăng ký đại lý</a></li>
-                {props.posts && <li><a href="/tin-tuc">Bài viết</a></li>}
+                <li><a href="/tin-tuc">Tin tức</a></li>
                 <li><a href="/lien-he">Liên hệ</a></li>
               </ul>
             </div>

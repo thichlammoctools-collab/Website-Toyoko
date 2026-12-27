@@ -205,7 +205,7 @@ body{min-height:100vh;min-height:100dvh}
 /* Máy tính: đầu trang, thẻ sản phẩm và chân trang (mọi trang) */
 @media (min-width:960px){
   :root{--wrap:1312px}
-  .hdr-row{grid-template-columns:auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"logo search call order account cart";gap:25px;padding-top:17px;padding-bottom:17px}
+  .hdr-row{grid-template-columns:auto minmax(0,1fr) auto auto auto auto auto;grid-template-areas:"logo search news call order account cart";gap:25px;padding-top:17px;padding-bottom:17px}
   .hdr-link:hover{color:var(--red)}
   .hdr{box-shadow:none}
   .cats{border-top:1px solid #eceef2}
@@ -235,7 +235,7 @@ body{min-height:100vh;min-height:100dvh}
   .ftr-bottom::before{margin:25px 0}
 }
 @media (min-width:960px) and (max-width:1199.98px){
-  .hdr-link:not(.hdr-call) span{display:none}
+  .hdr-link:not(.hdr-call,.hdr-news) span{display:none}
   .home .card-price{flex-flow:column;align-items:flex-start}
   .home .card-price .stock{margin-left:0}
 }
@@ -794,7 +794,11 @@ body{min-height:100vh;min-height:100dvh}
 /* Trình phát TikTok vẽ ở khổ lớn gấp đôi rồi thu lại, để biểu tượng của TikTok không che hết ảnh bìa */
 .pd-vcover iframe{width:200%;height:200%;transform:scale(.5);transform-origin:0 0}
 
-/* Bài viết: danh sách và trang đọc */
+/* Tin tức: danh sách và trang đọc */
+.hdr-news{grid-area:news}
+.cats a[aria-current],.hdr-news[aria-current]{color:var(--red)}
+@media(max-width:959.98px){.cats-news{order:1}.cats-row a:not(.cats-all,.cats-news){order:2}}
+@media(min-width:640px) and (max-width:959.98px){.sec-news .post-card:nth-child(3){display:none}}
 .post-cats{margin-bottom:16px}
 .posts{display:grid;gap:14px}
 .post-card{position:relative;display:grid;grid-template-columns:116px minmax(0,1fr);gap:12px;align-items:start;padding:10px;background:#fff;border:1px solid var(--line);border-radius:13px}

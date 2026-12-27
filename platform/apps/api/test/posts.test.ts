@@ -52,9 +52,9 @@ describe('lọc nội dung bài viết', () => {
 });
 
 describe('bài viết', () => {
-  it('chưa có bài: trang trống không cho Google lập chỉ mục, chân trang không có link', async () => {
+  it('chưa có bài: trang trống không cho Google lập chỉ mục, menu có Tin tức, trang chủ chưa có khối tin', async () => {
     const page = await html('/tin-tuc');
-    expect(page).toContain('Chưa có bài viết nào'); expect(page).toContain('noindex'); expect(await html('/')).not.toContain('href="/tin-tuc"');
+    expect(page).toContain('Chưa có bài viết nào'); expect(page).toContain('noindex'); const home = await html('/'); expect(home).toContain('href="/tin-tuc"'); expect(home).not.toContain('sec-news');
     expect((await call('/kien-thuc')).headers.get('location')).toBe('/tin-tuc');
   });
 
@@ -76,7 +76,7 @@ describe('bài viết', () => {
     const ld = [...page.matchAll(/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!));
     expect(ld.find((x) => x['@type'] === 'Article')).toMatchObject({ headline: 'Cách chọn máy khoan pin', articleSection: 'Kinh nghiệm chọn máy', description: 'Chọn đúng máy & đúng pin', author: { '@type': 'Organization' } });
     expect(page.indexOf('Máy khoan số 2')).toBeLessThan(page.indexOf('Máy khoan số 1')); expect(page).toContain('sharer.php?u=https%3A%2F%2Fshop.test%2Ftin-tuc%2Fcach-chon-may-khoan-pin'); expect(page).toContain('data-share="zalo"');
-    expect(await html('/')).toContain('href="/tin-tuc"');
+    expect(await html('/')).toContain('sec-news');
     expect(await html('/tin-tuc/danh-muc/kinh-nghiem-chon-may')).toContain('Cách chọn máy khoan pin');
     const map = await html('/sitemap.xml');
     for (const u of ['/tin-tuc', '/tin-tuc/cach-chon-may-khoan-pin', '/tin-tuc/danh-muc/kinh-nghiem-chon-may']) expect(map).toContain(`<loc>https://shop.test${u}</loc>`);
@@ -92,7 +92,7 @@ describe('bài viết', () => {
   it('bài nháp và bài hẹn giờ không lộ ra ngoài; tới giờ thì tự hiện', async () => {
     const draft = await create({ title: 'Bài đang viết dở', mode: 'draft' });
     const later = await create({ title: 'Bài hẹn giờ đăng', mode: 'later', publish_at: vnInput(now + 3_600_000) });
-    const hidden = async (slug: string) => { expect((await call(`/tin-tuc/${slug}`)).status).toBe(404); expect((await call(`/api/v1/content/posts/${slug}`)).status).toBe(404); for (const u of ['/tin-tuc', '/sitemap.xml', '/api/v1/content/posts', '/tin-tuc/chon-may-khoan']) expect(await html(u), u).not.toContain(slug); };
+    const hidden = async (slug: string) => { expect((await call(`/tin-tuc/${slug}`)).status).toBe(404); expect((await call(`/api/v1/content/posts/${slug}`)).status).toBe(404); for (const u of ['/', '/tin-tuc', '/sitemap.xml', '/api/v1/content/posts', '/tin-tuc/chon-may-khoan']) expect(await html(u), u).not.toContain(slug); };
     await hidden('bai-dang-viet-do'); await hidden('bai-hen-gio-dang');
     const list = await html('/quan-tri/bai-viet?loc=hen-gio', owner);
     expect(list).toContain('Bài hẹn giờ đăng'); expect(list).not.toContain('Bài đang viết dở');
