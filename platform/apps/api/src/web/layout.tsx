@@ -14,7 +14,8 @@ export interface Seo {
   canonical: string;
   image?: string;
   imageAlt?: string;
-  ogType?: 'website' | 'product';
+  ogType?: 'website' | 'product' | 'article';
+  article?: { published: number; modified: number; section?: string };
   prev?: string;
   next?: string;
   noindex?: boolean;
@@ -33,7 +34,7 @@ const analytics = (id: string) => `window.dataLayer=window.dataLayer||[];functio
 (function(){var u=new URL(location.href),q=new URLSearchParams();u.searchParams.forEach(function(v,k){if(/^(utm_|gclid$|gbraid$|wbraid$|srsltid$)/.test(k))q.set(k,v)});var s=q.toString();
 gtag('js',new Date());gtag('config','${id}',{page_location:u.origin+u.pathname+(s?'?'+s:''),allow_google_signals:false})})();`;
 
-export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; google: GoogleTags; categories: Category[]; origin: string; q?: string; children: Child }) {
+export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo; google: GoogleTags; categories: Category[]; origin: string; /** Đã có bài viết đang hiện thì chân trang mới có liên kết. */ posts: boolean; q?: string; children: Child }) {
   const { seo, site, company, google, categories, origin } = props;
   const phone = site.footer?.phone || DEFAULT_PHONE;
   const path = seo.canonical.split('?')[0]!;
@@ -79,6 +80,8 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         {seo.productMeta?.availability && <meta property="product:availability" content={seo.productMeta.availability} />}
         {seo.productMeta?.price != null && seo.productMeta.price > 0 && <meta property="product:price:amount" content={String(seo.productMeta.price)} />}
         {seo.productMeta?.price != null && seo.productMeta.price > 0 && <meta property="product:price:currency" content={seo.productMeta.currency ?? 'VND'} />}
+        {seo.article && <><meta property="article:published_time" content={new Date(seo.article.published).toISOString()} /><meta property="article:modified_time" content={new Date(seo.article.modified).toISOString()} /></>}
+        {seo.article?.section && <meta property="article:section" content={seo.article.section} />}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={seo.title} />
         {seo.description && <meta name="twitter:description" content={seo.description} />}
@@ -91,7 +94,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <script src="/assets/ios-install.js?v=2" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=35" />
+        <link rel="stylesheet" href="/assets/app.css?v=36" />
         {/* Trang không cho lập chỉ mục (tài khoản, thanh toán, bản thử) thì không đo. */}
         {google.ga4 && !seo.noindex && <><script async src={`https://www.googletagmanager.com/gtag/js?id=${google.ga4}`}></script><script>{raw(analytics(google.ga4))}</script></>}
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
@@ -148,6 +151,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
                 <li><a href="/tra-cuu-don">Tra cứu đơn hàng</a></li>
                 <li><a href="/bao-hanh">Bảo hành điện tử</a></li>
                 <li><a href="/dai-ly">Đăng ký đại lý</a></li>
+                {props.posts && <li><a href="/tin-tuc">Bài viết</a></li>}
                 <li><a href="/lien-he">Liên hệ</a></li>
               </ul>
             </div>
@@ -180,7 +184,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
           </a>
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
-        <script src="/assets/app.js?v=29" defer></script>
+        <script src="/assets/app.js?v=30" defer></script>
         {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=6" defer></script>}
       </body>
     </html>

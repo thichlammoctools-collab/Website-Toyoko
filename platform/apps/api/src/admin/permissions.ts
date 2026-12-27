@@ -17,6 +17,7 @@ export const PERMISSION_GROUPS: { title: string; items: { key: string; label: st
     { key: 'groups.write', label: 'Tạo, sửa nhóm khách và mức giá' },
     { key: 'products.read', label: 'Xem sản phẩm' },
     { key: 'products.write', label: 'Sửa sản phẩm, giá' },
+    { key: 'posts.write', label: 'Viết, sửa, đăng và hẹn giờ bài viết trên web' },
     { key: 'coupons.write', label: 'Tạo mã giảm giá và chương trình khuyến mãi' },
   ] },
   { title: 'Kho, vận chuyển', items: [

@@ -9,6 +9,7 @@ export interface AuditFilter { q?: string; staff?: string; type?: string; from?:
 export const AUDIT_TYPES: { key: string; label: string; entities: string[] }[] = [
   { key: 'order', label: 'Đơn hàng, hoàn tiền', entities: ['order', 'refund_request', 'preorder_request'] },
   { key: 'product', label: 'Sản phẩm, danh mục', entities: ['product', 'category'] },
+  { key: 'post', label: 'Bài viết', entities: ['post', 'post_category'] },
   { key: 'promo', label: 'Khuyến mãi', entities: ['coupon', 'promotion'] },
   { key: 'customer', label: 'Khách hàng, đại lý, công nợ', entities: ['customer_account', 'customer_group', 'dealer_application'] },
   { key: 'warranty', label: 'Bảo hành', entities: ['warranty', 'warranty_request', 'warranty_claim'] },
@@ -22,6 +23,8 @@ const ACCOUNT_NAME = "COALESCE(NULLIF(company_name, ''), NULLIF(name, ''), email
 const NAME_SQL: Record<string, string> = {
   product: 'SELECT id, name AS label FROM products',
   category: 'SELECT id, name AS label FROM categories',
+  post: 'SELECT id, title AS label FROM posts',
+  post_category: 'SELECT id, name AS label FROM post_categories',
   order: 'SELECT id, code AS label FROM orders',
   refund_request: "SELECT r.id AS id, o.code AS label FROM refund_requests r JOIN orders o ON o.id = r.order_id",
   preorder_request: "SELECT id, name || ' · ' || product_name AS label FROM preorder_requests",
@@ -80,13 +83,14 @@ async function namesFor(db: D1Database, rows: AuditRow[]): Promise<Record<string
     if (!ids.has(type)) ids.set(type, new Set());
     ids.get(type)!.add(id);
   };
-  const REFS: Record<string, string> = { roleId: 'role', managerId: 'staff', group_id: 'customer_group', accountId: 'customer_account', dealer_id: 'customer_account', category_id: 'category' };
+  const REFS: Record<string, string> = { roleId: 'role', managerId: 'staff', group_id: 'customer_group', accountId: 'customer_account', dealer_id: 'customer_account', category_id: 'category', post_category_id: 'post_category' };
   for (const r of rows) {
     want(r.entity_type, r.entity_id);
     for (const json of [r.before_json, r.after_json]) {
       if (!json) continue;
       const o = JSON.parse(json) as Record<string, unknown>;
       for (const [k, type] of Object.entries(REFS)) want(type, o?.[k]);
+      if (Array.isArray(o?.post_products)) for (const id of o.post_products) want('product', id);
       if (Array.isArray(o?.targets)) for (const id of o.targets) { want('product', id); want('category', id); }
       if (Array.isArray(o?.targetIds)) for (const id of o.targetIds) { want('product', id); want('category', id); }
     }

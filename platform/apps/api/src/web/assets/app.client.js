@@ -510,4 +510,16 @@
     box.addEventListener('close', function () { box.remove(); a.focus(); });
     document.body.appendChild(box); box.showModal();
   });
+
+  /* Chia sẻ bài viết. Zalo không có link chia sẻ cho website: điện thoại mở bảng chia sẻ có sẵn Zalo, máy tính chép link rồi mở Zalo để dán. */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-share]'); if (!b) return;
+    var box = b.closest('[data-share-url]'), url = box.getAttribute('data-share-url'), zalo = b.getAttribute('data-share') === 'zalo';
+    var note = function (t) { box.querySelector('[data-share-note]').textContent = t; };
+    var copy = function () { return navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(); };
+    var phone = matchMedia('(pointer:coarse)').matches;
+    if (zalo && phone && navigator.share) return navigator.share({ title: box.getAttribute('data-share-title'), url: url }).catch(function () {});
+    copy().then(function () { note(!zalo ? 'Đã chép link bài viết.' : phone ? 'Đã chép link. Bạn mở Zalo và dán vào tin nhắn hoặc nhật ký.' : 'Đã chép link. Dán vào cuộc trò chuyện trên Zalo vừa mở.'); }, function () { note('Bạn chép link này: ' + url); });
+    if (zalo && !phone) window.open('https://chat.zalo.me/', '_blank', 'noopener');
+  });
 })();

@@ -154,7 +154,7 @@ export const promotionValues = (p: Awaited<ReturnType<typeof getPromotion>>): Fo
 const text = (v: FormValues, k: string) => (v[k] == null ? '' : String(v[k]));
 
 /** Nhóm nút chọn một. Vẫn chạy khi không có JavaScript vì là radio thật. */
-const Choice = ({ legend, name, value, options, required }: { legend: string; name: string; value: string; options: [string, string][]; required?: boolean }) => (
+export const Choice = ({ legend, name, value, options, required }: { legend: string; name: string; value: string; options: [string, string][]; required?: boolean }) => (
   <fieldset class="pm-seg"><legend>{legend}</legend><div>
     {options.map(([k, label]) => <label><input type="radio" name={name} value={k} checked={value === k} required={required} /><span>{label}</span></label>)}
   </div></fieldset>
@@ -227,7 +227,7 @@ export function CouponFormPage({ staff, v, edit, flash }: { staff: Staff; v: For
   );
 }
 
-function Picker({ name, title, rows, picked, show }: { name: string; title: string; rows: { id: string; label: string; sub: string }[]; picked: string[]; show: string }) {
+export function Picker({ name, title, rows, picked, show }: { name: string; title: string; rows: { id: string; label: string; sub: string }[]; picked: string[]; show?: string }) {
   return (
     <fieldset class="pm-pick" data-show={show} data-pick>
       <legend>{title} <b data-pick-count></b></legend>

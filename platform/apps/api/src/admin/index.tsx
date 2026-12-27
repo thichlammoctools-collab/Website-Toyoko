@@ -36,6 +36,7 @@ import { debts } from './debts';
 import { warranty } from './warranty';
 import { reports } from './reports';
 import { preorders } from './preorders';
+import { posts } from './posts';
 
 export const admin = new Hono<AppEnv>();
 
@@ -78,6 +79,7 @@ admin.route('/', debts);
 admin.route('/', warranty);
 admin.route('/', reports);
 admin.route('/', preorders);
+admin.route('/', posts);
 
 // ── Nhật ký và thông báo ──
 const auditFilter = (c: Context<AppEnv>) => {

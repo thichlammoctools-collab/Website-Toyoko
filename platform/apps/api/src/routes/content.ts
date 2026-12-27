@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
+import { LIVE } from '../data/posts';
 import { notFound } from '../lib/errors';
 
 const PUBLIC_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
@@ -7,13 +8,13 @@ const PUBLIC_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=6
 export const content = new Hono<AppEnv>()
   .get('/posts', async (c) => {
     const { results } = await c.env.DB.prepare(
-      "SELECT slug, title, excerpt, kind, cover_r2_key, published_at FROM posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 100",
-    ).all();
+      `SELECT p.slug, p.title, p.excerpt, p.cover_r2_key, p.published_at FROM posts p WHERE ${LIVE} ORDER BY p.published_at DESC LIMIT 100`,
+    ).bind(Date.now()).all();
     c.header('Cache-Control', PUBLIC_CACHE);
     return c.json({ data: results });
   })
   .get('/posts/:slug', async (c) => {
-    const post = await c.env.DB.prepare("SELECT * FROM posts WHERE slug = ? AND status = 'published'").bind(c.req.param('slug')).first();
+    const post = await c.env.DB.prepare(`SELECT p.slug, p.title, p.excerpt, p.content_html, p.cover_r2_key, p.cover_alt, p.published_at, p.updated_at FROM posts p WHERE ${LIVE} AND p.slug = ?2`).bind(Date.now(), c.req.param('slug')).first();
     if (!post) throw notFound('Không tìm thấy bài viết');
     c.header('Cache-Control', PUBLIC_CACHE);
     return c.json({ data: post });
