@@ -35,11 +35,12 @@ export async function getPost(db: D1Database, by: { slug: string } | { id: strin
   const where = 'slug' in by ? `${LIVE} AND p.slug = ?2` : '?1 IS NOT NULL AND p.id = ?2';
   const post = await db.prepare(`SELECT ${COLS}, p.meta_title, p.meta_description, p.status ${FROM} WHERE ${where}`).bind(now, 'slug' in by ? by.slug : by.id).first<PostDetail>();
   if (!post) return null;
-  const [{ results: ids }, { results: more }] = await Promise.all([
+  const [{ results: ids }, { results: more }, categories] = await Promise.all([
     db.prepare('SELECT product_id AS id FROM post_products WHERE post_id = ? ORDER BY sort_order').bind(post.id).all<{ id: string }>(),
-    db.prepare(`SELECT ${COLS} ${FROM} WHERE ${LIVE} AND p.id <> ?2 ORDER BY (c.slug IS ?3) DESC, p.published_at DESC LIMIT 3`).bind(now, post.id, post.category_slug).all<PostCard>(),
+    db.prepare(`SELECT ${COLS} ${FROM} WHERE ${LIVE} AND p.id <> ?2 ORDER BY (c.slug IS ?3) DESC, p.published_at DESC LIMIT 5`).bind(now, post.id, post.category_slug).all<PostCard>(),
+    livePostCategories(db, now),
   ]);
   const order = ids.map((x) => x.id);
   const products: ProductCard[] = order.length ? (await listProducts(db, productListQuerySchema.parse({ limit: order.length }), { ids: order }, now)).data.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : [];
-  return { post, products, more };
+  return { post, products, more, categories };
 }

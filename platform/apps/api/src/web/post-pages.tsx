@@ -1,11 +1,11 @@
 import type { ProductCard } from '../data/catalog';
 import type { PostCard, PostCategory, PostDetail } from '../data/posts';
+import { slugify } from '../data/slug';
 import { postText } from '../lib/post-html';
 import { fmtVnDate } from '../lib/vn-time';
 import { LOGO_512 } from './brand';
 import { Breadcrumbs, Grid, Pagination } from './components';
 import { mediaUrl, SITE_NAME } from './format';
-import { Icon } from './icons';
 import { cleanText, truncateSeo } from './seo';
 import { raw } from 'hono/html';
 
@@ -85,23 +85,75 @@ const Share = ({ url, title }: { url: string; title: string }) => (
   </div>
 );
 
-export function PostPage({ post, products, more, origin, preview }: { post: PostDetail; products: ProductCard[]; more: PostCard[]; origin: string; /** Lời nhắc khi xem trước trong quản trị. */ preview?: string }) {
+/** Gắn mã cho từng đề mục lớn (h2) để cột điều hướng nhảy tới; nội dung đã lọc nên h2 không có thuộc tính. */
+export function withToc(html: string) {
+  const toc: { id: string; text: string }[] = [];
+  const body = html.replace(/<h2>([\s\S]*?)<\/h2>/g, (all, inner: string) => {
+    const text = postText(inner);
+    if (!text) return all;
+    const base = `muc-${slugify(text) || toc.length + 1}`;
+    let id = base;
+    for (let n = 2; toc.some((t) => t.id === id); n++) id = `${base}-${n}`;
+    toc.push({ id, text });
+    return `<h2 id="${id}">${inner}</h2>`;
+  });
+  return { body, toc };
+}
+
+/** Cột bên cạnh bài: danh mục, bài khác và mục lục. Mục lục đứng cuối để bám theo khi cuộn. */
+const PostSide = ({ post, more, categories, toc }: { post: PostDetail; more: PostCard[]; categories: PostCategory[]; toc: { id: string; text: string }[] }) => (
+  <aside class="post-side" aria-label="Điều hướng tin tức">
+    {categories.length > 0 && (
+      <nav class="ps-box" aria-labelledby="ps-cats">
+        <h2 id="ps-cats">Danh mục tin</h2>
+        <ul class="ps-cats">
+          <li><a href="/tin-tuc">Tất cả bài viết</a></li>
+          {categories.map((c) => <li><a href={postCategoryPath(c.slug)} class={c.slug === post.category_slug ? 'on' : undefined}>{c.name}<span aria-label={`${c.n} bài`}>{c.n}</span></a></li>)}
+        </ul>
+      </nav>
+    )}
+    {more.length > 0 && (
+      <nav class="ps-box" aria-labelledby="ps-more">
+        <h2 id="ps-more">Bài viết khác</h2>
+        <ul class="ps-posts">
+          {more.map((p) => (
+            <li><a href={postPath(p.slug)}>
+              <img class={p.cover_r2_key ? undefined : 'none'} src={mediaUrl(p.cover_r2_key, LOGO_512)} alt="" width="96" height="54" loading="lazy" decoding="async" />
+              <span>{p.title}</span>
+            </a></li>
+          ))}
+        </ul>
+      </nav>
+    )}
+    {toc.length > 1 && (
+      <nav class="ps-box ps-toc" aria-labelledby="ps-toc" data-toc>
+        <h2 id="ps-toc">Nội dung bài này</h2>
+        <ol>{toc.map((t) => <li><a href={`#${t.id}`}>{t.text}</a></li>)}</ol>
+      </nav>
+    )}
+  </aside>
+);
+
+export function PostPage({ post, products, more, categories, origin, preview }: { post: PostDetail; products: ProductCard[]; more: PostCard[]; categories: PostCategory[]; origin: string; /** Lời nhắc khi xem trước trong quản trị. */ preview?: string }) {
+  const { body, toc } = withToc(post.content_html);
   return (
     <div class="wrap sec post">
       {preview && <p class="post-preview" role="status">{preview}</p>}
       <Breadcrumbs items={postCrumbs(post)} />
-      <article class="post-main">
-        <header>
-          <PostMeta p={post} />
-          <h1>{post.title}</h1>
-          {post.excerpt && <p class="post-lead">{post.excerpt}</p>}
-        </header>
-        {post.cover_r2_key && <img class="post-cover" src={mediaUrl(post.cover_r2_key)} alt={post.cover_alt || post.title} width="1200" height="675" fetchpriority="high" />}
-        <div class="post-body">{raw(post.content_html)}</div>
-        <Share url={origin + postPath(post.slug)} title={post.title} />
-      </article>
-      {products.length > 0 && <section class="post-rel"><h2>Sản phẩm liên quan</h2><Grid products={products} /></section>}
-      {more.length > 0 && <section class="post-rel"><div class="sec-head"><h2>Tin khác</h2><a href="/tin-tuc">Xem tất cả<Icon name="arrow" size={16} /></a></div><PostGrid posts={more} heading="h3" /></section>}
+      <div class="post-cols">
+        <article class="post-main">
+          <header>
+            <PostMeta p={post} />
+            <h1>{post.title}</h1>
+            {post.excerpt && <p class="post-lead">{post.excerpt}</p>}
+          </header>
+          {post.cover_r2_key && <img class="post-cover" src={mediaUrl(post.cover_r2_key)} alt={post.cover_alt || post.title} width="1200" height="675" fetchpriority="high" />}
+          <div class="post-body">{raw(body)}</div>
+          <Share url={origin + postPath(post.slug)} title={post.title} />
+        </article>
+        <PostSide post={post} more={more} categories={categories} toc={toc} />
+        {products.length > 0 && <section class="post-rel"><h2>Sản phẩm liên quan</h2><Grid products={products} /></section>}
+      </div>
     </div>
   );
 }

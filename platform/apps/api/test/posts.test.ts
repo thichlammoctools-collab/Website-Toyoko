@@ -72,7 +72,7 @@ describe('bài viết', () => {
     const id = await create({ title: 'Cách chọn máy khoan pin', category_id: cat, product: ['p2', 'p1'], excerpt: 'Chọn đúng máy & đúng pin', content_html: '<h2>Điện áp</h2><p>Chọn 12V hay 21V</p>', meta_title: 'Chọn máy khoan 2027' });
     const r = await call('/tin-tuc/cach-chon-may-khoan-pin'); const page = await r.text();
     expect(r.status).toBe(200);
-    expect(page).toContain('<title>Chọn máy khoan 2027</title>'); expect(page).toContain('property="og:type" content="article"'); expect(page).toContain('<h2>Điện áp</h2>');
+    expect(page).toContain('<title>Chọn máy khoan 2027</title>'); expect(page).toContain('property="og:type" content="article"'); expect(page).toContain('<h2 id="muc-dien-ap">Điện áp</h2>');
     const ld = [...page.matchAll(/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!));
     expect(ld.find((x) => x['@type'] === 'Article')).toMatchObject({ headline: 'Cách chọn máy khoan pin', articleSection: 'Kinh nghiệm chọn máy', description: 'Chọn đúng máy & đúng pin', author: { '@type': 'Organization' } });
     expect(page.indexOf('Máy khoan số 2')).toBeLessThan(page.indexOf('Máy khoan số 1')); expect(page).toContain('sharer.php?u=https%3A%2F%2Fshop.test%2Ftin-tuc%2Fcach-chon-may-khoan-pin'); expect(page).toContain('data-share="zalo"');
@@ -87,6 +87,16 @@ describe('bài viết', () => {
     expect(await env.DB.prepare('SELECT published_at FROM posts WHERE id = ?').bind(id).first()).toEqual(first);
     const log = await html('/quan-tri/nhat-ky?type=post', owner);
     expect(log).toContain('Sửa bài viết'); expect(log).toContain('Cách chọn máy khoan pin');
+  });
+
+  it('cột điều hướng: danh mục, bài khác, mục lục nhảy đúng đề mục kể cả khi trùng tên', async () => {
+    const cat = (await env.DB.prepare('SELECT id FROM post_categories').first<{ id: string }>())!.id;
+    await create({ title: 'Bài có mục lục', category_id: cat, content_html: '<h2>Chọn <strong>pin</strong> & sạc</h2><p>a</p><h2>Lưu ý</h2><p>b</p><h2>Lưu ý</h2><p>c</p>' });
+    const page = await html('/tin-tuc/bai-co-muc-luc'); const side = /<aside class="post-side"[\s\S]*?<\/aside>/.exec(page)![0];
+    for (const id of ['muc-chon-pin-sac', 'muc-luu-y', 'muc-luu-y-2']) { expect(page.split(`id="${id}"`).length, id).toBe(2); expect(side).toContain(`href="#${id}"`); }
+    expect(side).toContain('Chọn pin &amp; sạc'); expect(side).toContain('href="/tin-tuc/danh-muc/kinh-nghiem-chon-may" class="on"');
+    expect(side).toContain('href="/tin-tuc/chon-may-khoan"'); expect(side).not.toContain('href="/tin-tuc/bai-co-muc-luc"');
+    expect(await html('/tin-tuc/chon-may-khoan')).not.toContain('data-toc');
   });
 
   it('bài nháp và bài hẹn giờ không lộ ra ngoài; tới giờ thì tự hiện', async () => {
