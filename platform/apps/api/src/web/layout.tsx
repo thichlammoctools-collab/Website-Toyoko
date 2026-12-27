@@ -94,7 +94,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
         <script src="/assets/ios-install.js?v=2" defer></script>
         <link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin="" />
         <link rel="preload" href="/assets/inter-vietnamese.woff2" as="font" type="font/woff2" crossorigin="" />
-        <link rel="stylesheet" href="/assets/app.css?v=37" />
+        <link rel="stylesheet" href="/assets/app.css?v=38" />
         {/* Trang không cho lập chỉ mục (tài khoản, thanh toán, bản thử) thì không đo. */}
         {google.ga4 && !seo.noindex && <><script async src={`https://www.googletagmanager.com/gtag/js?id=${google.ga4}`}></script><script>{raw(analytics(google.ga4))}</script></>}
         {[org, ...(seo.jsonLd ?? [])].map((j) => (
@@ -187,7 +187,7 @@ export function Layout(props: { seo: Seo; site: SiteConfig; company: CompanyInfo
           </a>
         </div>
         {tabs && <TabBar path={path} phone={phone} />}
-        <script src="/assets/app.js?v=30" defer></script>
+        <script src="/assets/app.js?v=31" defer></script>
         {path.startsWith('/tai-khoan') && <script src="/assets/account.js?v=6" defer></script>}
       </body>
     </html>
