@@ -4,6 +4,7 @@ import type { Terms } from './groups';
 import { getShopSettings, type ShopSettings } from './shop-config';
 import { ApiError } from '../lib/errors';
 import { stockFor } from './dealer-order';
+import { availableSql, backorderSql } from './stock-status';
 import { mediaUrl } from '../web/format';
 
 // ───────────── Báo giá ─────────────
@@ -28,9 +29,9 @@ const basePrice = (v: VariantRow, dealer?: boolean) => (dealer && v.price_dealer
 
 async function loadVariants(db: D1Database, ids: string[], dealer = false, now = Date.now()): Promise<Map<string, VariantRow>> {
   const sale = saleSql({ price: dealer ? '(CASE WHEN v.price_dealer > 0 THEN v.price_dealer ELSE v.price_retail END)' : 'v.price_retail', productId: 'p.id', categoryId: 'p.category_id', now, type: dealer ? 'dealer' : 'retail' });
-  const sql = `SELECT v.id, v.sku, v.price_retail, v.price_dealer, v.allow_backorder, v.is_active, p.name, p.status, p.slug,
+  const sql = `SELECT v.id, v.sku, v.price_retail, v.price_dealer, ${backorderSql} AS allow_backorder, v.is_active, p.name, p.status, p.slug,
       (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key,
-      COALESCE((SELECT SUM(on_hand - reserved) FROM inventory WHERE variant_id = v.id), 0) AS available,
+      COALESCE(${availableSql}, 0) AS available,
       (SELECT COUNT(*) FROM inventory WHERE variant_id = v.id) AS has_inventory,
       ${sale.off} AS sale_off, ${sale.id} AS promotion_id
     FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id IN (${ids.map(() => '?').join(',')})`;

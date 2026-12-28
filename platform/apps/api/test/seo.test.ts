@@ -15,6 +15,7 @@ beforeAll(async () => {
   ];
   await env.DB.batch([
     ...product('seo-dat', 'Thông số sản phẩm:\nCông suất: 1100W', 1), ...product('seo-con', null, 1), ...product('seo-het', null, 0), ...product('seo-gia', null, 1, 0),
+    env.DB.prepare("UPDATE product_variants SET stock_status = CASE id WHEN 'v-seo-dat' THEN 'backorder' ELSE 'out_of_stock' END WHERE id IN ('v-seo-dat','v-seo-het')"),
     env.DB.prepare("INSERT INTO warehouses (id, code, name, is_default, created_at) VALUES ('wseo','KHOSEO','Kho',1,1)"),
     env.DB.prepare("INSERT INTO inventory (variant_id, warehouse_id, on_hand, updated_at) VALUES ('v-seo-con','wseo',5,1)"),
     env.DB.prepare("INSERT INTO product_images (id, product_id, r2_key, alt, sort_order) VALUES ('im-seo','seo-dat','products/a.webp','Tên cũ',0)"),
@@ -38,7 +39,7 @@ describe('mô tả tìm kiếm tự tạo', () => {
 });
 
 describe('tình trạng hàng cho Google', () => {
-  it('còn tồn thật là InStock, hàng đặt là BackOrder, hết hẳn là OutOfStock', async () => {
+  it('còn hàng là InStock, hàng đặt là BackOrder, hết hẳn là OutOfStock', async () => {
     for (const [slug, schema, og] of [['seo-con', 'InStock', 'in stock'], ['seo-dat', 'BackOrder', 'backorder'], ['seo-het', 'OutOfStock', 'out of stock']] as const) {
       const h = await html(`/san-pham/${slug}`);
       expect(h).toContain(`"availability":"https://schema.org/${schema}"`); expect(meta(h, 'product:availability')).toBe(og);

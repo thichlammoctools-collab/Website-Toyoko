@@ -468,3 +468,13 @@ a.kpi{color:inherit;text-decoration:none}a.kpi:hover{border-color:#c9131c}.days 
 .vid-add{display:grid;gap:0 12px;grid-template-columns:minmax(0,1fr) 170px}.vid-add label{margin:0 0 8px}.vid-add>.btn{grid-column:1/-1}
 @media(max-width:599px){.vid-cover{width:84px}.vid-cover.tall{width:60px}.vids>li{gap:10px}.vid-main>form,.vid-add{grid-template-columns:minmax(0,1fr)}}
 .vid-cover iframe{width:400%;height:400%;transform:scale(.25);transform-origin:0 0}
+/* Sản phẩm: tình trạng hàng và bảng thông số */
+.stock-set{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 16px;min-width:0}.stock-set>label:first-child{margin:4px 0;min-width:180px}.stock-set>label:first-child select{margin:4px 0 0}
+.stock-set:not(:has(option[value=in_stock]:checked))>.radio{display:none}
+.variant-foot:has(.stock-set){align-items:flex-end}
+.specs{display:grid;gap:8px;margin:0 0 10px;padding:0;list-style:none}
+.specs>li{display:grid;gap:8px;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;align-items:center}
+#thong-so [data-spec-add]{margin-bottom:10px}.specs input{margin:0;min-width:0}.spec-acts{display:flex;gap:6px}.spec-acts .btn{margin:0}
+.specs>li:first-child [data-spec-up]{visibility:hidden}
+html:not(.js) .spec-acts,html:not(.js) [data-spec-add]{display:none}
+@media(max-width:599px){.specs>li{grid-template-columns:minmax(0,1fr) auto;padding-bottom:10px;border-bottom:1px solid #dfe4ec}.specs>li>input:nth-child(2){grid-column:1/-1;grid-row:2}}

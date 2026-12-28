@@ -4,7 +4,7 @@ import { Icon } from './icons';
 import { DEFAULT_PHONE, mediaUrl, telHref, vnd, zaloHref } from './format';
 import { isPreorder } from '../data/preorders';
 import { useSelling } from './selling';
-import { parseProductText } from './product-text';
+import { extraTextSpecs, parseProductText, realSpecs } from './product-text';
 import { PromoNote } from './promo';
 import { ProductVideos } from './video';
 import { raw } from 'hono/html';
@@ -48,9 +48,6 @@ export function ListingPage(props: {
   );
 }
 
-/** Dòng rác từ dữ liệu cũ ("Thông số: Giá trị" là tiêu đề bảng bị nhập nhầm thành thông số). */
-const realSpecs = (p: ProductDetail) => p.specs.filter((x) => !(x.name.trim().toLowerCase() === 'thông số' && x.value.trim().toLowerCase() === 'giá trị'));
-
 export function ProductPage({ p, related, site, sku }: { p: ProductDetail; related: ProductCard[]; site: SiteConfig; sku?: string }) {
   const v = (sku ? p.variants.find((x) => x.sku === sku) : undefined) ?? p.variants[0];
   const phone = site.footer?.phone || DEFAULT_PHONE;
@@ -61,7 +58,7 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
     { name: v?.sku ?? title },
   ];
   const selling = useSelling();
-  const inStockOrBackorder = !!v && v.price_retail > 0 && (v.available > 0 || v.allow_backorder === 1);
+  const inStockOrBackorder = !!v && v.price_retail > 0 && v.stock_state !== 'out of stock';
   const waiting = isPreorder(v);
   const preorder = waiting && selling.preorder;
   // Tắt nút mua mà còn nhận đặt trước thì trang vẫn có form đặt trước, chỉ bỏ nút giỏ hàng.
@@ -69,18 +66,16 @@ export function ProductPage({ p, related, site, sku }: { p: ProductDetail; relat
   // Giới hạn số lượng đặt được: còn tồn thì không quá tồn, nhận đặt trước thì tối đa 99 như giỏ hàng.
   const maxQty = v && v.allow_backorder !== 1 ? Math.max(1, Math.min(99, v.available)) : 99;
   const stockText = !v || v.price_retail <= 0 ? null
-    : v.available > 0 ? 'Còn hàng'
+    : v.stock_state === 'in stock' ? 'Còn hàng'
     : waiting ? (preorder ? 'Nhận đặt trước' : 'Hàng đặt, vui lòng liên hệ')
     : 'Tạm hết hàng';
-  const stock = stockText && <span class={v!.available > 0 || preorder ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
+  const stock = stockText && <span class={v!.stock_state === 'in stock' || preorder ? 'pd-stock' : 'pd-stock oos'} data-stock-status>{stockText}</span>;
   const cartItem = v ? JSON.stringify({ variantId: v.id, slug: p.slug, name: p.name, sku: v.sku, price: v.price_retail, image: mediaUrl(p.images[0]?.r2_key), maxQty }) : '';
   const mainAlt = p.images[0]?.alt || p.name;
   const text = parseProductText(p.short_description);
   // Thông số nhập riêng được ưu tiên; dòng trùng tên trong mô tả và "Tên sản phẩm" (đã là tiêu đề trang) thì bỏ.
-  const own = realSpecs(p);
-  const key = (name: string) => name.trim().toLowerCase();
-  const known = new Set(['tên sản phẩm', ...own.map((x) => key(x.name))]);
-  const specs = [...own, ...text.specs.filter((x) => !known.has(key(x.name)))];
+  const own = realSpecs(p.specs);
+  const specs = [...own, ...extraTextSpecs(own, p.short_description)];
   const hasText = text.intro.length > 0 || text.lists.length > 0 || !!p.description_html;
   const has = (re: RegExp) => specs.some((x) => re.test(x.name.trim()));
   const rows = [

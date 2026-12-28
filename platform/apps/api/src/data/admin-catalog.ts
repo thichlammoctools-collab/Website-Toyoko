@@ -2,13 +2,15 @@ import { ApiError, notFound } from '../lib/errors';
 import { audit, intIn, likeOf, PAGE } from './admin-form';
 import { defaultWarehouse } from './admin-stock';
 import { type ProductVideo, videosQuery } from './product-videos';
+import { parseSpecs, type ProductSpec, replaceSpecs, specsQuery } from './product-specs';
+import { parseStockStatus, type StockStatus } from './stock-status';
 import { parseSlug } from './slug';
 import { sanitizeDescriptionHtml } from './description-html';
 
 // ───────────── Sản phẩm ─────────────
 export interface AdminImage { id: string; r2_key: string; alt: string | null; sort_order: number }
-export interface AdminProduct { images: AdminImage[]; videos: ProductVideo[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
-export interface AdminVariant { id: string; sku: string; barcode: string | null; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; is_active: number }
+export interface AdminProduct { specs: ProductSpec[]; images: AdminImage[]; videos: ProductVideo[]; id: string; name: string; slug: string; brand: string; category_id: string | null; status: string; is_featured: number; warranty_months: number; short_description: string | null; description_html: string | null; meta_title: string | null; meta_description: string | null; variants: AdminVariant[] }
+export interface AdminVariant { id: string; sku: string; barcode: string | null; name: string | null; price_retail: number; price_dealer: number | null; price_compare: number | null; allow_backorder: number; stock_status: StockStatus; is_active: number }
 
 export const PRODUCT_TABS = ['dang-ban', 'nhap', 'an', 'het-hang'] as const;
 export type ProductTab = (typeof PRODUCT_TABS)[number];
@@ -41,12 +43,13 @@ export async function listProducts(db: D1Database, f: { q?: string; page: number
 }
 
 export async function getProductForEdit(db: D1Database, id: string): Promise<AdminProduct> {
-  const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'images' | 'videos'>>();
+  const p = await db.prepare('SELECT id, name, slug, brand, category_id, status, is_featured, warranty_months, short_description, description_html, meta_title, meta_description FROM products WHERE id = ?').bind(id).first<Omit<AdminProduct, 'variants' | 'specs' | 'images' | 'videos'>>();
   if (!p) throw notFound('Không tìm thấy sản phẩm');
-  const { results } = await db.prepare('SELECT id, sku, barcode, name, price_retail, price_dealer, price_compare, allow_backorder, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
+  const { results } = await db.prepare('SELECT id, sku, barcode, name, price_retail, price_dealer, price_compare, allow_backorder, stock_status, is_active FROM product_variants WHERE product_id = ? ORDER BY sort_order, sku').bind(id).all<AdminVariant>();
   const imgs = await db.prepare('SELECT id, r2_key, alt, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(id).all<AdminImage>();
   const videos = await videosQuery(db, id).all<ProductVideo>();
-  return { ...p, variants: results, images: imgs.results, videos: videos.results };
+  const specs = await specsQuery(db, id).all<ProductSpec>();
+  return { ...p, variants: results, specs: specs.results, images: imgs.results, videos: videos.results };
 }
 
 function parseSku(raw: unknown) {
@@ -79,6 +82,7 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
   const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
   const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
   const allowBackorder = f.allow_backorder ? 1 : 0;
+  const stockStatus = parseStockStatus(f.stock_status);
   const barcode = await newBarcode(db, f.barcode);
   const id = crypto.randomUUID();
   const vid = crypto.randomUUID();
@@ -86,8 +90,8 @@ export async function createProduct(db: D1Database, actor: string, f: Record<str
     await db.batch([
       db.prepare('INSERT INTO products (id, slug, name, brand, category_id, short_description, description_html, warranty_months, status, is_featured, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(id, slug, name, brand, categoryId, short, desc, warranty, status, f.is_featured ? 1 : 0, now, now),
-      db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, barcode, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?)')
-        .bind(vid, id, sku, variantName, price, dealer, compare, allowBackorder, barcode, now, now),
+      db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, stock_status, barcode, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?)')
+        .bind(vid, id, sku, variantName, price, dealer, compare, allowBackorder, stockStatus, barcode, now, now),
     ]);
   } catch (e) {
     const msg = String(e);
@@ -154,6 +158,10 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
       db.prepare('INSERT OR REPLACE INTO redirects (from_path, to_path, status_code, created_at) VALUES (?, ?, 301, ?)').bind(oldPath, newPath, now),
     );
   }
+  if ('specs' in f) {
+    const specs = parseSpecs(f);
+    if (JSON.stringify(specs) !== JSON.stringify(before.specs)) stmts.push(...replaceSpecs(db, id, specs));
+  }
   const seen = new Set<string>();
   for (const v of before.variants) {
     if (!(`price_${v.id}` in f)) continue;
@@ -167,7 +175,7 @@ export async function updateProduct(db: D1Database, actor: string, id: string, f
     }
     if (barcode && seen.has(barcode)) throw new ApiError(409, 'barcode_taken', `Mã vạch ${barcode} bị nhập cho hai phiên bản`);
     if (barcode) seen.add(barcode);
-    stmts.push(db.prepare('UPDATE product_variants SET barcode = ?, price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(barcode, price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, f[`active_${v.id}`] ? 1 : 0, now, v.id));
+    stmts.push(db.prepare('UPDATE product_variants SET barcode = ?, price_retail = ?, price_dealer = ?, price_compare = ?, allow_backorder = ?, stock_status = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(barcode, price, dealer, compare, f[`backorder_${v.id}`] ? 1 : 0, parseStockStatus(f[`stock_${v.id}`] ?? v.stock_status), f[`active_${v.id}`] ? 1 : 0, now, v.id));
   }
   try { await db.batch(stmts); }
   catch (e) { if (String(e).includes('products.slug')) throw new ApiError(409, 'slug_taken', 'Slug sản phẩm đã tồn tại'); throw e; }
@@ -183,12 +191,13 @@ export async function addVariant(db: D1Database, actor: string, productId: strin
   const dealer = intIn(f.price_dealer, 0, 1_000_000_000, 'Giá đại lý', true);
   const compare = intIn(f.price_compare, 0, 1_000_000_000, 'Giá gạch', true);
   const allowBackorder = f.allow_backorder ? 1 : 0;
+  const stockStatus = parseStockStatus(f.stock_status);
   const barcode = await newBarcode(db, f.barcode);
   const m = await db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM product_variants WHERE product_id = ?').bind(productId).first<{ m: number }>();
   const vid = crypto.randomUUID();
   try {
-    await db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, barcode, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
-      .bind(vid, productId, sku, variantName, price, dealer, compare, allowBackorder, barcode, (m?.m ?? -1) + 1, now, now).run();
+    await db.prepare('INSERT INTO product_variants (id, product_id, sku, name, price_retail, price_dealer, price_compare, allow_backorder, stock_status, barcode, is_default, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
+      .bind(vid, productId, sku, variantName, price, dealer, compare, allowBackorder, stockStatus, barcode, (m?.m ?? -1) + 1, now, now).run();
   } catch (e) { if (String(e).includes('product_variants.sku')) throw new ApiError(409, 'sku_taken', 'Mã SKU đã tồn tại'); throw e; }
   await audit(db, actor, 'product.variant_add', 'product', productId, null, { id: vid, sku, price_retail: price }, now);
 }

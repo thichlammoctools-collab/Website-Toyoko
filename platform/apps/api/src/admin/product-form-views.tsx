@@ -2,6 +2,8 @@ import type { AdminCategory } from '../data/admin-categories';
 import { AdminLayout, type Flash, FlashMsg, PageHead, STATUS_VI } from './views';
 import { can, type Staff } from './auth';
 import type { AdminProduct } from '../data/admin-catalog';
+import { SpecsCard } from './product-spec-views';
+import { STOCK_STATUS } from '../data/stock-status';
 import { VideoCard } from './product-video-views';
 import { formatVnd } from '@toyoko/shared';
 import { DEFAULT_PHONE } from '../web/format';
@@ -35,18 +37,26 @@ function PriceFields({ names, retail, dealer, compare, form, lead }: { names: [s
   );
 }
 
+/** Tình trạng hàng của một phiên bản; ô tích đi kèm chỉ có tác dụng khi chọn "Còn hàng" nên CSS ẩn nó ở hai lựa chọn kia. */
+const StockFields = ({ name, value, form, children }: { name: string; value: string; form?: string; children: any }) => (
+  <div class="stock-set">
+    <label>Tình trạng hàng<select name={name} form={form}>{Object.entries(STOCK_STATUS).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</select></label>
+    {children}
+  </div>
+);
+
 const CategoryOptions = ({ categories, value }: { categories: AdminCategory[]; value?: string | null }) => (
   <><option value="">— Chưa phân loại —</option>{categories.map((c) => <option value={c.id} selected={c.id === value}>{c.name}</option>)}</>
 );
 const StatusOptions = ({ value }: { value: string }) => <>{Object.entries(STATUS_VI).map(([k, label]) => <option value={k} selected={k === value}>{label}</option>)}</>;
-const ProductScript = () => <script src="/assets/product-form.js?v=5" defer></script>;
+const ProductScript = () => <script src="/assets/product-form.js?v=6" defer></script>;
 
 export function ProductNewPage({ staff, categories, values, flash }: { staff: Staff; categories: AdminCategory[]; values?: Record<string, unknown>; flash?: Flash }) {
   const vals = values ?? {};
   const v = (k: string, def = '') => (typeof vals[k] === 'string' ? vals[k] as string : def);
   return (
     <AdminLayout title="Thêm sản phẩm" staff={staff} nav="products" parent={PRODUCTS}>
-      <PageHead title="Thêm sản phẩm mới" back={PRODUCTS} sub="Nhập thông tin chính và giá, thêm ảnh ở bước sau."><button class="btn primary" form="pf">Tạo sản phẩm</button></PageHead>
+      <PageHead title="Thêm sản phẩm mới" back={PRODUCTS} sub="Nhập thông tin chính và giá, thêm ảnh và bảng thông số ở bước sau."><button class="btn primary" form="pf">Tạo sản phẩm</button></PageHead>
       <FlashMsg f={flash} />
       <form method="post" action="/quan-tri/san-pham/moi" id="pf" data-new>
         <input type="hidden" name="_csrf" value={staff.csrf} />
@@ -67,7 +77,7 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
           </div>
           <PriceFields names={['price_retail', 'price_dealer', 'price_compare']} retail={v('price_retail')} dealer={v('price_dealer')} compare={v('price_compare')}
             lead={<BarcodeField id="barcode_new" name="barcode" value={v('barcode')} />} />
-          <label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={values ? !!vals.allow_backorder : true} /> Cho đặt khi hết hàng</label>
+          <StockFields name="stock_status" value={v('stock_status', 'in_stock')}><label class="radio"><input type="checkbox" name="allow_backorder" value="1" checked={values ? !!vals.allow_backorder : true} /> Cho đặt khi hết hàng</label></StockFields>
         </section>
         <details class="ad-card fold" open={!!(v('short_description') || v('description_html'))}>
           <summary><h2>Mô tả và chi tiết khác</h2><span class="muted">Không bắt buộc</span></summary>
@@ -82,7 +92,7 @@ export function ProductNewPage({ staff, categories, values, flash }: { staff: St
           <label class="radio"><input type="checkbox" name="is_featured" value="1" checked={!!vals.is_featured} /> Sản phẩm nổi bật</label>
         </details>
       </form>
-      <div class="savebar" data-savebar><span>Tạo xong sẽ thêm ảnh ở bước sau</span><div><button type="button" class="btn" data-discard>Nhập lại</button><button class="btn primary" form="pf">Tạo sản phẩm</button></div></div>
+      <div class="savebar" data-savebar><span>Tạo xong sẽ thêm ảnh và bảng thông số ở bước sau</span><div><button type="button" class="btn" data-discard>Nhập lại</button><button class="btn primary" form="pf">Tạo sản phẩm</button></div></div>
       <ScanAssets />
       <ProductScript />
     </AdminLayout>
@@ -99,13 +109,13 @@ function ProductViewPage({ staff, p, category, siteOrigin }: { staff: Staff; p: 
       {p.images.length > 0 && <div class="imgs">{p.images.map((im) => <div class="img-item"><img src={`/media/${im.r2_key}`} alt={im.alt ?? ''} loading="lazy" width="120" height="120" /></div>)}</div>}
       {p.short_description && <p>{p.short_description}</p>}
       <div class="table-wrap cards"><table>
-        <thead><tr><th>SKU</th><th class="num">Giá bán lẻ</th>{dealer && <th class="num">Giá đại lý</th>}<th>Khi hết hàng</th><th>Trạng thái</th></tr></thead>
+        <thead><tr><th>SKU</th><th class="num">Giá bán lẻ</th>{dealer && <th class="num">Giá đại lý</th>}<th>Tình trạng hàng</th><th>Trạng thái</th></tr></thead>
         <tbody>{p.variants.map((v) => (
           <tr class={v.is_active ? '' : 'off'}>
             <td><strong>{v.sku}</strong>{v.name && <div class="muted">{v.name}</div>}</td>
             <td class="num" data-l="Giá bán lẻ">{v.price_retail ? formatVnd(v.price_retail) : 'Liên hệ'}</td>
             {dealer && <td class="num" data-l="Giá đại lý">{v.price_dealer == null ? 'Như giá lẻ' : formatVnd(v.price_dealer)}</td>}
-            <td data-l="Khi hết hàng">{v.allow_backorder ? 'Vẫn nhận đặt' : 'Ngừng nhận đơn'}</td>
+            <td data-l="Tình trạng hàng">{STOCK_STATUS[v.stock_status]}</td>
             <td data-l="Trạng thái">{v.is_active ? 'Đang bán' : 'Ngừng bán'}</td>
           </tr>
         ))}</tbody>
@@ -183,7 +193,7 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
                 <PriceFields names={[`price_${v.id}`, `dealer_${v.id}`, `compare_${v.id}`]} retail={money(v.price_retail)} dealer={money(v.price_dealer)} compare={money(v.price_compare)}
                   lead={<BarcodeField id={`barcode_${v.id}`} name={`barcode_${v.id}`} value={v.barcode ?? ''} />} />
                 <div class="variant-foot">
-                  <label class="radio"><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} /> Cho đặt khi hết hàng</label>
+                  <StockFields name={`stock_${v.id}`} value={v.stock_status}><label class="radio"><input type="checkbox" name={`backorder_${v.id}`} checked={!!v.allow_backorder} /> Cho đặt khi hết hàng</label></StockFields>
                   <button class="btn sm danger" form={`xoa-${v.id}`} aria-label={`Xoá phiên bản ${v.sku}`}>Xoá</button>
                 </div>
               </div>
@@ -197,11 +207,13 @@ export function ProductEditPage({ staff, p, categories, flash, siteOrigin }: { s
             </div>
             <PriceFields form="vf" names={['price_retail', 'price_dealer', 'price_compare']} retail={money(first?.price_retail ?? null)} dealer={money(first?.price_dealer ?? null)} compare={money(first?.price_compare ?? null)}
               lead={<BarcodeField form="vf" id="barcode_vf" name="barcode" value="" />} />
-            <label class="radio"><input type="checkbox" name="allow_backorder" value="1" form="vf" checked={first ? !!first.allow_backorder : true} /> Cho đặt khi hết hàng</label>
+            <StockFields name="stock_status" form="vf" value="in_stock"><label class="radio"><input type="checkbox" name="allow_backorder" value="1" form="vf" checked={first ? !!first.allow_backorder : true} /> Cho đặt khi hết hàng</label></StockFields>
             <button class="btn primary" form="vf">Thêm phiên bản này</button>
           </details>
-          <p class="hint">Đã nhập tồn kho thì nên bỏ tích "Cho đặt khi hết hàng" để không bán quá số lượng có.</p>
+          <p class="hint">Tình trạng hàng hiện trên web và gửi cho Google. Nếu đã nhập tồn kho, khi bán hết số tồn web tự đổi "Còn hàng" thành "Hàng đặt", hoặc "Tạm hết hàng" nếu bỏ tích "Cho đặt khi hết hàng".</p>
         </section>
+
+        <SpecsCard specs={p.specs} description={p.short_description} />
 
         <details class="ad-card fold" open={!p.short_description && !p.description_html}>
           <summary><h2>Mô tả</h2><span class="muted">{p.short_description || p.description_html ? 'Đã có' : 'Chưa có'}</span></summary>

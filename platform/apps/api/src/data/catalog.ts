@@ -2,6 +2,8 @@ import type { ProductListQuery } from '@toyoko/shared';
 import { productListQuerySchema } from '@toyoko/shared';
 import { type ProductVideo, videosQuery } from './product-videos';
 import { promotionsByIds, saleSql } from './promotions';
+import { specsQuery } from './product-specs';
+import { availableSql, backorderSql, stockStateSql, type StockState } from './stock-status';
 
 export interface Category { id: string; slug: string; name: string; parent_id: string | null; sort_order: number; description?: string | null; meta_title?: string | null; meta_description?: string | null; image_key: string | null; product_count?: number }
 export interface ProductCard {
@@ -11,7 +13,9 @@ export interface ProductCard {
   /** Phiên bản rẻ nhất còn bán, để nút thêm giỏ nhanh trên thẻ sản phẩm dùng đúng giá price_min. */
   variant_id: string | null; variant_sku: string | null;
 }
-export interface Variant { id: string; sku: string; barcode: string | null; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number; allow_backorder: number;
+export interface Variant { id: string; sku: string; barcode: string | null; name: string | null; unit: string; price_retail: number; price_compare: number | null; weight_g: number; available: number;
+  /** 1: nhận đơn không giới hạn theo tồn kho (backorderSql), không phải cột cùng tên trong bảng. */
+  allow_backorder: number; stock_state: StockState;
   /** Chương trình khuyến mãi đang áp dụng: price_retail đã là giá sau giảm, price_compare là giá trước giảm. */
   promotion: { name: string; ends_at: number | null } | null }
 export interface ProductDetail extends Record<string, unknown> {
@@ -77,14 +81,13 @@ export async function listProducts(db: D1Database, q: ProductListQuery, opts: { 
     FROM products p
     LEFT JOIN categories cat ON cat.id = p.category_id
     JOIN product_variants v ON v.product_id = p.id AND v.is_active = 1
-    LEFT JOIN inventory i ON i.variant_id = v.id
     WHERE ${where.join(' AND ')}
     GROUP BY p.id
     ${having.length ? 'HAVING ' + having.join(' AND ') : ''}`;
   const sql = `
     SELECT p.id, p.slug, p.name, p.brand, cat.slug AS category_slug, cat.name AS category_name, p.short_description, p.created_at,
            MIN(${sale}) AS price_min, MIN(v.price_retail) AS price_before, MAX(v.price_compare) AS price_compare,
-           COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, MAX(v.allow_backorder) AS allow_backorder,
+           COALESCE(SUM(${availableSql}), 0) AS available, MAX(${backorderSql}) AS allow_backorder, MAX(${stockStateSql} = 'in stock') AS in_stock,
            (SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ${cheapest}) AS variant_id,
            (SELECT v2.sku FROM product_variants v2 WHERE v2.product_id = p.id AND v2.is_active = 1 AND v2.price_retail > 0 ${cheapest}) AS variant_sku,
            (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key
@@ -94,9 +97,9 @@ export async function listProducts(db: D1Database, q: ProductListQuery, opts: { 
     db.prepare(sql).bind(...params, q.limit, (q.page - 1) * q.limit),
     db.prepare(countSql).bind(...params),
   ]);
-  const rows = (list?.results ?? []) as (Omit<ProductCard, 'in_stock'> & { price_before: number })[];
+  const rows = (list?.results ?? []) as (Omit<ProductCard, 'in_stock'> & { price_before: number; in_stock: number })[];
   return {
-    data: rows.map(({ price_before, ...r }) => ({ ...r, price_compare: compareAt(r.price_compare, price_before, r.price_min), in_stock: r.available > 0 })),
+    data: rows.map(({ price_before, ...r }) => ({ ...r, price_compare: compareAt(r.price_compare, price_before, r.price_min), in_stock: r.in_stock === 1 })),
     total: (count?.results[0] as { n: number } | undefined)?.n ?? 0,
   };
 }
@@ -111,12 +114,12 @@ export async function getProduct(db: D1Database, slug: string, now = Date.now())
   const sale = retailSale('v', 'v.product_id', '(SELECT category_id FROM products WHERE id = v.product_id)', now);
   const [variants, specs, images, faqs, videos] = await db.batch([
     db.prepare(
-      `SELECT v.id, v.sku, v.barcode, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, v.allow_backorder,
-              COALESCE(SUM(i.on_hand - i.reserved), 0) AS available, ${sale.off} AS sale_off, ${sale.id} AS promotion_id
-       FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
-       WHERE v.product_id = ? AND v.is_active = 1 GROUP BY v.id ORDER BY v.is_default DESC, v.sort_order`,
+      `SELECT v.id, v.sku, v.barcode, v.name, v.unit, v.price_retail, v.price_compare, v.weight_g, ${backorderSql} AS allow_backorder, ${stockStateSql} AS stock_state,
+              COALESCE(${availableSql}, 0) AS available, ${sale.off} AS sale_off, ${sale.id} AS promotion_id
+       FROM product_variants v
+       WHERE v.product_id = ? AND v.is_active = 1 ORDER BY v.is_default DESC, v.sort_order`,
     ).bind(product.id),
-    db.prepare('SELECT name, value FROM product_specs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
+    specsQuery(db, product.id),
     db.prepare('SELECT r2_key, alt FROM product_images WHERE product_id = ? ORDER BY sort_order').bind(product.id),
     db.prepare('SELECT question, answer FROM product_faqs WHERE product_id = ? ORDER BY sort_order').bind(product.id),
     videosQuery(db, product.id),

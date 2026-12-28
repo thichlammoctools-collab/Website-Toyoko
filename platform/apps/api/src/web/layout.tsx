@@ -3,7 +3,7 @@ import { FAVICON, Logo, LOGO_192, LOGO_512, TOUCH_ICON } from './brand';
 import { raw } from 'hono/html';
 import type { Category, SiteConfig } from '../data/catalog';
 import type { CompanyInfo, GoogleTags } from '../data/storefront-config';
-import type { StockState } from './seo';
+import type { StockState } from '../data/stock-status';
 import { companyLines, POLICIES, policyPath } from './policy-pages';
 import { Icon } from './icons';
 import { DEFAULT_PHONE, SITE_NAME, telHref, zaloHref } from './format';

@@ -3,6 +3,7 @@ import { splitAddress } from '../lib/address';
 import { ApiError } from '../lib/errors';
 import { activeTerms, outstandingFor, type Terms } from './groups';
 import { saleSql } from './promotions';
+import { availableSql, backorderSql } from './stock-status';
 import type { Buyer, LineAdjust } from './cart-quote';
 
 export interface PickVariant { id: string; sku: string; barcode: string | null; name: string; price: number; stock: number | null; backorder: number }
@@ -12,8 +13,8 @@ export async function pickVariants(db: D1Database, dealer: boolean, now = Date.n
   const base = dealer ? '(CASE WHEN v.price_dealer > 0 THEN v.price_dealer ELSE v.price_retail END)' : 'v.price_retail';
   const sale = saleSql({ price: base, productId: 'p.id', categoryId: 'p.category_id', now, type: dealer ? 'dealer' : 'retail' });
   const { results } = await db.prepare(`SELECT v.id, v.sku, v.barcode, CASE WHEN v.name IS NULL OR v.name = '' THEN p.name ELSE p.name || ' - ' || v.name END AS name,
-      ${base} - ${sale.off} AS price, v.allow_backorder AS backorder,
-      (SELECT SUM(on_hand - reserved) FROM inventory i WHERE i.variant_id = v.id) AS stock
+      ${base} - ${sale.off} AS price, ${backorderSql} AS backorder,
+      ${availableSql} AS stock
     FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.is_active = 1 AND p.status = 'active' ORDER BY p.name, v.sku LIMIT 2000`).all<PickVariant>();
   return results;
 }

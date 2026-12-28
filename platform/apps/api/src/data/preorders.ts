@@ -13,8 +13,8 @@ export interface PreorderRow {
 }
 type Variant = ProductDetail['variants'][number];
 
-/** Hết hàng trong kho nhưng vẫn nhận đặt: khách gửi yêu cầu đặt trước thay vì mua ngay. */
-export const isPreorder = (v: Variant | undefined): v is Variant => !!v && v.price_retail > 0 && v.available <= 0 && v.allow_backorder === 1;
+/** Hàng đặt (cửa hàng tự đặt tình trạng, hoặc đã bán hết số tồn mà vẫn nhận đặt): khách gửi yêu cầu đặt trước thay vì mua ngay. */
+export const isPreorder = (v: Variant | undefined): v is Variant => !!v && v.price_retail > 0 && v.stock_state === 'backorder';
 
 /** Số lượng từ đường dẫn hoặc form; sai thì về 1, tối đa 99 như giỏ hàng. */
 export const preorderQty = (raw: unknown): number => {

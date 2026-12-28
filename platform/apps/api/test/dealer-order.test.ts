@@ -21,6 +21,7 @@ beforeAll(async () => {
     DB.prepare("INSERT INTO warehouses (id, code, name, is_default, created_at) VALUES ('wdh','KHODH','Kho',1,1)"),
     DB.prepare("INSERT INTO products (id, slug, name, category_id, created_at, updated_at) VALUES ('pdh1','pdh1','Máy DH 1','cdh',1,1),('pdh2','pdh2','Máy DH 2','cdh',1,1)"),
     v('dhkho', 0, 800000), v('dhcho', 1, 800000), v('dhtrong', 1, null), v('dhhet', 0, null), v('dhkm', 1, 800000),
+    DB.prepare("UPDATE product_variants SET stock_status = 'out_of_stock' WHERE id = 'dhhet'"),
     DB.prepare("INSERT INTO inventory (variant_id, warehouse_id, on_hand, reserved, updated_at) VALUES ('dhkho','wdh',5,1,1),('dhcho','wdh',3,5,1)"),
     DB.prepare("INSERT INTO customer_groups (id, name, discount_percent, debt_days, debt_mode, credit_limit, is_active, created_at) VALUES ('gdh','Vàng DH',5,30,'per_order',0,1,1)"),
   ]);

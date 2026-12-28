@@ -19,6 +19,7 @@ beforeAll(async () => {
     env.DB.prepare("INSERT INTO product_variants (id, product_id, sku, price_retail, is_default, allow_backorder, created_at, updated_at) VALUES ('v-' || ?1, ?1, 'SKU-' || ?1, 500000, 1, ?2, ?3, ?3)").bind(id, backorder, now),
   ];
   await env.DB.batch([env.DB.prepare("INSERT INTO categories (id, slug, name, created_at, updated_at) VALUES ('sfc','sf-c','SF',?1,?1)").bind(now), ...product('sf-con', 0), ...product('sf-cho', 1),
+    env.DB.prepare("UPDATE product_variants SET stock_status = 'backorder' WHERE id = 'v-sf-cho'"),
     env.DB.prepare("INSERT INTO warehouses (id, code, name, is_default, created_at) VALUES ('wsf','KHOSF','Kho',1,1)"),
     env.DB.prepare("INSERT INTO inventory (variant_id, warehouse_id, on_hand, updated_at) VALUES ('v-sf-con','wsf',5,1)")]);
   await createFirstOwner(env.DB, { email: 'chu@toyoko.vn', name: 'Chủ', password: 'mat-khau-dai-123' });
