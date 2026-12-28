@@ -1,6 +1,7 @@
 import { DEFAULT_SHIPPING, type ShippingConfig } from '@toyoko/shared';
 import { LOGO_512 } from './brand';
 import type { ProductCard, ProductDetail, Variant } from '../data/catalog';
+import type { StockState } from '../data/stock-status';
 import { RETURN_DAYS } from './policy-pages';
 import { DEFAULT_PHONE, mediaUrl, SITE_NAME } from './format';
 import { productLead } from './product-text';
@@ -51,10 +52,7 @@ export function buildProductDescription(p: ProductDetail, phone: string): string
   return truncateSeo(cleanText(p.meta_description), 160) || autoDescription(p, phone);
 }
 
-/** Có tồn kho thật mới là còn hàng; hết hoặc chưa theo dõi tồn mà vẫn nhận đặt là hàng đặt. */
-export type StockState = 'in stock' | 'backorder' | 'out of stock';
-export const stockState = (v: Pick<Variant, 'available' | 'allow_backorder'> | undefined): StockState =>
-  !v ? 'out of stock' : v.available > 0 ? 'in stock' : v.allow_backorder ? 'backorder' : 'out of stock';
+export const stockState = (v: Pick<Variant, 'stock_state'> | undefined): StockState => v?.stock_state ?? 'out of stock';
 const SCHEMA_STOCK: Record<StockState, string> = { 'in stock': 'https://schema.org/InStock', backorder: 'https://schema.org/BackOrder', 'out of stock': 'https://schema.org/OutOfStock' };
 
 export function productJsonLd(origin: string, p: ProductDetail, now = Date.now(), sku?: string, shipping: ShippingConfig = DEFAULT_SHIPPING, phone = DEFAULT_PHONE) {

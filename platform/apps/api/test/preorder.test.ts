@@ -19,6 +19,7 @@ beforeAll(async () => {
     product('po1', 'may-dat-truoc', 'Máy Đặt Trước – 850W'), variant('pv1', 'po1', 'DT-1', 1200000, 1),
     product('po2', 'may-het-hang', 'Máy Hết Hàng'), variant('pv2', 'po2', 'DT-2', 500000, 0),
     product('po3', 'may-chua-gia', 'Máy Chưa Giá'), variant('pv3', 'po3', 'DT-3', 0, 1),
+    env.DB.prepare("UPDATE product_variants SET stock_status = CASE allow_backorder WHEN 1 THEN 'backorder' ELSE 'out_of_stock' END WHERE id IN ('pv1','pv2','pv3')"),
   ]);
 });
 

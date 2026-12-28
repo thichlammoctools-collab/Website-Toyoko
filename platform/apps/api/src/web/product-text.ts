@@ -47,3 +47,15 @@ export function parseProductText(text: string | null | undefined): ProductText {
   if (out.lists.length === 0 && out.intro.join(' ').length < 12) out.intro = [];
   return out;
 }
+
+type Spec = ProductText['specs'][number];
+const specKey = (name: string) => name.trim().toLowerCase();
+
+/** Bỏ dòng rác từ dữ liệu cũ ("Thông số: Giá trị" là tiêu đề bảng bị nhập nhầm thành thông số). */
+export const realSpecs = (specs: Spec[]) => specs.filter((x) => !(specKey(x.name) === 'thông số' && specKey(x.value) === 'giá trị'));
+
+/** Thông số viết trong ô mô tả mà bảng riêng chưa có. "Tên sản phẩm" đã là tiêu đề trang nên bỏ. */
+export function extraTextSpecs(own: Spec[], text: string | null | undefined): Spec[] {
+  const known = new Set(['tên sản phẩm', ...own.map((x) => specKey(x.name))]);
+  return parseProductText(text).specs.filter((x) => !known.has(specKey(x.name)));
+}

@@ -67,12 +67,44 @@
     }
   }
 
+  /* Bảng thông số: thêm, xoá, đưa dòng lên; đã nhập một ô thì bắt buộc nhập ô còn lại */
+  var specs = $('[data-specs]');
+  function specRow() {
+    var row = $('[data-spec-row]').content.firstElementChild.cloneNode(true);
+    specs.appendChild(row); return row;
+  }
+  function specCheck() {
+    if (!specs) return;
+    var rows = $$('[data-spec]', specs);
+    rows.forEach(function (r) {
+      var i = $$('input', r), any = i[0].value.trim() || i[1].value.trim();
+      i[0].required = i[1].required = !!any;
+    });
+    $('[data-spec-add]').disabled = rows.length >= Number(specs.getAttribute('data-max'));
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-spec-add],[data-spec-del],[data-spec-up]'); if (!b || !specs) return;
+    var row = b.closest('[data-spec]');
+    if (!row) $('input', specRow()).focus();
+    else if (b.hasAttribute('data-spec-del')) {
+      var next = row.nextElementSibling || row.previousElementSibling;
+      row.remove(); $('input', next || specRow()).focus();
+    } else if (row.previousElementSibling) { specs.insertBefore(row, row.previousElementSibling); b.focus(); }
+    refresh();
+  });
+
   /* Thanh lưu: báo khi có thay đổi chưa lưu, hỏi lại khi rời trang */
   var bar = $('[data-savebar]'), leaving = false, isNew = main.hasAttribute('data-new');
-  var state = function () { return new URLSearchParams(new FormData(main)).toString(); };
+  /* Dòng thông số trống không tính là thay đổi */
+  var state = function () {
+    var data = new FormData(main), rows = [], names = data.getAll('spec_name[]'), values = data.getAll('spec_value[]');
+    names.forEach(function (n, i) { if (n || values[i]) rows.push([n, values[i]]); });
+    data.delete('spec_name[]'); data.delete('spec_value[]');
+    return new URLSearchParams(data).toString() + JSON.stringify(rows);
+  };
   function dirty() { return state() !== start; }
   function refresh() {
-    $$('[data-prices]').forEach(priceHint); seo();
+    $$('[data-prices]').forEach(priceHint); seo(); specCheck();
     $$('[data-variant]').forEach(function (v) { v.classList.toggle('off', !$('[name^=active_]', v).checked); });
     var d = dirty(); bar.classList.toggle('dirty', d);
     if (!isNew) $('[data-save-state]').textContent = d ? 'Có thay đổi chưa lưu' : '';

@@ -1,6 +1,7 @@
 import { creditOf } from './admin-order-new';
 import { activeTerms } from './groups';
 import { runningPromotions, saleSql } from './promotions';
+import { availableSql, backorderSql } from './stock-status';
 
 interface DealerItem {
   id: string; sku: string; name: string; slug: string; image: string | null; category: string | null;
@@ -17,8 +18,8 @@ export async function dealerCatalog(db: D1Database, account: { id: string; email
   const [rows, promotions, terms] = await Promise.all([
     db.prepare(`SELECT v.id, v.sku, CASE WHEN v.name IS NULL OR v.name = '' THEN p.name ELSE p.name || ' - ' || v.name END AS name, p.slug, cat.name AS category,
         (SELECT r2_key FROM product_images im WHERE im.product_id = p.id ORDER BY sort_order LIMIT 1) AS image_key,
-        v.price_retail AS retail, ${base} AS list, ${sale.off} AS off, ${sale.id} AS promotion_id, v.allow_backorder,
-        (SELECT SUM(on_hand - reserved) FROM inventory i WHERE i.variant_id = v.id) AS available
+        v.price_retail AS retail, ${base} AS list, ${sale.off} AS off, ${sale.id} AS promotion_id, ${backorderSql} AS allow_backorder,
+        ${availableSql} AS available
       FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN categories cat ON cat.id = p.category_id
       WHERE v.is_active = 1 AND p.status = 'active' ORDER BY cat.sort_order, p.name, v.sort_order LIMIT 2000`)
       .all<{ id: string; sku: string; name: string; slug: string; category: string | null; image_key: string | null; retail: number; list: number; off: number; promotion_id: string | null; allow_backorder: number; available: number | null }>(),

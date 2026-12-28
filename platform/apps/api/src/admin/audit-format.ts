@@ -1,6 +1,7 @@
 // Đổi một dòng nhật ký thành lời đọc được: tên thao tác, tên đối tượng, và các mục đã đổi (trước, sau).
 import type { AuditRow } from '../data/audit-log';
 import { reportTypeOf } from '../data/report-export';
+import { STOCK_STATUS } from '../data/stock-status';
 import { PERMISSION_GROUPS } from './permissions';
 
 const ACTIONS: Record<string, string> = {
@@ -34,7 +35,7 @@ const FIELDS: Record<string, string> = {
   excerpt: 'Tóm tắt', content: 'Nội dung', published_at: 'Giờ đăng', post_category_id: 'Danh mục bài', post_products: 'Sản phẩm liên quan',
   items: 'Hàng nhập lại', cart: 'Nút mua hàng', preorder: 'Nút đặt trước', taxCode: 'Mã số thuế', regDate: 'Ngày cấp', regPlace: 'Nơi cấp', representative: 'Người đại diện', verification: 'Mã xác minh Google', ga4: 'Mã Google Analytics',
   name: 'Tên', email: 'Email', code: 'Mã', sku: 'SKU', serial: 'Serial', phone: 'Số điện thoại', slug: 'Đường dẫn', brand: 'Thương hiệu',
-  status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước',
+  status: 'Trạng thái', is_active: 'Đang hoạt động', is_visible: 'Hiển thị', is_featured: 'Nổi bật', allow_backorder: 'Cho đặt trước', stock_status: 'Tình trạng hàng', specs: 'Bảng thông số',
   category_id: 'Danh mục', warranty_months: 'Bảo hành (tháng)', short_description: 'Mô tả sản phẩm', description_html: 'Mô tả chi tiết', description: 'Mô tả',
   meta_title: 'Tiêu đề tìm kiếm', meta_description: 'Mô tả tìm kiếm', sort_order: 'Thứ tự', barcode: 'Mã vạch', image_key: 'Ảnh',
   price_retail: 'Giá bán lẻ', price_dealer: 'Giá đại lý', price_compare: 'Giá gạch', alt: 'Mô tả ảnh',
@@ -61,6 +62,7 @@ const MONEY = new Set(['price_retail', 'price_dealer', 'price_compare', 'amount'
 const DATES = new Set(['starts', 'ends', 'start', 'end', 'expires', 'invoice_date']);
 const FLAGS = new Set(['cart', 'preorder', 'is_active', 'is_visible', 'is_featured', 'allow_backorder', 'allow_coupon', 'store', 'ghn', 'pickup', 'cod', 'bankTransfer', 'payos']);
 const WORDS: Record<string, Record<string, string>> = {
+  stock_status: STOCK_STATUS,
   status: { draft: 'Bản nháp', published: 'Đăng', active: 'Đang bán', hidden: 'Ẩn', discontinued: 'Ngừng kinh doanh', new: 'Mới', contacted: 'Đã liên hệ', ordered: 'Đã đặt hàng', closed: 'Đã đóng', approved: 'Đã duyệt', rejected: 'Từ chối', received: 'Đã tiếp nhận', repairing: 'Đang sửa', done: 'Xong', pending: 'Chờ duyệt' },
   type: { retail: 'Khách lẻ', dealer: 'Đại lý' },
   customer_type: { retail: 'Khách lẻ', dealer: 'Đại lý' },
@@ -90,6 +92,7 @@ function show(key: string, v: unknown, names: Record<string, string>): string {
   if (typeof v === 'number' && MONEY.has(key)) return vnd(v);
   if (key === 'permissions' && Array.isArray(v)) return v.map((p) => (p === '*' ? 'Mọi quyền' : PERM.get(String(p)) ?? String(p))).join(', ');
   if (key === 'lines' && Array.isArray(v)) return (v as { method: string; amount: number; reference?: string }[]).map((l) => `${WORDS.method![l.method] ?? l.method} ${vnd(l.amount)}${l.reference ? ` (${l.reference})` : ''}`).join(', ');
+  if (key === 'specs' && Array.isArray(v)) return (v as { name: string; value: string }[]).map((s) => `${s.name}: ${s.value}`).join('; ');
   if (Array.isArray(v)) return v.map((x) => names[String(x)] ?? String(x)).join(', ');
   if (typeof v === 'object') return JSON.stringify(v);
   return WORDS[key]?.[String(v)] ?? names[String(v)] ?? String(v);
